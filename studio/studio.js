@@ -889,16 +889,62 @@ function studio(){
     }catch(error){message.textContent=error.message}
     e.target.value=''
   }
+  let crossingFrame=0
+  function cancelCrossing(){
+    cancelAnimationFrame(crossingFrame)
+    crossingFrame=0
+  }
+  function glide(start,end){
+    const scene=sea.settings.scene
+    // Give the first metre around the surface more screen time. A slow
+    // shader warm-up must not advance the camera past the entire split.
+    const span=h=>h+2.5*Math.max(-.55,Math.min(.55,h))
+    const unspan=h=>h-2.5*Math.max(-.55,Math.min(.55,h/3.5))
+    const a=span(start.altitude),b=span(end.altitude)
+    const duration=Math.min(3600,740+109*Math.abs(b-a))
+    let previous=performance.now(),elapsed=0,expected=start
+    sea.look(start)
+    function advance(now){
+      const view=sea.view
+      if(sea.settings.scene!==scene||sea.settings.style!=='anime'||!sea.settings.underwater||
+        sea.settings.crossing!=='connected'||Object.keys(view).some(k=>view[k]!==expected[k]))return cancelCrossing()
+      elapsed+=Math.max(0,Math.min(43,now-previous))
+      previous=now
+      const f=Math.min(1,elapsed/duration),s=f*f*(3-2*f)
+      const next={altitude:f===1?end.altitude:unspan(a+(b-a)*s)}
+      for(const k of ['pitch','fov'])next[k]=start[k]+(end[k]-start[k])*s
+      sea.look(next)
+      expected=sea.view
+      const crossed=(view.altitude<0)!==(expected.altitude<0)
+      if(crossed||f===1||(view.altitude<1.25)!==(expected.altitude<1.25)){
+        refresh()
+        if(section==='Dive')build(section)
+      }else if(!$('swim').hidden)$('metres').textContent=Math.abs(expected.altitude).toFixed(1)+(expected.altitude<0?' m deep':' m up')
+      crossingFrame=f<1?requestAnimationFrame(advance):0
+    }
+    crossingFrame=requestAnimationFrame(advance)
+  }
   function toggleDive(){
     if(sea.settings.area==='tank'||!sea.settings.underwater)return
     stopShot()
-    if(sea.view.altitude<0)sea.surface()
-    else if(!sea.dive()){
+    cancelCrossing()
+    const from=sea.view
+    if(sea.view.altitude<0){
+      if(sea.settings.style==='anime'){
+        const {altitude,pitch,fov}=sceneView(sea.settings.scene)
+        sea.look({altitude,pitch,fov})
+      }else sea.surface()
+    }else if(!sea.dive()){
       const info=$('dive')
       info.querySelector('span').textContent='Too shallow'
       info.title='Move to water at least 0.36 m deep'
       setTimeout(()=>{info.title='Dive or return to the surface (U)';refresh()},2000)
       return
+    }
+    if(sea.settings.style==='anime'&&sea.settings.crossing==='connected'&&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches&&Math.abs(from.altitude)<12&&
+      from.x===sea.view.x&&from.z===sea.view.z){
+      glide(from,sea.view)
     }
     refresh()
     if(section==='Dive')build(section)
@@ -907,6 +953,7 @@ function studio(){
   const movement=new Set()
   let lastSwim=0
   function startSwim(key){
+    cancelCrossing()
     stopShot()
     movement.add(key)
     if(!lastSwim)swim(performance.now())

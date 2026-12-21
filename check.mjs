@@ -30,6 +30,13 @@ for (const scene of Object.keys(source.scenes)) {
   for (const style of Object.keys(source.waterTypes)) {
     for (const light of Object.keys(source.conditions)) {
       const expected = source.recipe(scene, style, light)
+      if (style === 'anime') {
+        assert.equal(expected.physics, 'physical')
+        for (const [key, [min,, step]] of Object.entries(source.ranges)) {
+          const offset = (expected[key] - min) / step
+          assert.ok(Math.abs(offset - Math.round(offset)) < 1e-5, scene + ' slider ' + key)
+        }
+      }
       for (const module of [water, full]) {
         assert.deepEqual(module.recipe(scene, style, light), expected)
         assert.equal(module.waterPatch(JSON.stringify(expected), 'scene').scene, scene)

@@ -553,7 +553,21 @@ export function renderer(canvas){
       copyView(lower,4)
       g.disable(g.DEPTH_TEST)
       g.bindVertexArray(null)
-      merge({airView:3,waterView:4,level:y/.52,t})
+      const illustrated=settings.style==='anime'&&settings.area!=='tank'
+      const edge=[0,0,0]
+      if(illustrated){
+        // Reconstruct the curved edge of the water on the near side of
+        // the camera from the same displaced surface used by buoyancy.
+        const {forward,rightAxis,lens}=camera
+        for(let i=0;i<3;i++){
+          const across=(i-1)*lens[0]*.45
+          edge[i]=sample(waves,x+forward[0]*.45+rightAxis[0]*across,
+            z+forward[2]*.45+rightAxis[2]*across,t).height
+        }
+      }
+      merge({airView:3,waterView:4,level:y/.52,t,illustrated,edge,
+        vertical:[camera.forward[1],camera.upAxis[1]*camera.lens[1]],ink:settings.ink,
+        lighting:Math.min(1,settings.intensity)*(1-.7*min(1,max(0,-settings.sun/8)))*(1-.57*settings.storm)})
       g.drawArrays(g.TRIANGLES,0,3)
     }
     function render(settings,waves,camera,t,impacts,bodies,host,quality,dry=false){
@@ -585,7 +599,7 @@ export function renderer(canvas){
         cloudKind:['cumulus','cirrus','front'].indexOf(visual.cloudType),
         floorTint:rgb(visual.floorTint),shaftTint:rgb(visual.shaftTint),scatterTint:rgb(visual.scatterTint),mirrorTint:rgb(visual.mirrorTint),glintTint:rgb(visual.glintTint),shadowTint:rgb(visual.shadowTint),lightTint:rgb(visual.lightTint),
         gameTint:rgb(visual.gameTint),foamTint:rgb(visual.foamTint),styleId:['natural','game','fantasy','anime'].indexOf(visual.style),
-        bedKind:['sand','stone','crystal','abyss'].indexOf(visual.bed),
+        bedKind:['sand','stone','crystal','abyss','mud'].indexOf(visual.bed),
         origin:[boatX,.55*level.height+.225*(bow+stern),boatZ],
         basis:[.974,tilt,.225,-tilt-.2*lean,1,lean,-.225,-lean,.974],
         light:[sin(az)*cos(angle),sin(angle),cos(az)*cos(angle)],

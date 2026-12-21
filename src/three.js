@@ -628,7 +628,7 @@ export function addWater(T,scene,options={}){
     assign(rampUniforms(live.colorRamp))
     if(ramped===2)assign({rampTable:uploadDye(live.colorRamp)})
     assign({...live,offshore,frontShape:shaders.frontShape(live,offshore&&!inherit&&!plain),detail:profile.detail,habitat:envId,areaLength:live.length,areaId:['infinite','rectangle','ellipse','tank'].indexOf(live.area),
-      bedKind:['sand','stone','crystal','abyss'].indexOf(live.bed),waterTint:rgb(live.waterTint),objectColor:rgb(live.objectColor),field:map,windBand:offshore?prepareBand():map,mirror:capture.texture,envMap:map,hasMap:false,inheritSky:false,hostColor,irradiance,externalLight:inherit||plain,plain,rmsSlope:field.rmsSlope,crestShape:field.crestShape,
+      bedKind:['sand','stone','crystal','abyss','mud'].indexOf(live.bed),waterTint:rgb(live.waterTint),objectColor:rgb(live.objectColor),field:map,windBand:offshore?prepareBand():map,mirror:capture.texture,envMap:map,hasMap:false,inheritSky:false,hostColor,irradiance,externalLight:inherit||plain,plain,rmsSlope:field.rmsSlope,crestShape:field.crestShape,
       boat:(live.mode==='complete'||live.mode==='current')&&live.boat,origin,basis:[1,0,0,0,1,0,0,0,1],
       bufferHeight,rainSide:shaders.rainSide(live.quality),reflectionPass:false,wakeFrame:field.userWake?.frame||field.vessel?.frame||[0,0,0,1],wakeScale:field.userWake?.scale||1,
       turnRate:field.userWake?.state.turnRate||field.vessel?.state.turnRate||0,

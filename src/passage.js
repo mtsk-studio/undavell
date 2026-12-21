@@ -1372,7 +1372,12 @@ vec3 maritime(vec3 ray){
         vec2 glassUV=local.xy+.46*local.zy;
         float slash=abs(fract(glassUV.x*.31-glassUV.y*.22+dot(ray,basis[0])*.35)-.5);
         coat=mix(vec3(.009,.07,.19),vec3(.09,.58,.91),smoothstep(6.63,8.4,local.y));
-        coat+=vec3(.5,.95,1.)*(1.-smoothstep(.026,.067,slash));
+        float gleam=1.-smoothstep(.026,.067,slash);
+        if(styleId==3.){
+          float pixelWidth=max(.015,fwidth(glassUV.x)*.31+fwidth(glassUV.y)*.22);
+          gleam=(1.-smoothstep(.018,.062+.45*pixelWidth,slash))*min(1.,.09/pixelWidth);
+        }
+        coat+=vec3(.5,.95,1.)*gleam;
       }
       vec3 shade=mix(vec3(.48,.59,.87),vec3(1.1,1.02,.88),panel);
       shade=mix(shade,vec3(1.32,1.24,1.08),crown);

@@ -48,7 +48,20 @@ float relief(vec2 p){
   float ridge=.49+.25*sin(p.x*.43+p.y*.27+sin(.54*p.y))+.19*sin(p.y*.57-p.x*.26);
   return min(1.65,bedDepth*.18)*bedRelief*(ridge-.54)+.037*sin(p.x*5.+p.y*3.);
 }
+vec3 diveExposure(vec3 c){
+  if(styleId!=3.||night<=0.||externalLight||areaId==3.)return c;
+  float reach=exp(-max(.0,-eye.y)*.047);
+  vec3 dim=max(c,vec3(.0));
+  vec3 lifted=.76*sqrt(dim)*vec3(.77,1.04,1.33)+waterTint*(.11*reach);
+  return mix(c,mix(.36*dim,lifted,nightLift),night*ink);
+}
 vec3 mist(float h){
+  if(styleId==3.&&ink>0.){
+    float reach=habitat==0.?21.:max(2.,visibility*.69);
+    vec3 duskTint=mix(waterTint,waterTint*vec3(.19,.39,.62),smoothstep(.0,reach*1.9,h));
+    float canopy=habitat==4.?1.09:1.;
+    return duskTint*canopy*(.87+.16*light.y)*mix(1.,.32,night)*(1.-.32*weather());
+  }
   return waterTint*(.43+.48*exp(-h*.084)+.11*max(0.,light.y))*mix(1.,.42,night);
 }
 // Sunlight entering the water bends toward the normal. Projecting this
@@ -84,6 +97,7 @@ float focusLight(vec3 point,vec3 sun,float footprint){
   float web=a.b*.63+b.b*.74;
   float focus=pow(smoothstep(.035,.88,web),causticFocus)*(.67+web*.55)*sqrt(causticFocus);
   float gate=(1.-smoothstep(1.8,5.,level))*(.59+.41*smoothstep(.02,.65,span));
+  if(styleId==3.)focus=mix(focus,.26*focus+.43*smoothstep(.18,.29,focus)+.38*smoothstep(.55,.66,focus),ink);
   return caustics*focus*gate*exp(-.059*span)*(.18+.82*sun.y)*(1.-weather()*.83);
 }
 float net(vec2 p){
@@ -245,6 +259,24 @@ vec3 diveCeiling(vec3 ray,vec3 aqua,float eyeDepth,float pixel,float daylight){
   beneath+=floorTint*vec3(.21,.34,.32)*daylight*floorLight;
   beneath*=mirrorTint*(.89+.31*dot(light,normal));
   if(plain&&intensity==0.)ahead=vec3(.46,.53,.57);
+  if(styleId==3.&&ink>0.){
+    float catchLight=dot(normal.xz,light.xz)+.18*normal.z;
+    float arc=(1.-smoothstep(.012,.073,abs(discriminant)))*.29;
+    float rippled=smoothstep(.032,.065,catchLight)-smoothstep(.084,.108,catchLight);
+    float glimmer=(arc+.28*rippled)*(1.-smoothstep(.06,.42,footprint));
+    vec3 rim=shaftTint*daylight*ink*(1.-.75*weather())*glimmer;
+    // Close facets alternate between dark reflected water and skylight.
+    // Using the moving normal breaks up the rim of Snell's window.
+    float facet=.55+.26*clamp(10.*catchLight,-1.,1.)+.19*normal.x;
+    float sheen=smoothstep(.57,.6,facet);
+    beneath*=mix(vec3(1.),mix(vec3(.46,.54,.69),vec3(.8,1.,1.04),sheen),ink);
+    beneath+=rim;
+    ahead+=rim;
+    if(habitat==4.&&!externalLight){
+      float shade=grain(surface*.15)+.24*grain(surface*.55);
+      ahead*=mix(vec3(1.),vec3(.21,.34,.12),smoothstep(.44,.65,shade)*ink);
+    }
+  }
   vec3 source=mix(beneath,ahead,pass);
   source*=mix(vec3(1.),vec3(.78,1.,1.06),.53);
   vec3 bounded=source/(1.+max(vec3(0.),source-.83)*.87);
@@ -307,6 +339,31 @@ vec3 diveBed(vec3 ray,vec3 sun,vec3 aqua,float d,float pixel,float daylight){
   if(habitat==5.&&bedKind==0.)soil*=vec3(1.03,.98,.91);
   if(bedKind==1.)soil=vec3(.27,.41,.385)*(.45+1.1*sand+.16*silt);
   if(bedKind==2.)soil=mix(waterTint,glow,sand*.76);
+  if(styleId==3.&&ink>0.&&bedKind<2.){
+    vec3 evening=bedKind==1.?vec3(.17,.26,.32):vec3(.65,.53,.41);
+    vec3 noon=bedKind==1.?vec3(.55,.65,.63):vec3(1.,.88,.64);
+    float tone=smoothstep(.39,.55,sand+.21*(silt-.5)+.17*ridge);
+    vec3 strata=mix(evening,noon,.36+.64*tone);
+    if(habitat==5.)strata+=vec3(.13,.11,.08)*smoothstep(.19,.32,ridge);
+    soil=mix(soil,strata,ink*.73);
+  }
+  if(bedKind==4.){
+    float peat=.57*sand+.43*silt+.21*grains;
+    soil=mix(vec3(.145,.085,.055),vec3(.48,.31,.135),smoothstep(.26,.66,peat));
+    soil=mix(soil,vec3(.19,.29,.08),.66*smoothstep(.56,.65,silt+.15*warp.x));
+    vec2 tile=p*2.8;
+    vec4 seed=reefSeed(ivec2(floor(tile)));
+    vec2 leaf=fract(tile)-.5-.32*(seed.xy-.5);
+    float angle=seed.w*6.283;
+    leaf=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*leaf;
+    leaf.y+=.28*leaf.x*leaf.x;
+    float width=.079*(1.-min(1.,abs(leaf.x)*3.86));
+    float litter=(1.-smoothstep(width,width+.016,abs(leaf.y)+.5*max(.0,abs(leaf.x)-.26)))*
+      step(.48,seed.z)*fine*min(1.,bedGrain);
+    vec3 ochre=mix(vec3(.33,.135,.044),vec3(.96,.65,.19),seed.y);
+    soil=mix(soil,ochre*(1.-.42*smoothstep(.002,.015,abs(leaf.y))),litter);
+    soil*=vec3(1.35,1.33,1.08);
+  }
   // Include both components of the mapped slope in incident illumination.
   // On procedural ground one directional height difference is sufficient.
   float incidence;
@@ -343,6 +400,10 @@ vec3 diveBed(vec3 ray,vec3 sun,vec3 aqua,float d,float pixel,float daylight){
   vec3 salt=vec3(.62,.96,.89);
   float caustic=focusLight(point,sun,footprint);
   bottom+=salt*caustic*.76*direct;
+  if(styleId==3.&&ink>0.){
+    if(bedKind==4.)bottom+=soil*vec3(.49,.5,.31)*daylight*ink;
+    if(habitat==5.&&bedKind==0.)bottom+=soil*.36*daylight*ink;
+  }
   bottom*=floorContact(p,sun,depthHere,d);
   bottom=bottom*waterMask+aqua*(1.-waterMask)*(.46+.27*daylight);
   if(bedKind==2.)bottom+=glow*.22;
@@ -354,6 +415,13 @@ void main(){
   float depthEye=-eye.y;
   float daylight=(1.-night*.86)*intensity*(1.-storm*.73)*(1.-.41*rainCover()*(1.-storm));
   vec3 aqua=scatteredWater(mist(depthEye));
+  if(styleId==3.&&ink>0.){
+    // Ambient skylight falls off toward the unlit part of the water column.
+    float rise=smoothstep(-.57,.61,ray.y);
+    float energy=.39+.61*min(daylight,1.);
+    vec3 grad=mix(vec3(.45,.55,.7),vec3(1.11,1.32,1.25),rise);
+    aqua*=mix(vec3(1.),grad*energy,ink);
+  }
   vec3 sun=submergedSun();
   float pixel=length(dFdy(ray));
   float filterMix=surfaceFilter;
@@ -424,6 +492,17 @@ void main(){
     float pathWeight=1.-exp(-path*.51);
     float energy=pathWeight*(.24+.56*pow(facingSun,5.)+.29*max(.0,ray.y))*(1.-.71*weather());
     vec3 shaftColor=mix(vec3(.34,.86,.96),sunTint(),.26)*shaftTint;
+    if(styleId==3.&&ink>0.){
+      // Integrate a soft, graphic fan of light from the surface directly
+      // above the ray. The footprint widens with the projected cone.
+      vec2 entry=start+spread*.41;
+      vec2 aligned=vec2(dot(entry,wind),dot(entry,vec2(-wind.y,wind.x)));
+      float flicker=textureLod(field,aligned*vec2(.018,.082)-flow*.06,blur*.55+.25).a;
+      float pencil=smoothstep(.42,.48,flicker)*(1.-smoothstep(.53,.62,flicker));
+      float column=(.41+.59*smoothstep(-.26,.53,ray.y))*exp(-depthEye*.056);
+      scene+=shaftColor*(.092*pencil+.26*smoothstep(.49,.71,flicker))*ink*shafts*column*daylight*
+        pathWeight*(1.-weather()*.83)*(.56+.44*rays);
+    }
     scene+=shaftColor*(rays*.47+.012)*energy*shafts*daylight*(1.-.32*filterMix);
   }
   float scatter=pow(facingSun,13.)*exp(-.075*depthEye)*daylight*(1.-weather()*.73);
@@ -436,9 +515,20 @@ void main(){
     float value=sqrt(lightness)*(steps+3.);
     float poster=(floor(value)+smoothstep(.39,.61,fract(value)))/(steps+3.);
     vec3 cel=scene*clamp(poster*poster/lightness,.75,1.42);
-    scene=mix(scene,cel*vec3(.93,1.05,1.17),ink*.73);
+    vec3 grade=vec3(.93,1.05,1.17);
+    if(styleId==3.){
+      if(habitat==4.)grade=vec3(1.15,1.08,.86);
+      if(habitat==5.)grade=vec3(1.08,1.04,.97);
+    }
+    float printCoverage=.73;
+    if(styleId==3.){
+      float overhead=ray.y>.0&&!bank?smoothstep(.06,.39,ray.y):.0;
+      float nearby=1.-smoothstep(.16,.88,d*diveFalloff/visibility);
+      printCoverage=mix(.12,.72,max(nearby,overhead));
+    }
+    scene=mix(scene,cel*grade,ink*printCoverage);
   }
-  color=vec4(scene,1.);
+  color=vec4(diveExposure(scene),1.);
 }
 `
 
@@ -446,7 +536,7 @@ void main(){
 export const seaLifeVertex=aquatic+`
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 tint;
-uniform float species;
+uniform float species,flow,fallsHeight,gravity;
 out vec3 albedo,world;
 float seed(float n){return fract(sin(n*124.41+77.15)*4179.194);}
 void main(){
@@ -473,6 +563,15 @@ void main(){
     vec3 center=vec3((phase-.5)*34.+(a-.5)*6.*schoolSpread+dir*path,
       -bedDepth*(.17+.55*seed(school+9.))+.55*c*schoolSpread+.18*sin(swimTime*1.2+id),
       4.+seed(school+16.)*11.+(b-.5)*4.2*schoolSpread+1.42*sin(bend+.28*a));
+    if(!bounded&&styleId==3.){
+      float room=bedDepth-relief(center.xz);
+      if(habitat==0.)center.y=-bedDepth*(.066+.61*seed(school+9.))+.4*c*schoolSpread+.17*sin(swimTime+id);
+      if(habitat==4.)albedo*=vec3(.79,.66,.4);
+      if(habitat==0.)albedo=mix(albedo,albedo*vec3(.46,.99,1.64),step(.5,phase));
+      float fishScale=smoothstep(.08,2.8,room)*.58+.27;
+      p*=fishScale;
+      center.y=clamp(center.y,-max(.15,room-.35),-.18);
+    }
     if(!bounded){
       vec2 tangent=normalize(vec2(1.,dir*.44*cos(bend+.28*a)));
       p.xz=mat2(tangent,vec2(-tangent.y,tangent.x))*p.xz;
@@ -508,6 +607,7 @@ void main(){
     vec2 ground=vec2(centerX,centerZ)+p.xz*vec2(width,areaLength);
     world=vec3(ground.x,-bedDepth+relief(ground),ground.y);
     albedo=bedKind==2.?mix(glow,waterTint,.58):bedKind==1.?vec3(.28,.39,.44):vec3(.99,.81,.53);
+    if(bedKind==4.)albedo=vec3(.39,.235,.105);
   }else if(species==5.){
     vec2 slot=vec2(mod(id,6.),floor(id/6.));
     vec2 anchor=vec2(centerX,centerZ)+((slot+vec2(.2+.6*a,.18+.64*b))/vec2(6.,3.)-.5)*vec2(width,areaLength)*.84;
@@ -531,6 +631,22 @@ void main(){
     world=home;
     gl_PointSize=clamp((.96+2.4*seed(id+3.5))*particleSize*4./max(1.6,length(home-eye)),1.,11.);
     albedo=mix(vec3(.49,.77,.83),vec3(.89,.99,1.),a);
+    if(styleId==3.&&habitat==4.){
+      world.y=top-mod(top-home.y,max(.07,min(span,bedDepth)));
+      gl_PointSize=min(gl_PointSize,4.);
+    }
+    if(styleId==3.&&habitat==3.&&flow>0.&&mod(id,3.)<1.&&areaId!=3.&&!externalLight){
+      float run=min(9.,2.47*flow*(1.+storm*.42)*sqrt(2.*fallsHeight/gravity));
+      float age=fract(c+t*particleDrift*(.94+1.73*b));
+      float plunge=min(.78*bedDepth,1.6*flow+.017*fallsHeight);
+      float spread=sin(3.14159*age);
+      world.x=(a-.5)*11.76*(.56+.55*min(1.,flow))+.21*sin(id+t*flow)*spread;
+      world.z=26.-run-(b-.26)*(1.15+age*3.1);
+      world.y=-.05-plunge*spread*(.26+.74*b);
+      gl_PointSize=clamp(particleSize*(1.+2.*a)*5./max(1.,length(world-eye)),1.,9.);
+      albedo=vec3(.89,1.,1.);
+    }
+    if(styleId==3.&&habitat==4.)albedo=mix(vec3(.44,.39,.11),vec3(1.,.91,.52),a);
   }else{
     float cell=species==1.?1.58:2.41;
     float count=species==1.?22.:16.;
@@ -553,6 +669,29 @@ void main(){
       p.x+=p.y*p.y*.32*sin(t*1.4+angle+p.y);
       p.z+=p.y*p.y*.27*cos(t*.8+angle);
       albedo=mix(vec3(.018,.18,.155),vec3(.32,.75,.31),size)*(.48+position.y*.7);
+      if(styleId==3.&&habitat==4.&&!bounded){
+        if(anchor.y>.74){
+          // Each ribbon has seven two-vertex cross sections. Gather them
+          // into tapering fans of woody roots with arcs of different heights.
+          float j=float(gl_VertexID),branch=floor(j/14.);
+          float u=floor(mod(j,14.)*.5)/6.;
+          float a=angle+branch*2.4;
+          vec2 axis=vec2(cos(a),sin(a));
+          float arch=sin(3.14159*u);
+          float reach=.36+.22*sin(a*3.6);
+          float twist=sin(u*4.1+a);
+          vec2 side=vec2(-axis.y,axis.x);
+          float girth=(.038+.055*size)*(1.-.77*u);
+          p.xz=axis*(.025+reach*u)+side*((mod(j,2.)-.5)*girth+.053*twist);
+          p.y=(.058+.14*size+.066*sin(a*1.7))*arch+.195*(1.-u)-.036;
+          albedo=mix(vec3(.23,.089,.035),vec3(.75,.467,.14),.36+.42*arch+.16*twist);
+          if(branch>6.)p*=.33;
+        }else{
+          p.y*=.22+.23*anchor.x;
+          p.xz*=.6;
+          albedo=mix(vec3(.058,.13,.045),vec3(.64,.83,.155),smoothstep(.0,.96,position.y)*(.36+.64*size));
+        }
+      }
       if(bedKind==2.)albedo=mix(waterTint,glow,p.y*.5+.21);
     }else{
       if(bounded)p*=.23+1.34*size;
@@ -571,8 +710,10 @@ void main(){
     }
     if((bounded?seed(k+11.):anchor.z)>=(species==1.?plants:rocks)||bedKind==3.)p=vec3(0.);
     if(species==2.)p.y*=.42+.42*seed(k+7.);
+    if(styleId==3.&&habitat==4.&&species==2.)p*=.35;
     float ground=-bedDepth+relief(base);
     if(mappedBed)p*=smoothstep(.08,species==1.?1.65:1.,-ground);
+    else if(styleId==3.&&!bounded)p*=smoothstep(.0,1.1,-ground);
     world=vec3(base.x,ground-.04,base.y)+p;
   }
   gl_Position=project(world);
@@ -594,7 +735,12 @@ void main(){
     float r=length(gl_PointCoord-.5);
     float fade=(1.-smoothstep(7.,11.96,range))*smoothstep(.13,.66,range)*smoothstep(.0,.34,-world.y);
     float daylight=.23+.77*(1.-night*.86)*(1.-.54*storm);
-    color=vec4(albedo*daylight,(1.-smoothstep(.02,.49,r))*density*fade*.50);
+    float shape=1.-smoothstep(.02,.49,r);
+    if(styleId==3.){
+      shape=mix(shape,1.-smoothstep(.21,.48,r),ink);
+      if(habitat==3.)shape*=1.46-.9*(1.-smoothstep(.0,.23,r));
+    }
+    color=vec4(diveExposure(albedo*daylight),shape*density*fade*.50);
     return;
   }
   vec3 n=normalize(cross(dFdx(world),dFdy(world)));
@@ -634,11 +780,24 @@ void main(){
   if(ink>0.){
     float edge=1.-smoothstep(.06,.23,abs(dot(n,normalize(eye-world))));
     float sunward=smoothstep(.51,.58,abs(dot(n,light)));
-    body=mix(body,albedo*mix(vec3(.48,.68,.91),vec3(1.21,1.15,1.),sunward)*
+    vec3 pigment=albedo;
+    if(styleId==3.){
+      float edgeLight=smoothstep(.63,.88,sunward)*(1.-smoothstep(.13,.4,abs(dot(n,normalize(eye-world)))));
+      pigment+=shaftTint*.17*edgeLight*ink;
+      if(!bounded){
+        pigment*=mix(vec3(.33,.68,.8),vec3(1.),waterPath(max(.0,-world.y)*.47))*(1.-.51*weather());
+        if(habitat==4.)pigment*=vec3(1.39,1.24,.91);
+      }
+    }
+    if(styleId==3.){
+      if(species==4.)pigment*=floorTint;
+      else pigment*=.64+.36*smoothstep(.0,.24,world.y+bedDepth-relief(world.xz));
+    }
+    body=mix(body,pigment*mix(vec3(.48,.68,.91),vec3(1.21,1.15,1.),sunward)*
       (1.-.8*inkWeight*edge)*(1.-.62*night)*irradiance,ink*.86);
   }
   if(bounded)color=vec4(mix(fog,body,density),1.);
-  else color=vec4(mix(scatteredWater(fog),body,waterPath(range)),1.);
+  else color=vec4(diveExposure(mix(scatteredWater(fog),body,waterPath(range))),1.);
 }
 `
 export function marineMesh(species){
@@ -698,11 +857,38 @@ export function marineMesh(species){
 export const transition=`#version 300 es
 precision highp float;
 uniform sampler2D airView,waterView;
-uniform float level,t;
+uniform float level,t,ink,lighting;
+uniform bool illustrated;
+uniform vec2 vertical;
+uniform vec3 edge;
 in vec2 screen;
 out vec4 color;
 void main(){
   vec2 uv=screen*.5+.5;
+  if(illustrated){
+    // Keep the split only where a ray crosses the local wave. A tilted
+    // camera can see entirely above or below at zero nominal altitude.
+    float x=screen.x;
+    float surface=edge.y+.5*x*(edge.z-edge.x+x*(edge.x+edge.z-2.*edge.y));
+    float nearLine=1.-smoothstep(.48,1.,abs(level));
+    float motion=clamp(2.*abs(edge.z-edge.x)+3.*abs(edge.y-edge.x),.0,1.);
+    surface+=motion*.023*sin(5.8*x+edge.x*9.+t*1.5)*cos(4.1*x-2.3*t);
+    float ray=vertical.x+vertical.y*screen.y;
+    float d=level*.52+nearLine*(.45*ray-clamp(surface,-.4,.4));
+    float px=max(.0007,fwidth(d));
+    float thickness=.016+.6*px;
+    float film=exp(-abs(d)/thickness)*nearLine;
+    vec2 bend=vec2(.03*(edge.z-edge.x),-.024)*film;
+    vec3 above=texture(airView,clamp(uv-bend,.001,.999)).rgb;
+    vec3 below=texture(waterView,clamp(uv+bend,.001,.999)).rgb;
+    float blend=smoothstep(-1.5*px,1.5*px,d);
+    vec3 through=mix(below,above,blend);
+    float gleam=exp(-abs(d-.005)/(.0014+.6*px))*nearLine*lighting*
+      (.19+.51*smoothstep(.07,.53,length(above-below)));
+    through*=1.-.47*film*(1.-blend);
+    color=vec4(through+vec3(.53,.87,.92)*gleam*(.25+.43*ink),1.);
+    return;
+  }
   float w=sin(7.*screen.x+2.7*t)*.057+sin(21.*screen.x-3.1*t)*.016;
   float d=screen.y+level*1.19+w;
   vec2 bend=vec2(w*.14,-.066)*exp(-abs(d)*17.);

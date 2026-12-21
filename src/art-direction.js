@@ -1,15 +1,29 @@
 // Scene palettes remain ordinary options. Host and user overrides take priority.
+// Metres to the floor and horizontal visibility are independent of the
+// surface pigment. These are starting points for the illustrated environments.
 const inkScenes={
-  cove:{deep:'#10388d',shoal:'#28e5cf',waterTint:'#1070a4',height:.27,scale:1.12,
-    foam:.48,clarity:5.7,ripples:.39,reflection:1.06,skyTop:'#1268d4'},
-  oasis:{deep:'#07539e',shoal:'#34ead0',waterTint:'#118eab',height:.085,scale:.87,
-    foam:.14,clarity:4.4,ripples:.31,reflection:.89,skyTop:'#127ace',caustics:1.13},
-  swamp:{deep:'#103853',shoal:'#66dab1',waterTint:'#18847d',height:.071,
-    foam:.18,ripples:.26,reflection:1.23,skyTop:'#3e99bc',motes:.77,clarity:2.9,haze:.39},
-  falls:{deep:'#093577',shoal:'#3be4d8',waterTint:'#1298b5',height:.156,
-    foam:.52,ripples:.42,reflection:.96,skyTop:'#2563c9',clarity:4.9,flow:1.08},
+  ocean:{visibility:31,absorbRed:.045,absorbGreen:.01,waterTint:'#0b5189',shaftTint:'#93edff',
+    shafts:1.03,overheadGain:1.15,particles:.57,particleSize:1.21,schoolSpread:1.23,fish:34,plants:.12,rocks:.29},
+  cove:{deep:'#10388d',shoal:'#28e5cf',waterTint:'#087bb2',height:.27,scale:1.12,
+    foam:.48,clarity:5.7,ripples:.39,reflection:1.06,skyTop:'#1268d4',
+    visibility:21,absorbRed:.035,bedGrain:.65,causticFocus:1.51,shafts:1.12,fish:32,schoolSpread:1.28},
+  oasis:{deep:'#074499',shoal:'#36f4d4',waterTint:'#129898',height:.105,depth:1.5,scale:.94,
+    foam:.13,clarity:4.9,ripples:.41,reflection:.96,skyTop:'#127ace',caustics:.88,
+    steps:6,brushScale:1.48,paintBreaks:.57,shimmer:1.19,glitter:1.28,waterChroma:1.15,
+    density:1000,bedDepth:2.6,visibility:13,bedGrain:.55,causticFocus:1.64,causticScale:.84,
+    floorTint:'#ffe1af',shaftTint:'#fff2cd',shafts:.77,overheadGain:1.05},
+  swamp:{deep:'#122f3c',shoal:'#81cfa1',waterTint:'#465b37',height:.07,
+    foam:.13,ripples:.29,reflection:1.13,skyTop:'#429dbb',motes:.77,clarity:1.5,haze:.39,
+    density:1000,bed:'mud',bedDepth:1.2,depth:1.2,visibility:3.5,bedRelief:.72,bedGrain:.91,
+    plants:.79,rocks:.08,fish:6,caustics:.28,absorbBlue:.24,absorbRed:.05,
+    particles:.93,particleSize:1.46,particleDrift:.022,shafts:1.18,shaftTint:'#ffe699',inkWeight:.78},
+  falls:{deep:'#093577',shoal:'#3be4d8',waterTint:'#107786',height:.155,depth:1.5,
+    foam:.52,ripples:.42,reflection:.96,skyTop:'#2563c9',clarity:4.9,flow:1.08,
+    density:1000,bedDepth:4.5,bed:'stone',bedRelief:.93,visibility:11,plants:.16,particles:.74,
+    particleDrift:.17,rocks:.74,fish:4,shaftTint:'#c1fff7',shafts:.98,causticFocus:1.43},
   tank:{deep:'#233db8',shoal:'#57f5ed',waterTint:'#087de3',height:.4,
-    foam:.56,ripples:.35,reflection:.88,skyTop:'#295fd3',bubbles:.68,transmission:.54,shafts:.94,caustics:1.17}
+    foam:.56,ripples:.35,reflection:.88,skyTop:'#295fd3',bubbles:.68,transmission:.54,shafts:.94,caustics:1.17,
+    floorTint:'#ffe5bd',inkWeight:.69,causticFocus:1.36,schoolSpread:1.18}
 }
 const gameScenes={
   ocean:{sunSpread:1.32,shimmer:1.26,roughness:.79},
@@ -21,7 +35,8 @@ const gameScenes={
 }
 export function artDirection(scene,style){
   if(style==='game')return {gameStyle:1,gameFinish:.82,sunPeak:36,...gameScenes[scene]}
-  if(style!=='anime'||scene==='ocean')return {}
+  if(style!=='anime')return {}
+  if(scene==='ocean')return {...inkScenes.ocean}
   return {ink:1,inkWeight:.62,steps:5,skyBands:7,cloudInk:.88,sunPeak:39,
     brushScale:1.05,brushFlow:.85,paintBreaks:.57,foamTint:'#edffff',
     sunSize:1.42,glitter:1.23,cloudTower:1.16,...inkScenes[scene]}

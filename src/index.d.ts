@@ -14,7 +14,7 @@ export const choices: {
   readonly frameRate: readonly ['auto', '30', '60', 'native']
   readonly cloudType: readonly ['cumulus', 'cirrus', 'front']
   readonly weather: readonly ['manual', 'clear', 'breeze', 'windy', 'overcast', 'rain', 'storm']
-  readonly bed: readonly ['sand', 'stone', 'crystal', 'abyss']
+  readonly bed: readonly ['sand', 'stone', 'crystal', 'abyss', 'mud']
 }
 
 export type Scene = typeof choices.scene[number]

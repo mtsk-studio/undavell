@@ -82,6 +82,11 @@ vec3 drawnSky(vec3 ray){
   float opening=cloudOpening(d);
   float wet=rainCover();
   float overcast=max(storm*.79,.72*wet)+.21*smoothstep(.45,.88,clouds);
+  if(styleId==3.){
+    // Distinguish a still overcast from a windy blue sky and a rain front.
+    float deck=smoothstep(.56,.84,clouds);
+    overcast=clamp(overcast+.44*deck*(1.-wet)-.31*storm*(1.-wet),.0,1.);
+  }
   float soft=1.-cloudInk;
   vec3 key=sunColor*intensity*mix(vec3(1.,.96,.87),vec3(1.,.48,.19),g);
   key=mix(key,vec3(.28,.59,1.)*sunColor*intensity,night);
@@ -132,6 +137,7 @@ vec3 drawnSky(vec3 ray){
     float wisp=grain(uv*vec2(.83,5.7)+.064*grain(uv*1.82+.44));
     float veil=paintStep(wisp-.752+.233*clouds,.033+.086*soft);
     float amount=smoothstep(0.,.21,clouds)*smoothstep(0.,.35,cloudDepth);
+    if(styleId==3.)amount*=.72+.28*smoothstep(.2,.46,clouds);
     vec3 lightPaint=mix(vec3(1.7,2.14,2.31),vec3(1.82,.534,.239),g);
     lightPaint=mix(lightPaint,vec3(.132,.207,.353),overcast);
     lightPaint=mix(lightPaint,vec3(.048,.102,.252),night);
@@ -139,6 +145,13 @@ vec3 drawnSky(vec3 ray){
     shadow=overcastTone(mix(shadow,vec3(.031,.045,.107),overcast),.68);
     shadow=mix(shadow,vec3(.009,.016,.068),night);
     lightPaint*=.42+.58*sunColor*intensity;
+    if(styleId==3.){
+      float scud=paintStep(grain(uv*vec2(1.16,6.21)+.16*wisp)-.72,.03+.13*soft);
+      float windBrush=smoothstep(.18,.56,storm)*(1.-wet);
+      sky=mix(sky,lightPaint,.59*windBrush*scud*amount*smoothstep(.12,.39,y));
+      float deck=smoothstep(.54,.86,clouds)*(1.-.53*wet);
+      sky=mix(sky,mix(shadow,lightPaint,.47+.27*veil),deck*amount*.68);
+    }
     sky=mix(sky,lightPaint,veil*amount*(.12+.24*clouds)*smoothstep(.1,.28,y));
     // A lower, wind-sheared deck fills the large openings between
     // the painted towers in rain, while retaining a sharp shadow plane.

@@ -106,7 +106,7 @@ export const choices={
   area:['infinite','rectangle','ellipse','tank'],tankView:['orbit','section'],mode:['complete','included','current','inherit','reflection-only','plain'], style:['natural','game','fantasy','anime'],waveModel:['auto','standard','fft'],
   physics:['physical','game','cartoon','off'],object:['none','ball','crate'],
   quality:['auto','low','balanced','high','ultra'],frameRate:['auto','30','60','native'],cloudType:['cumulus','cirrus','front'],
-  weather:['manual','clear','breeze','windy','overcast','rain','storm'],bed:['sand','stone','crystal','abyss']
+  weather:['manual','clear','breeze','windy','overcast','rain','storm'],bed:['sand','stone','crystal','abyss','mud']
 }
 export const ranges = {
   causticFocus:[.25,3,.01],shaftSpread:[.25,4,.01],bedGrain:[0,2,.01],particleDrift:[-.6,.6,.001],schoolSpeed:[0,3,.01],schoolSpread:[.3,2,.01],
@@ -163,7 +163,7 @@ export const ranges = {
   drop:[1,15,.1],current:[-2,2,.01],scale:[.4,3,.01],impact:[0,2,.01],intensity:[0,2,.01],sunSize:[.25,4,.01],
   halo:[0,3,.01],cloudSpeed:[0,5,.01],cloudScale:[.25,3,.01],cloudShadow:[0,1,.01],
   storm:[0,1,.01],rain:[0,1,.01],cycle:[0,600,1],stars:[0,1,.01],emission:[0,2,.01],steps:[2,12,1],opacity:[0,1,.01],
-  coral:[0,1,.01],bedDepth:[3,60,.5],fish:[0,120,1],plants:[0,1,.01],rocks:[0,1,.01],shafts:[0,2,.01],particles:[0,1,.01],
+  coral:[0,1,.01],bedDepth:[1,60,.1],fish:[0,120,1],plants:[0,1,.01],rocks:[0,1,.01],shafts:[0,2,.01],particles:[0,1,.01],
   visibility:[3,65,.5],caustics:[0,2,.01],swimSpeed:[.5,10,.1]
 }
 for(const item of [...Object.values(ranges),...Object.values(choices),...Object.values(presets)]) Object.freeze(item)
@@ -260,7 +260,8 @@ function seaPhase(seed,index){
 // Wavelength factor, directional spread, dispersion rate and small-wave decay.
 const profiles={
   natural:[1,1,1,1],game:[1.34,.73,1.14,.68],fantasy:[1.14,1.62,.71,1.23],
-  anime:[1.67,.56,.84,.26]
+  // Keep the long, clean silhouettes. Use the physical dispersion rate.
+  anime:[1.67,.56,1,.26]
 }
 // Do not switch generators as the camera moves or Auto changes the draw
 // resolution. Abrupt changes would jump the waves underneath moving hulls.

@@ -263,6 +263,28 @@ void main(){
       float seam=1.-smoothstep(.01,.026+fwidth(local.y),abs(fract(local.y*.29+local.x*.071)-.5));
       float sunSide=smoothstep(-.07,.13,local.x+local.z*.27);
       enamel*=mix(vec3(.65,.83,1.),vec3(1.,.95,.84),sunSide)*(1.-.4*seam*inkWeight);
+      if(styleId==3.){
+        // Sail coordinates follow the mast when the boat heels. Give the
+        // curve of each panel a cool shadow and the leech a warm binding.
+        if(local.y>1.34&&local.y<9.36&&clothTone>.61){
+          float mainSail=step(-.45,local.x);
+          float foot=mix(1.36,1.87,mainSail);
+          float fraction=clamp((local.y-foot)/mix(7.49,7.48,mainSail),.0,1.);
+          float span=mix(2.7,3.3,mainSail)*(1.-fraction);
+          float u=abs(local.x+mix(.58,.36,mainSail));
+          float soft=max(.012,fwidth(u));
+          float trim=smoothstep(span-.19-soft,span-.07+soft,u);
+          float fold=1.-smoothstep(.09,.18,u/max(.12,span));
+          float stitch=1.-smoothstep(.015,.044+fwidth(local.y)*.18,abs(fract((local.y-.09*u)*.69)-.5));
+          vec3 silk=mix(vec3(.54,.74,.96),vec3(1.,.976,.852),.55+.45*mainSail);
+          silk*=1.-(.18*fold+.13*stitch)*inkWeight;
+          enamel=mix(silk,vec3(1.,.29,.085),trim);
+        }else if(local.y<1.2){
+          float rim=abs(local.y-.58-.016*local.x*local.x);
+          enamel=mix(enamel,vec3(.02,.105,.25),1.-smoothstep(.029,.115+fwidth(local.y)*.39,rim));
+        }
+        enamel*=mix(vec3(1.),vec3(1.14,.75,.54),gold);
+      }
       cloth=mix(cloth,enamel*(1.-.73*night)*(1.-.37*storm),ink);
     }
     cloth=cloth*irradiance+ink*bolt*vec3(.16,.22,.32);
@@ -920,6 +942,30 @@ void main(){
       vec3 lake=filterBody(dyeWater(mix(deep,shoal,printBand(pool,steps)))*tone,medium)*irradiance;
       paint=mix(paint,lake,.34*(1.-.69*reflectance));
       paint=mix(paint,foamTint*tone,slash*broken*detailFade*.64);
+    }
+    if(styleId==3.&&(habitat==5.||habitat==4.)&&areaId!=3.){
+      // The same parcel, light and pigment as the open-water ink bands.
+      // Shallow pools have smaller slopes, so widen the tonal response
+      // without raising the physical waves or borrowing ocean whitecaps.
+      bool sand=habitat==5.;
+      float facet=dot(vec2(tangentX.y,tangentZ.y),vec2(-.64,.85));
+      float wetInk=clamp((sand?.24:.34)+.42*clear+1.09*pos.y+1.15*facet+.55*face+
+        .61*(pen.x-.5)+.35*(pen.y-.5),.0,1.);
+      float contour=printBand(wetInk,steps);
+      vec3 pigment=filterBody(dyeWater(mix(deep,shoal,contour)),medium)*tone*irradiance;
+      float protect=max(wet,.86*reflectance);
+      float areaWash=(sand?.76:.62)*(1.-.89*protect)*(1.-.58*fringe);
+      paint=mix(paint,pigment,areaWash);
+      float strokes=abs(fract(wetInk*steps+.5)-.5);
+      float brush=(1.-smoothstep(.025,.106+fwidth(wetInk),strokes))*broken*detailFade;
+      float lightEdge=brushEdge(facet+.17*pen.y,.123)-brushEdge(facet+.17*pen.y,.165);
+      float glints=clamp(.16*brush+.6*lightEdge*broken*detailFade,.0,.84)*smoothstep(.34,.71,wetInk);
+      glints*=glitter*shimmer*sun*intensity*(1.-.85*storm)*(1.-.7*wet)*(plain?0.:1.);
+      paint=mix(paint,tone*foamTint,clamp(glints*(sand?.68:.51),.0,.85));
+      if(!sand){
+        float filterLight=(1.-.55*storm)*(.22+.78*sun)*intensity;
+        paint+=shoal*(.12+.44*brush)*filterLight*(1.-.91*night)*(.5+.5*contour);
+      }
     }
     result=mix(result,paint,ink);
   }

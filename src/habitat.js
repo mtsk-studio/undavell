@@ -251,6 +251,12 @@ void main(){
         green*=.89+.21*blade+.12*(g-.5);
         green+=vec3(.065,.102,.088)*sun*rimLight;
       }
+      if(habitat==4.&&styleId==3.){
+        float sunPatch=smoothstep(.51,.58,tone+.22*(leaf-.5));
+        green=mix(vec3(.035,.19,.22),vec3(.11,.52,.33),smoothstep(.19,.26,tone));
+        green=mix(green,vec3(.69,.86,.28),sunPatch*.89);
+        green+=vec3(.34,.33,.07)*sun*rimLight;
+      }
       if(tint.x<6.){
         float vein=1.-smoothstep(.018,.075,abs(tint.y));
         green+=vec3(.24,.21,.046)*vein*sun*(.5+inkWeight);
@@ -315,6 +321,11 @@ void main(){
     float low=exp(-max(0.,world.y)*.35);
     fog+=.24*low*smoothstep(9.,59.,distanceToEye);
     air*=vec3(.87,.985,.86);
+    if(styleId==3.){
+      float plane=smoothstep(.1,.16,fog)+smoothstep(.29,.36,fog)+smoothstep(.53,.61,fog);
+      fog=mix(fog,.17*plane+.23*fog,ink*.48);
+      air=mix(air,vec3(.41,.82,.71)*daylight,ink*.41);
+    }
   }
   if(habitat==5.)air=mix(air,vec3(.98,.73,.53),.48*(1.-night)*(1.-wetCover));
   if(styleId==2.){

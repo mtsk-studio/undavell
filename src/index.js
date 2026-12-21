@@ -306,11 +306,15 @@ export function water(canvas,options={}){
       }
     }else if(below&&config.scene==='oasis'&&!tank&&config.bed!=='abyss'){
       floor=basinDepth(next.x,next.z,config.bedDepth)
-      if(floor<1){
+      const limit=config.style==='anime'?.36:1
+      if(floor<limit){
         next.x=view.x
         next.z=view.z
         floor=basinDepth(next.x,next.z,config.bedDepth)
-        if(floor<1){next.x=0;next.z=8;floor=config.bedDepth}
+        if(floor<limit){
+          if(config.style==='anime'){look({...next,altitude:.55});return}
+          next.x=0;next.z=8;floor=config.bedDepth
+        }
       }
     }
     view={yaw:next.yaw%360,pitch:clamp(next.pitch,below?-84:-24,75),
@@ -414,9 +418,17 @@ export function water(canvas,options={}){
     dive(){
       if(!config.underwater)return false
       const start=config.area==='tank'?{x:config.centerX,z:config.centerZ}:{}
-      const depth=viewDepth(start.x??view.x,start.z??view.z)
+      let depth=viewDepth(start.x??view.x,start.z??view.z)
+      if(config.style==='anime'&&config.scene==='oasis'&&config.area!=='tank'&&
+        !linkedBed(live,host.depthGrid)&&config.bed!=='abyss'){
+        depth=Math.min(depth,basinDepth(view.x,view.z,config.bedDepth))
+      }
       if(depth<.36)return false
-      look({...start,altitude:-Math.min(depth*.7,Math.max(.25,depth-1)),pitch:4,fov:65})
+      const illustrated=config.style==='anime'&&config.area!=='tank'
+      // Enter within the lighted part of the water column. The floor is
+      // still reachable by swimming, including in deep offshore water.
+      const entry=illustrated?Math.min(3.6,.53*depth,.32*config.visibility):Math.min(depth*.7,Math.max(.25,depth-1))
+      look({...start,altitude:-entry,pitch:illustrated&&config.scene==='ocean'?-12:4,fov:65})
       return view.altitude<0
     },
     surface(){
