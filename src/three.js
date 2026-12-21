@@ -1,6 +1,7 @@
 import {timelineDriver,resetTimeline} from './timeline.js'
 import {withSkyClock} from './transport.js'
-import {trawler,channel,pose,voyage,waterplane} from './maritime.js'
+import {trawler,channel,pose,voyage,waterplane,hullProfile,mooring} from './maritime.js'
+const dryHull=new Float32Array(56)
 import * as habitat from './habitat.js'
 import {shell,wallVertex,wallFragment} from './volume.js'
 import * as marine from './dive.js'
@@ -8,12 +9,13 @@ import {advance,makeBody,drops,prop} from './dynamics.js'
 // Optional bridge. The application owns THREE, the renderer, camera and render loop.
 import {rampUniforms,rampPath,rampRow,rampResolution} from './ramp.js'
 import {trailMap,wakeTrails} from './trails.js'
-import {zoneUniforms,zonesInView,flowAt} from './zones.js'
+import {zoneUniforms,zonesInView,flowAt,hasFlow} from './zones.js'
 import {terrainDepth} from './shore.js'
 import {inside,climate,resolve,sample,spectrum,waveChange,rad} from './surface.js'
-import {shoreline,copyDepthMap,depthAt,bedDepthAt,depthUniforms,paintGrid} from './bathymetry.js'
+import {basinGrid,shoreline,copyDepthMap,depthAt,bedDepthAt,depthUniforms,paintGrid} from './bathymetry.js'
 import {surfaceMap,windMap,coastline,sailboat} from './world.js'
-import {oceanMesh,rgb,renderProfile,mirrorSize,impactSampler,flatFinish,shadowKey} from './renderer.js'
+import {sheetImage,cruisingBoat} from './scenery.js'
+import {oceanMesh,waterRows,rgb,renderProfile,mirrorSize,impactSampler,flatFinish,shadowKey} from './renderer.js'
 import * as shaders from './optics.js'
 
 // In a reflected camera, world Y is the dot product of the camera point
@@ -58,9 +60,10 @@ export function addWater(T,scene,options={}){
       return map
     }
     const data=fft.update(time)
-    if(!spectralMap||spectralMap.image.width!==fft.size){
+    const rows=data.length/(4*fft.size)
+    if(!spectralMap||spectralMap.image.width!==fft.size||spectralMap.image.height!==rows){
       spectralMap?.dispose()
-      spectralMap=new T.DataTexture(data,fft.size,fft.size*2,T.RGBAFormat,T.FloatType)
+      spectralMap=new T.DataTexture(data,fft.size,rows,T.RGBAFormat,T.FloatType)
       spectralMap.minFilter=spectralMap.magFilter=T.NearestFilter
       spectralMap.flipY=spectralMap.generateMipmaps=false
       spectralVersion=-1
@@ -106,7 +109,7 @@ export function addWater(T,scene,options={}){
     return trailTexture
   }
   let priorBed=null
-  let seaBand
+  const seaBands=[]
   let depthGrid=null,depthTexture=null
   const wet=(x,z)=>inside(live,x,z)&&depthAt(live,depthGrid,x,z)>0
   const trails=wakeTrails(wet,(x,z)=>sample(field,x,z,time).height)
@@ -114,7 +117,10 @@ export function addWater(T,scene,options={}){
   const floorAt=(x,z)=>bedDepthAt(live,depthGrid,x,z)
   function setDepthMap(source){
     if(disposed)throw Error('Surface disposed')
-    const grid=copyDepthMap(source)
+    installGrid(basinGrid(live,copyDepthMap(source)))
+  }
+  function installGrid(grid){
+    if(grid===depthGrid)return
     if(!grid){
       depthTexture?.dispose()
       depthTexture=null
@@ -136,8 +142,11 @@ export function addWater(T,scene,options={}){
     assign(depthUniforms(live,depthGrid,depthTexture||map))
   }
   function prepareBand(){
-    if(seaBand)return seaBand
-    seaBand=new T.DataTexture(windMap(),128,128,T.RGBAFormat)
+    const dispersed=!!(features&32)
+    if(seaBands[+dispersed])return seaBands[+dispersed]
+    const seaBand=seaBands[+dispersed]=dispersed?
+      new T.Data3DTexture(windMap(true),128,128,32):new T.DataTexture(windMap(),128,128,T.RGBAFormat)
+    if(dispersed)seaBand.wrapR=T.RepeatWrapping
     seaBand.wrapS=seaBand.wrapT=T.RepeatWrapping
     seaBand.generateMipmaps=true
     seaBand.minFilter=T.LinearMipmapLinearFilter
@@ -148,6 +157,46 @@ export function addWater(T,scene,options={}){
   const capture=new T.WebGLRenderTarget(512,320)
   let tankCapture,tankClear
   const mirrorCamera=new T.PerspectiveCamera()
+  // Draw the Studio's shoreline alone through the moving underwater
+  // window. Borrow the mirror target and share the existing GPU geometry.
+  let windowScene,windowCamera,windowClear
+  function windowPass(renderer,camera,shore,curtain,vessel){
+    if(!windowScene){
+      windowScene=new T.Scene()
+      windowClear=new T.Color()
+      windowCamera=new T.PerspectiveCamera(360*Math.atan(marine.windowLens)/Math.PI,1,.07,4096)
+      windowCamera.up.set(0,0,1)
+    }
+    const m=windowCamera
+    m.position.set(eye.x,.024,eye.z)
+    m.lookAt(eye.x,1,eye.z)
+    m.updateMatrixWorld()
+    let index=0
+    for(const part of [shore,curtain,vessel]){
+      if(!part)continue
+      let item=windowScene.children[index++]
+      if(!item){
+        item=new T.Mesh(part.geometry,part.material)
+        item.frustumCulled=false
+        windowScene.add(item)
+      }
+      item.geometry=part.geometry
+      item.material=part.material
+      item.visible=true
+    }
+    for(;index<windowScene.children.length;index++)windowScene.children[index].visible=false
+    const clear=renderer.getClearAlpha()
+    renderer.getClearColor(windowClear)
+    try{
+      renderer.setClearColor(0,0)
+      axes(m)
+      drawPass(renderer,capture,windowScene,m)
+    }finally{
+      axes(camera)
+      renderer.setClearColor(windowClear,clear)
+    }
+    assign({overheadLand:true,overheadMap:capture.texture})
+  }
   const viewport=new T.Vector4(),scissor=new T.Vector4()
   let rendering=false
   // All offscreen passes must leave the caller's framebuffer intact even
@@ -179,7 +228,8 @@ export function addWater(T,scene,options={}){
   const levels=impactSampler()
   const impacts=new Float32Array(32).fill(-1000)
   field.impacts=impacts
-  const uniforms={}
+  const contactVelocity=new Float32Array(28)
+  const uniforms={profileAmount:{value:0},contactProfile:{value:dryHull},contactVelocity:{value:contactVelocity}}
   const assign=o=>{
     for(const [k,v] of Object.entries(o)){
       if(!uniforms[k])uniforms[k]={value:v}
@@ -271,14 +321,15 @@ export function addWater(T,scene,options={}){
   sky.material.depthWrite=false
   sky.renderOrder=-1000
   const sun=new T.DirectionalLight()
-  let coast,boat,cutter,legacyBoat,falls,mist,motes
+  let coast,boat,cutter,legacyBoat,cruiser,landTexture,falls,mist,motes
+  assign({landscapeMap:map,landscapeReady:false})
   const banks=new Map(),coasts=new Map()
   let leafMap,shadeTarget,shadowScene,shadowCaster,sunKey=''
   const sunDir=new T.Vector3()
   function projectShade(renderer,camera,node){
     if(!node){assign({shadeSize:0,shadeMap:map,shadeDir:direction});return}
     const size=Math.min(profile.shadow,renderer.capabilities?.maxTextureSize||4096)
-    const key=shadowKey(live,profile,size,direction.toArray(),time)
+    const key=shadowKey(live,profile,size,direction.toArray(),time)+uniforms.landscapeReady.value
     if(!leafMap){
       leafMap=new T.DataTexture(habitat.leafMap(),512,512,T.RGBAFormat)
       leafMap.generateMipmaps=true
@@ -330,7 +381,8 @@ export function addWater(T,scene,options={}){
     camera.getWorldDirection(forward)
     camera.getWorldPosition(eye)
     const p=camera.projectionMatrix.elements
-    assign({rightAxis:right,upAxis:up,forward,eye,lens:[1/p[0],1/p[5]],lensShift:[p[8],p[9]],bedProjection:[p[10],p[14]]})
+    const lens=[1/p[0],1/p[5]]
+    assign({waterRows:waterRows(eye.y,-forward.y,right.y,up.y,lens,p[8],p[9]),rightAxis:right,upAxis:up,forward,eye,lens,lensShift:[p[8],p[9]],bedProjection:[p[10],p[14]]})
   }
   const floating=new Map()
   let binding=null
@@ -357,7 +409,7 @@ export function addWater(T,scene,options={}){
     binding.z=z
     pilot.advance(live,field)
     if(moving){
-      const surface=waterplane(live,field,time,x,z,a,length,beam)
+      const surface=waterplane(live,field,time,x,z,a,length,beam,live.hullContact?contactVelocity:null)
       object.position.y=surface.y+waterline
       object.rotation.set(-surface.pitch,a,surface.roll,'YXZ')
     }
@@ -431,7 +483,7 @@ export function addWater(T,scene,options={}){
     if(field.fft)field.fftFrame=undefined
     for(const [obj,{body}] of floating){
       if(live.physics==='off')continue
-      if(live.zoneDrift&&live.zones.length&&live.area!=='tank'){
+      if(live.zoneDrift&&hasFlow(live)){
         obj.position.x=body.x
         obj.position.z=body.z
       }
@@ -524,6 +576,8 @@ export function addWater(T,scene,options={}){
         const count=[live.fish,live.plants&&live.bed!=='abyss'?(bounded?121:484):0,live.rocks&&live.bed!=='abyss'?(bounded?64:256):0,
           bounded&&live.bed!=='abyss'?1:0,bounded&&live.coral&&live.bed!=='abyss'?18:0][i]
         node.visible=detailed&&!!count
+          node.material.transparent=dive&&!bounded&&live.style==='natural'
+          node.material.forceSinglePass=true
         node.geometry.instanceCount=count
       })
     }
@@ -561,10 +615,11 @@ export function addWater(T,scene,options={}){
     const bufferWidth=screen?.z||renderer.domElement.width||bufferHeight*camera.aspect
     const matte=flatFinish(live)
     const [texWidth,texHeight]=plain||matte?[1,1]:mirrorSize(live,live.quality,bufferWidth,bufferHeight,true,renderer.capabilities?.maxTextureSize)
-    if(capture.texture.generateMipmaps!==offshore){
+    const filtered=offshore||(live.style==='natural'&&live.windGrain>0&&profile.detail>.5)
+    if(capture.texture.generateMipmaps!==filtered){
       capture.dispose()
-      capture.texture.generateMipmaps=offshore
-      capture.texture.minFilter=offshore?T.LinearMipmapLinearFilter:T.LinearFilter
+      capture.texture.generateMipmaps=filtered
+      capture.texture.minFilter=filtered?T.LinearMipmapLinearFilter:T.LinearFilter
     }
     if(capture.width!==texWidth||capture.height!==texHeight)capture.setSize(texWidth,texHeight)
     const fixed=live.mode==='current'
@@ -621,7 +676,7 @@ export function addWater(T,scene,options={}){
       sea.material.fragmentShader=fragment(seaFragment(need.detail===1))
       sea.material.needsUpdate=true
     }
-    const origin=[-15.3,!offshore&&(included||live.mode==='current')&&live.boat&&live.physics!=='off'?sample(field,-15.3,58.5,time).height:0,58.5]
+    const ride=!offshore&&(included||live.mode==='current')&&live.boat&&live.physics!=='off'
     const envId=habitat.habitatId(live.scene)
     const linearBed=!!depthTexture&&!!renderer.extensions?.has?.('OES_texture_float_linear')
     if(depthTexture){
@@ -633,27 +688,51 @@ export function addWater(T,scene,options={}){
     }
     assign({linearBed})
     assign(depthUniforms(live,depthGrid,depthTexture||map))
-    assign({fftGrid:uploadSpectrum(),fftLengths:field.fft?.lengths||[0,0]})
+    assign({fftGrid:uploadSpectrum(),fftLengths:field.fft?.lengths||[0,0],fftOrbit:field.fft?.orbit||0,phaseBend:field.fft?.variation||0})
     assign(rampUniforms(live.colorRamp))
     if(ramped===2)assign({rampTable:uploadDye(live.colorRamp)})
     assign({...live,offshore,frontShape:shaders.frontShape(live,offshore&&!inherit&&!plain),detail:profile.detail,habitat:envId,areaLength:live.length,areaId:['infinite','rectangle','ellipse','tank'].indexOf(live.area),
       bedKind:['sand','stone','crystal','abyss','mud'].indexOf(live.bed),waterTint:rgb(live.waterTint),objectColor:rgb(live.objectColor),field:map,windBand:offshore?prepareBand():map,mirror:capture.texture,envMap:map,hasMap:false,inheritSky:false,hostColor,irradiance,externalLight:inherit||plain,plain,rmsSlope:field.rmsSlope,crestShape:field.crestShape,
-      boat:(live.mode==='complete'||live.mode==='current')&&live.boat,origin,basis:[1,0,0,0,1,0,0,0,1],
+      boat:(live.mode==='complete'||live.mode==='current')&&live.boat,...mooring(field,time,ride),
       bufferHeight,rainSide:shaders.rainSide(live.quality),reflectionPass:false,wakeFrame:field.userWake?.frame||field.vessel?.frame||[0,0,0,1],wakeScale:field.userWake?.scale||1,
       turnRate:field.userWake?.state.turnRate||field.vessel?.state.turnRate||0,
       shipSpeed:field.userWake?.state.speed||field.vessel?.state.speed||0,
-      waves:field.waves,phases:field.phase,lag:field.lag,drift:field.drift,impacts,t:time,flip:1,
+      waves:field.waves,phases:field.phase,lag:field.lag,foamPhase:field.foamPhase,foamHistory:field.foamHistory,drift:field.drift,impacts,t:time,flip:1,
       wind:[Math.sin(live.wind*rad),Math.cos(live.wind*rad)],light:dir,intensity:inherit&&!intensity?.8:intensity,glitter:inherit&&!intensity?0:live.glitter,sunColor:color,
       clouds:inherit?0:live.clouds,night:inherit?0:Math.min(1,Math.max(0,-live.sun/8)),
       bolt:inherit?0:shaders.stormPulse(live,time,offshore),
       floorTint:rgb(live.floorTint),shaftTint:rgb(live.shaftTint),scatterTint:rgb(live.scatterTint),mirrorTint:rgb(live.mirrorTint),glintTint:rgb(live.glintTint),shadowTint:rgb(live.shadowTint),lightTint:rgb(live.lightTint),
-        gameTint:rgb(live.gameTint),foamTint:rgb(live.foamTint),styleId:['natural','game','fantasy','anime'].indexOf(live.style),
+        gameTint:rgb(live.gameTint),crestTint:rgb(live.crestTint),foamTint:rgb(live.foamTint),styleId:['natural','game','fantasy','anime'].indexOf(live.style),
       cloudKind:['cumulus','cirrus','front'].indexOf(live.cloudType),
       deep:rgb(live.deep),shoal:rgb(live.shoal),skyTop:rgb(live.skyTop),glow:rgb(live.glow)})
-    if(offshore&&(live.mode==='complete'||fixed)&&live.boat)assign(pose(live,field,time))
+    const studioHull=offshore&&(live.mode==='complete'||fixed)&&live.boat?pose(live,field,time,live.hullContact?contactVelocity:null):null
+    if(studioHull)assign(studioHull)
+    let contactProfile=dryHull
+    if(offshore&&live.hullContact>0&&live.physics!=='off'){
+      if(studioHull)contactProfile=hullProfile(field,time,studioHull,live.draft)
+      else if(binding&&field.userWake){
+        // The host pivot may sit above the true waterline. The tracked
+        // object carries the same pitch/roll already applied by driveBoat.
+        const {object,length,beam,waterline}=binding
+        const {x,y,z}=object.position
+        const m=binding.rotation??=new T.Matrix4()
+        const e=m.makeRotationFromQuaternion(object.quaternion).elements
+        const basis=[e[0],e[1],e[2],e[4],e[5],e[6],e[8],e[9],e[10]]
+        contactProfile=hullProfile(field,time,{origin:[x,y,z],basis},-waterline,length,beam)
+      }
+    }
+    assign({contactProfile,profileAmount:contactProfile===dryHull?0:live.hullContact})
     const sceneryOn=live.mode==='complete'||fixed
-    const grove=live.scene==='swamp'&&live.gameStyle>0
-    const bankKey=live.scene+(live.quality==='low'?' low':' full')+(grove?' grove':'')
+    const image=sceneryOn&&(live.land||live.boat)&&live.style==='natural'&&!offshore&&envId!==6?sheetImage():null
+    const scanned=!!image?.naturalWidth
+    if(scanned&&!landTexture){
+      landTexture=new T.Texture(image)
+      landTexture.flipY=false
+      landTexture.needsUpdate=true
+    }
+    assign({landscapeMap:landTexture||map,landscapeReady:scanned})
+    const grove=scanned?'scan':live.scene==='swamp'&&live.gameStyle>0
+    const bankKey=live.scene+(live.quality==='low'?' low':' full')+(scanned?' scan':grove?' grove':'')
     if(envId>=3&&envId<=5&&sceneryOn&&live.land&&!banks.has(bankKey))banks.set(bankKey,landscape(habitat.shoreMesh(live.scene,live.quality==='low',grove),habitat.bankVertex,habitat.bankFragment))
     for(const [key,node] of banks)node.visible=live.mode==='complete'&&live.land&&key===bankKey
     projectShade(renderer,camera,sceneryOn&&live.land&&!plain?banks.get(bankKey):null)
@@ -668,20 +747,21 @@ export function addWater(T,scene,options={}){
     }
     if(boat)boat.visible=false
     if(coast)coast.visible=false
-    const low=live.quality==='low',coastKey=(offshore?'channel':'coast')+(low?' low':' full')
+    const low=live.quality==='low',coastKey=(offshore?'channel':scanned?'scanned':'coast')+(low?' low':' full')
     if(sceneryOn&&envId<3&&live.land&&!coasts.has(coastKey)){
-      coasts.set(coastKey,scenery(offshore?channel(low):coastline(low?.4:.68),false))
+      coasts.set(coastKey,scenery(offshore?channel(low):coastline(low?.4:.68,scanned),false))
     }
     if(sceneryOn&&live.boat){
       if(offshore)cutter??=scenery(trawler(),true)
+      else if(scanned&&envId===1)cruiser??=scenery(cruisingBoat(),true)
       else legacyBoat??=scenery(sailboat(),true)
     }
-    boat=offshore?cutter:legacyBoat
+    boat=offshore?cutter:scanned&&envId===1?cruiser:legacyBoat
     coast=coasts.get(coastKey)
     if(coast)coast.visible=envId<3&&live.mode==='complete'&&live.land
     if(boat)boat.visible=live.mode==='complete'&&live.boat
     sea.material.transparent=live.opacity<1||uniforms.wetFeather.value>0||live.area==='tank'&&live.transmission>0||
-      (!offshore||inherit||plain)&&live.shoreTransparency>0&&(live.shelf||!!depthGrid)
+      (!offshore||inherit||plain)&&live.shoreTransparency>0&&!depthGrid?.basin&&(live.shelf||!!depthGrid)
     sea.material.forceSinglePass=true
     sky.renderOrder=offshore&&!sea.material.transparent?999:-1000
     sky.visible=included
@@ -709,6 +789,7 @@ export function addWater(T,scene,options={}){
     const history=trailMap(field,live.quality==='auto'?'balanced':live.quality)
     assign({trailTexture:uploadTrail(history),trailBox:history?.box||emptyTrail,
       liquidContacts:field.trails.contacts,contactCount:field.trails.count})
+    assign({overheadLand:false,overheadMap:map})
     marineScene(dive)
     weatherPass(dive,included)
     if(live.area==='tank'&&!walls){
@@ -721,6 +802,9 @@ export function addWater(T,scene,options={}){
     sea.visible=!dive
     if(tankCapture||live.tankRefraction>0&&walls?.visible)tankPass(renderer,camera,bufferWidth,bufferHeight)
     if(dive){
+      if(capture.height>1&&marine.throughWindow(live,forward.y,right.y,up.y,uniforms.lens.value)){
+        windowPass(renderer,camera,envId<3?coast:banks.get(bankKey),envId===3?falls:null,live.boat?boat:null)
+      }
       for(const node of banks.values())node.visible=false
       if(falls)falls.visible=mist.visible=false
       if(coast)coast.visible=false
@@ -799,11 +883,12 @@ export function addWater(T,scene,options={}){
       axes(camera)
     }
   }
-  if(settings.depthPaint)setDepthMap(paintGrid(settings.depthPaint))
+  installGrid(basinGrid(live,paintGrid(settings.depthPaint)))
   function evaluate(dt){
     const before=live
     live=climate(settings,env,dt)
     if(waveChange(before,live))field=spectrum(live,field)
+    installGrid(basinGrid(live,depthGrid))
     trails.sync(live,field)
     field.shore=shoreline(live,depthGrid)
     field.impacts=impacts
@@ -920,7 +1005,7 @@ export function addWater(T,scene,options={}){
       pilot.setWake(null)
       sun.removeFromParent()
       spectralMap?.dispose()
-      seaBand?.dispose()
+      seaBands.forEach(texture=>texture.dispose())
       dyeTexture?.dispose()
       trailTexture?.dispose()
       trailTexture=null
@@ -932,6 +1017,7 @@ export function addWater(T,scene,options={}){
       shadowCaster?.material.dispose()
       shadeTarget?.dispose()
       leafMap?.dispose()
+      landTexture?.dispose()
       capture.dispose()
       tankCapture?.dispose()
     }},env,()=>{evaluate(0);pilot.advance(live,field)})

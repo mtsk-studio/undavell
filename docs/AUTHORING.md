@@ -8,6 +8,77 @@ Start with **Game → Open Sea → Clear** at noon. Open **Customize**. To compa
 
 On a wide display, drag the divider or focus it and press Left or Right. Hold Shift for a larger step. Press Enter or double-click to reset the width. Use the button beside **My looks** to float the inspector over a full-width view. The browser remembers the layout locally when storage is available. On compact screens use the section picker and expand the drawer for long lists.
 
+## Try Crossing swells
+
+Start in **Real-world → Open Sea → Clear** at **11:24**. Choose **High** and leave the wave model on **Auto**. In **My looks → Studio presets**, turn off **Keep waves and course** and switch from **Offshore daylight** to **Crossing swells**. Choose **Camera views → Across the swells** for a low view over the ridges. Return to **Scene view** to see the boat. To isolate one change, stay on Crossing swells and move just that slider to zero and back.
+
+| Control | Starting point | How to judge the effect |
+| --- | ---: | --- |
+| Motion → Wave groups | 84% | From above, follow a ridge as neighbouring swells bunch and separate. Changing this control rebuilds the swell pattern. Pick a seed and grouping before animating. |
+| Motion → Wave variation | 96% | With FFT active, try the drone at 60 m and a wide lens. Raise this control to vary spacing and direction across the sea. At zero the original repeating FFT grid is used. |
+| Motion → FFT crest shape | 100% | With FFT active, water moves sideways toward the crest. Compare the shoulders of a wave from a low camera. Steep seas have a safety limit on this displacement. |
+| Surface → Ripple dispersion | 100% | Watch for small ripples overtaking each other. Their rates depend on direction, wavelength and gravity. Zero selects the lightweight packet animation. |
+| Surface → Fine wind ripples | 82% | Look at the near side of a wave. Short ripples split glossy reflections into smaller flecks. At a distance they fade according to their size on screen. |
+| Surface → Ripple coupling | 76% | Look down at a shaded wave face. Ripples gather and spread as the larger ridges pass. Try 30% for a quieter surface. |
+| Surface → Wave shadowing | 74% | With Facet lighting enabled, look across a trough toward the sun. Sheltered facets pick up less sky. Try changing Roughness and Glint size separately. |
+| Surface → Glint breakup | 92% | Face the sun with Facet lighting enabled. Increase this to divide broad reflections into small moving glints. Glint softening limits peak brightness. |
+| Surface → Crest tint and Crest tint mix | `#18e3c9` at 33% | Tune the colour of light through a thin wave shoulder independently of shallow water. At zero mix the crest uses Shallow tint. |
+| Surface → Foam drift | 100% | Follow the foam after a crest passes. This look uses 100% Residual foam and a 1.95 s lifetime. With FFT, the two wind bands estimate where the crest broke. |
+| Boat → Hull contact | 100% | With physics on, watch the wet edge and spray as the trawler rolls. Fourteen pairs of samples follow the water around the hull. Use Hull inertia to adjust the motion itself. |
+
+Use `recipe('ocean', 'natural', 'day', oceanLooks.crossing)` in a project. The preset leaves time, weather, camera, quality and wave model under your control. Copy **Finish** for `slopeMask`, `windGrain`, `rippleCoupling`, `glintBreakup`, `crestTint` and `crestMix`. Copy **Motion** for `waveGroups`, `orbitalChop`, `rippleDispersion`, `foamTransport` and `hullContact`. The new strengths default to zero in older saved projects.
+
+**Geometry and rendering.** FFT crest shape affects the mesh, buoyancy queries and exported geometry. A Three.js boat registered with `attachBoat` uses an approximate hull profile. Fine ripples, glints and tint are shading effects. Keep the water settings with an exported GLB if you want to reproduce the lighting in the browser.
+
+**Wave variation** is a spatial setting. It changes the waves under floating objects, so set it before playback. For an older project select **Open Sea → Motion → FFT** and set `fftVariation` to `0.96`. Auto uses FFT on Balanced, High and Ultra in Open Sea. Existing JSON without the setting keeps the original spacing. World maps retain the variation. Seamless tile exports disable it so opposite edges still meet.
+
+**Cost.** FFT crest shape adds one inverse transform per active wind band. Ripple dispersion builds a shared 2 MiB phase table on first use, then uploads a mipmapped 3D texture per rendering context. Both run locally. Set these controls to zero before creating the water to skip those allocations. To keep the motion and spend less time on shading, try Balanced with Render resolution at 85%.
+
+## Light in shallow water
+
+In a complete Real-world scene, **Floor depth** sets the depth of the bottom and **Clarity** controls how far you can see through the water. In the dive controls, adjust the size, focus and speed of caustics to shape the moving light on the bottom. The same pattern is visible through the surface. In a Real-world glass tank the aquarium controls also affect light seen through the sides, even when the fish are off.
+
+## Tune a sheltered body of water
+
+Start with **Shore → Basin shape** in a complete cove, waterfall, swamp or oasis. The same floor affects shallow waves, dive clearance and resting props across all four styles. Change the optical depth to recolor water without moving that floor. A painted map or a depth shelf takes priority. When integrating water alone, supply the depth of your own terrain.
+
+**Shore → Floating plants** (`bankCover`) adds drifting clusters near shallow banks. Set it to zero for a clean surface. Try 68% on a 1.2 m marsh and face the camera toward the roots. The clusters are a surface effect. They have no collision geometry.
+
+**Motion → Current** affects the speed of each wave according to its heading. **Physics → Current drift** lets loose props move with that flow, local current strokes and waterfall outflow. Keep drift at zero if the host owns horizontal motion. The physical mode uses local gravity, buoyancy, drag and a depth limit. The waterfall jet and boat response are approximations. A named look may specify its own waves and route.
+
+| Real-world starting point | Floor depth | Clarity | What to inspect |
+| --- | ---: | ---: | --- |
+| Palm Oasis | 2.6 m | 2.1 m | Palm silhouettes at grazing angles and sand near the edge |
+| Forest Swamp | 1.2 m | 0.6 m | Dark reflections, open channels and floating plants |
+| Tropical Cove | 9 m | 8.6 m | Light sand grading into a deeper channel |
+| Waterfall | 4.5 m | 2.8 m | Main and side outflows, foam and underwater bubbles |
+| Glass Tank | 4 m | 12 m | Refraction at the wall with Aquarium on and off |
+
+These floor depths are editable examples for the Studio. Local depths vary across each basin.
+
+## Compare Offshore and Pacific daylight
+
+In **Real-world → Open Sea → Clear**, set **11:24**. Uncheck **Keep waves and course** and use **My looks → Studio presets** to switch from **Pacific daylight** to **Offshore daylight**. Both keep the 10.8 s swell period. Offshore spreads the wind waves, narrows the sun path and uses a smaller glint size. Start from a fresh scene to avoid preserving prior edits.
+
+| Control | Offshore | What to watch |
+| --- | ---: | --- |
+| Surface → Distant waves | 72% | Look down from the drone. Moving slopes carry sky reflections beyond the detailed mesh. This is shading only and leaves buoyancy unchanged. |
+| Surface → Residual foam | 87% | Follow a passing crest. Bubbles break into filaments. Foam lifetime is 1.05 s. With FFT on, the solver estimates recent breaking from the two wind bands. |
+| Boat → Hull inertia | 100% | With the boat, physics and FFT on, compare 0% with 100%. The hull responds to incoming wave frequencies at its heading and speed. Stability controls damping. |
+
+For a steeper test set height to 0.54, chop to 0.98, short waves to 1.25 and boat speed to 5.5 m/s. Keep the route, wave seed and camera fixed. The boat model approximates the pressure of the strongest 200 FFT components across 14 hull sections. It does not simulate hull slamming or spray forces.
+
+Use `recipe('ocean', 'natural', 'day', oceanLooks.offshore)` for the starting settings. The look leaves the camera, boat visibility, quality and wave model to the host. `distantWaves` travels with the finish, while `foamCarry` and `hullInertia` travel with motion. All three default to zero in older projects.
+
+## Try Pacific daylight in Open Sea
+
+Choose **Real-world → Open Sea → Clear** and set the clock to **11:24**. Open **My looks → Studio presets → Pacific daylight**. Leave **Keep waves and course** unchecked to see the change in wave timing. Start from a fresh scene if you want the exact recipe, since Studio preserves hand edits.
+
+- **Customize → Motion → Minimum swell period** sets a lower bound on the longest swell in still water. At 10.8 seconds and 42 m depth its wavelength is about 167 m. Zero follows Wave scale. A lower minimum has no effect if the swell already lasts longer. Current and camera travel change how often crests pass the viewer.
+- **Customize → Surface → Distance filtering** smooths small ripples in grazing views. Try 35% at water level, then change it while looking down. The projected size of a pixel controls how much filtering applies. The setting leaves buoyancy unchanged.
+
+Both tools work with all four Open Sea styles. Reuse the same settings in a project with `recipe('ocean', 'natural', 'day', oceanLooks.pacific)`. For a water-only transfer, use `waterPatch(settings, 'water')`. The motion group carries `swellPeriod` and the finish group carries `rippleFilter`. Use a non-tiling bake for long swells or check that your tile is large enough to represent them.
+
 ## Try a Game finish in another scene
 
 Choose **Game**, then a finish. Use the scene name to change locations while keeping the weather and time. Each scene supplies the deep, middle, shallow and foam colors for that finish. Custom edits travel with you. **Faceted surf** uses lit planes and **Pixel tide** uses square highlights. Reduce **Facets** or **Pixel grid** to mix smooth reflections back in.

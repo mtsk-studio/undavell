@@ -1,5 +1,5 @@
 import {rampGLSL} from './ramp.js'
-import {view,waveSurface} from './optics.js'
+import {view,waveSurface,causticGLSL} from './optics.js'
 import {mediumGLSL} from './passage.js'
 
 // The edge samples match the surface grid, including the last point of each row.
@@ -64,6 +64,8 @@ uniform bool tankLife;
 uniform float bedDepth,width,areaLength,centerX,centerZ,transmission,bubbles,shafts,caustics,clarity;
 uniform float foam,brushScale,brushFlow,paintBreaks,detail;
 uniform float tankFade,bubbleSize,bubbleSpeed,marbling;
+uniform float areaId,habitat,windResponse,rainImpact;
+${causticGLSL}
 out vec4 color;
 float dust(vec2 point,float seed){
   vec2 cell=point*vec2(4.,2.8);
@@ -132,8 +134,20 @@ void main(){
   float net=texture(field,lookup+shift*.06+.013*t).b+texture(field,lookup.yx*1.3-shift*.04-.018*t).b;
   float bed=1.-smoothstep(.0,.035,max(.0,through.y+halfSize.y));
   float focus=(tankLife?.22:.84)*bed+.35*exp(-floorY*1.9);
-  body+=mix(waterTint,vec3(1.),.57)*net*net*caustics*focus*.58;
-  body+=.19*waterTint*bed;
+  if(styleId==0.){
+    vec3 hit=world+path*dir;
+    float footprint=max(length(dFdx(hit)),length(dFdy(hit)));
+    float pattern=focusLight(hit,submergedSun(),footprint);
+    float sun=smoothstep(-.025,.32,light.y)*intensity;
+    float caustic=mix(.26*net*net*caustics,pattern,bed);
+    body+=mix(waterTint,vec3(1.),.67)*caustic*focus*.71*sun;
+    body+=.15*waterTint*bed*attenuation;
+    float grazing=waterFresnel(clamp(dot(-ray,face),0.,1.),1.);
+    body+=glintTint*reflection*min(.21,.46*grazing)*(.32+.43*shade+.25*noise);
+  }else{
+    body+=mix(waterTint,vec3(1.),.57)*net*net*caustics*focus*.58;
+    body+=.19*waterTint*bed;
+  }
   float edge=abs(span*.5-abs(u));
   float inner=min(halfSize.x-abs(through.x),halfSize.z-abs(through.z));
   if(!tankLife)body+=vec3(.24,.44,.45)*exp(-abs(inner)*18.)*bed;
@@ -143,6 +157,22 @@ void main(){
   body+=vec3(.44,.69,.67)*glintTint*limitGlint(ribbon*(.24+.87*ripple)+.82*crest);
   body*=shade*(1.-.36*storm)*(1.-.73*night)*irradiance;
   float seam=.82*exp(-edge*41.)+.59*exp(-floorY*39.);
+  if(styleId==0.){
+    // Filter the two glass edges and a narrow meniscus in metres. The
+    // silhouette stays continuous as the projected pane becomes smaller.
+    float pixel=clamp(fwidth(u)+fwidth(world.y),.003,.19);
+    float lip=1.-smoothstep(.006,.024+pixel,below);
+    float bevel=1.-smoothstep(.009,.032+pixel,min(edge,floorY));
+    float inset=1.-smoothstep(.007,.017+pixel,abs(edge-.058));
+    float fres=waterFresnel(clamp(dot(face,-ray),0.,1.),1.);
+    float room=reflection*(.52+.48*shade)*(.92-.67*night);
+    seam=mix(seam,.67*lip+.82*bevel+.25*inset,.68);
+    body+=room*glintTint*(.13*lip+.19*bevel+.55*fres)*(.76+.19*noise);
+    // The far corner and the base are visible along the bent ray.
+    float farEdge=min(halfSize.x-abs(through.x),halfSize.z-abs(through.z));
+    float line=1.-smoothstep(.006,.031+pixel,abs(max(farEdge,through.y+halfSize.y)));
+    if(!tankLife)body+=room*waterTint*line*.42*attenuation;
+  }
   body+=vec3(.40,.76,.74)*seam;
   if(styleId==2.)body+=glow*emission*(.24*attenuation+.32*ribbon+.12*net);
   if(gameFinish>0.)body+=gameFinish*vec3(.09,.21,.22)*(ribbon+net*net*.24)*attenuation*(1.-night);
@@ -258,17 +288,39 @@ void main(){
   vec2 distortion=clamp(bend,vec2(-.023),vec2(.023))+.021*flow+.014*shift;
   float gain=tankRefraction*smoothstep(.0,.065,below)*opacity;
   vec2 offset=distortion*gain*clamp((ior-1.)*3.,0.,1.6);
+  if(tankLife&&styleId==0.){
+    // A flat pane bends rays but only the surface has moving ripples.
+    offset=(clamp(bend,vec2(-.018),vec2(.018))+
+      (.012*flow+.008*shift)*exp(-below*3.))*gain*clamp((ior-1.)*3.,0.,1.6);
+  }
   vec4 src=texture(tankImage,pixel),warped=texture(tankImage,pixel+offset);
   // Cover both the old and displaced silhouettes. Empty pixels keep their
   // original transparency for composition over HTML or another canvas.
   float coverage=max(src.a,warped.a)*gain;
+  // The offset is already weighted by refraction strength. Compositing
+  // the displaced fish a second time over its original position creates
+  // a double silhouette. Replace the covered area once at the wet wall.
+  if(styleId==0.&&tankLife)
+    coverage=max(src.a,warped.a)*opacity*smoothstep(0.,.065,below)*smoothstep(0.,.055,tankRefraction);
   vec3 tint=mix(vec3(1.),mix(waterTint,shoal,.32),.52+.37*(1.-attenuation));
   vec3 filtered=warped.rgb*tint*exp(-1.32*below/max(.5,clarity));
+  if(styleId==0.&&tankLife)
+    filtered=warped.rgb*mix(vec3(1.),mix(vec3(1.),tint,.51)*exp(-.64*below/max(.5,clarity)),opacity);
   vec3 transmitted=mix(color.rgb,filtered,warped.a);
   float portion=coverage*(1.-alpha);
   // The first visible object intercepts the ray before the far wall. A
   // shorter optical path keeps its silhouette legible in dense liquids.
   float nearClear=opacity*transmission*medium.clear*exp(-.18*path/clarity-tankFade*below);
+#ifdef CAPTURED_CANVAS
+  if(styleId==0.&&tankLife){
+    // Use only the refracted background where the original silhouette
+    // was displaced. Empty pixels must retain the pane's partial alpha.
+    float throughGlass=max(1.-alpha,nearClear*(1.-max(accents,ribbon)));
+    float shadeWeight=mix(alpha,1.-throughGlass,warped.a);
+    color=vec4(color.rgb*shadeWeight+filtered*throughGlass,alpha+(1.-alpha)*warped.a);
+    return;
+  }
+#endif
   float intercept=max(portion,coverage*warped.a*nearClear*(1.-max(accents,ribbon)));
   color.rgb=mix(color.rgb,transmitted,min(1.,intercept/max(.00001,alpha+portion)));
   color.a+=portion;

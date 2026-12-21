@@ -115,10 +115,59 @@ export function zoneUniforms(s){
 
 // Match the GPU's over-compositing order. Games can sample these painted
 // currents for their own particles or steering without reading GPU pixels.
+export function plungeRun(s){
+  return Math.min(9,2.47*s.flow*(1+.42*s.storm)*Math.sqrt(2*s.fallsHeight/s.gravity))
+}
+// Centre of the surface roller, in pool coordinates. Spread the two
+// slow notches across their downstream widths after the sheet fans out.
+export function landing(x,run){
+  const u=Math.min(4.6,Math.max(-4.6,x))
+  const a=(.48+.134*run)*Math.exp(-2.1*(u+1.95)**2)
+  const b=(.28+.071*run)*Math.exp(-1.13*(u-3.99)**2)
+  const k=.17+.046*run
+  const z=26-run+.42*Math.sin(.91*u)-k*Math.cos(1.61*u)+a+b-.046*u-.12
+  const slope=Math.abs(x)>=4.6?0:.3822*Math.cos(.91*u)+1.61*k*Math.sin(1.61*u)-4.2*(u+1.95)*a-2.26*(u-3.99)*b-.046
+  return {z,slope}
+}
+export const landingGLSL=`
+vec2 landing(float x,float run){
+  float u=clamp(x,-4.6,4.6);
+  float a=(.48+.134*run)*exp(-2.1*(u+1.95)*(u+1.95));
+  float b=(.28+.071*run)*exp(-1.13*(u-3.99)*(u-3.99));
+  float k=.17+.046*run;
+  float z=26.-run+.42*sin(.91*u)-k*cos(1.61*u)+a+b-.046*u-.12;
+  float slope=abs(x)>=4.6?0.:.3822*cos(.91*u)+1.61*k*sin(1.61*u)-4.2*(u+1.95)*a-2.26*(u-3.99)*b-.046;
+  return vec2(z,slope);
+}
+float airDepth(float depthLimit,float strength,float drop,float g){
+  return min(.78*depthLimit,max(.17,.134*sqrt(2.*g*drop*strength)-.32));
+}
+`
+export function plungeCurrent(s){
+  return s.scene==='falls'&&s.mode==='complete'&&s.land&&s.area==='infinite'
+}
+export function hasFlow(s){
+  return s.area!=='tank'&&!!(s.current||s.zones?.length||plungeCurrent(s))
+}
 export function flowAt(settings,x,z){
   if(!Number.isFinite(x)||!Number.isFinite(z))throw TypeError('Expected a finite world position')
   const out={x:0,z:0,roughness:1,foam:0}
   if(settings.area==='tank')return out
+  if(plungeCurrent(settings)){
+    // A finite surface jet spreads away from the falling sheet and slows
+    // along the pool banks. Authored strokes blend over this background.
+    const run=plungeRun(settings),away=landing(x,run).z-z
+    const bank=Math.max(0,1-(x/11)**2)
+    const flux=.078*settings.flow*Math.sqrt(2*settings.gravity*settings.fallsHeight)
+    const speed=flux*bank*bank*Math.exp(-.103*Math.abs(away))*(1+.23*settings.storm)
+    out.z=-speed*Math.tanh(.72*(away+1.4))
+    out.x=speed*.53*Math.tanh(x*.49)*Math.exp(-.18*Math.abs(away))
+    // The narrow side chute contributes a smaller jet at its own landing.
+    const side=23.6-run-z,dx=x+8.52
+    const branch=flux*.48*Math.exp(-.185*Math.abs(side)-.36*dx*dx)
+    out.z-=branch*Math.tanh(.88*(side+.83))
+    out.x+=.35*branch*Math.tanh(dx)
+  }
   for(const a of settings.zones){
     if(!a.enabled||!a.opacity)continue
     const p=zonePoint(a,zoneFraction(a,x,z))
@@ -130,6 +179,12 @@ export function flowAt(settings,x,z){
     out.z+=(p.dz*p.speed/length-out.z)*weight
     out.foam+=(a.foam-out.foam)*weight
     out.roughness+=(a.roughness-out.roughness)*weight
+  }
+  // A uniform background velocity advects the painted disturbance too.
+  if(settings.current){
+    const angle=(settings.wind+settings.currentTurn)*Math.PI/180
+    out.x+=settings.current*Math.sin(angle)
+    out.z+=settings.current*Math.cos(angle)
   }
   return out
 }

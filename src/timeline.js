@@ -5,11 +5,11 @@ const fixed=new Set([
   'centerX','centerZ','width','length','bedDepth','bedRelief','fallsHeight','flow',
   'quality','renderScale','reflectionScale','speed','cycle','sun','wind','windPeak',
   'waveSeed','gravity','density','bodyDensity','bounce','drag','drop','scale',
-  'swellTurn','currentTurn','current','crossSwell','swellMix','fftSpread','peakShape',
+  'swellTurn','swellPeriod','waveGroups','fftVariation','orbitalChop','currentTurn','current','crossSwell','swellMix','fftSpread','peakShape',
   'oceanBand','rollerBand','windBandGain','chopBand','rippleBand','foamLife',
   'heading','shipX','shipZ','shipSpeed','draft','stability','wakeStrength',
   'particleDrift','schoolSpeed','schoolSpread','shaftSpread','fish','plants','rocks','vegetation','swimSpeed','objectColor',
-  'cloudSpeed','cloudScale','rippleSpeed','causticSpeed','mistDrift','brushFlow',
+  'cloudSpeed','cloudScale','rippleSpeed','rippleDispersion','causticSpeed','mistDrift','brushFlow',
   'foamScale','grainScale','gustScale','cloudHeight','brushScale','gameScale','causticScale','weatherEase'
 ])
 export function availableTracks(ranges,defaults){

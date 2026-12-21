@@ -1,5 +1,6 @@
 // A local, deterministic floodplain in metres. Each environment is one indexed
 // batch. The second vertex attribute carries either surface normal or leaf UVs.
+import {place,hasScenery} from './scenery.js'
 export function pool(x,z){
   z-=8
   return Math.hypot(x,z*.89)-17.8+1.42*Math.sin(.31*x+.14*z)+.67*Math.cos(.43*z-.19*x)+.26*Math.sin(.62*x-.49*z)
@@ -12,15 +13,36 @@ export function spillRidge(x,z){
   return .49*Math.exp(-.68*(x+2.9)**2-1.62*(z-1.67)**2)+.36*Math.exp(-.45*(x-2.1)**2-.71*(z-4.5)**2)
 }
 const cached=new Map()
+// Terrain stores the oasis grid before the vegetation. Locate the actual
+// triangle, including on the more widely spaced outer rings of dunes.
+export function duneFloor(x,z,small){
+  const {vertices:p,gridSize:n}=terrain('oasis',small,'scan')
+  const row=n+1
+  const cell=(value,stride,axis)=>{
+    let a=0,b=n
+    while(b-a>1){
+      const m=(a+b)>>1
+      if(p[stride*m+axis]<value)a=m
+      else b=m
+    }
+    return a
+  }
+  const i=cell(x,6,0),j=cell(z,6*row,2),k=(j*row+i)*6
+  const u=(x-p[k])/(p[k+6]-p[k]),v=(z-p[k+2])/(p[k+6*row+2]-p[k+2])
+  if(u<0||v<0||u>1||v>1)return -Infinity
+  const a=p[k+1],b=p[k+7],c=p[k+6*row+1],d=p[k+6*row+7]
+  return u>v?a*(1-u)+b*(u-v)+d*v:a*(1-v)+c*(v-u)+d*u
+}
 export function terrain(scene,small=false,grove=false){
-  const key=scene+(grove?' grove':'')+(small?' low':' full')
+  const scanned=grove==='scan'&&hasScenery
+  const key=scene+(scanned?' scan':grove?' grove':'')+(small?' low':' full')
   if(cached.has(key))return cached.get(key)
   const desert=scene==='oasis',marsh=scene==='swamp',fall=scene==='falls'
   const {sin,cos,PI,pow,abs,max,min,hypot}=Math,tau=PI*2
   let state=9438
   function rand(){state=(Math.imul(1664525,state)+1013904223)>>>0;return state/4294967296}
   const signed=()=>rand()*2-1
-  const v=[],ix=[]
+  const v=[],ix=[],forest=[]
   function pt(x,y,z,a,b,c){
     v.push(x,y,z,a,b,c)
     return v.length/6-1
@@ -29,6 +51,28 @@ export function terrain(scene,small=false,grove=false){
   const smooth=x=>{x=max(0,min(x,1));return x*x*(3-2*x)}
   // An asymmetric wind profile, with a broad stoss and a short lee slope.
   function dune(x,z){
+    if(scanned){
+      // Curved, overlapping slip faces. A soft maximum keeps the windward
+      // foot rounded where two lobes join, without intersecting ridgelines.
+      const drift=.19*x+.982*z,along=.982*x-.19*z
+      const row=Math.floor(drift/58)
+      let height=.06
+      for(let j=row-1;j<=row+1;j++){
+        const a=.027*along+5.43*j
+        const crest=j*58+44+9.1*sin(a)+4.3*sin(2.12*a+.71*j)+1.53*sin(3.45*a+.29*j)
+        const top=6.25+2.4*cos(.72*a+3.9*j)+1.48*sin(2.03*a+1.97*j)
+        const d=(drift-crest)/top
+        const x0=d<0?-.55*d:.233*d
+        const y=top*pow(max(0,1-x0*.64),1.48)
+        height=.5*(height+y+hypot(height-y,.38))
+        // Shorter overlapping horns cross the lee foot at an oblique angle.
+        const spurs=3.13+1.84*sin(a*1.4+1.72*j)
+        const b=(drift-crest+18+5.8*sin(a*1.7+2.6*j))/spurs
+        const lobe=spurs*pow(max(0,1-abs(b)*(b<0?.31:.15)),1.39)
+        height=.5*(height+lobe+hypot(height-lobe,.84))
+      }
+      return height+1.02*sin(x*.063+z*.038)+.47*cos(.098*z-.056*x)+.12*sin(.25*x+.22*z+2*cos(.11*z))
+    }
     const a=.052*x+.095*z+.75*sin(.071*x-.027*z)+.57*sin(.053*z+.041*x)
     // Rounded windward flank and a narrow, curved crest along the slip face.
     const phase=a-.48*cos(a+.5)+.16*sin(.145*x-.031*z)
@@ -38,13 +82,20 @@ export function terrain(scene,small=false,grove=false){
   }
   function ground(x,z){
     const d=pool(x,z)
+    if(scanned){
+      const drift=.061*d+.082*sin(.91*x+.47*z)+.062*cos(x*.33-z*.68)
+      return -.13+.148*d+smooth((d-4)/21)*(dune(x,z)-.148*d+4.7*(1-Math.exp(-.012*d)))+
+        smooth(d/4)*(.39*sin(.31*x+.13*z)+.18*sin(.79*z-.23*x)+drift*.29)
+    }
     return -.13+.142*d+smooth((d-2)/31)*(dune(x,z)-.14*d+13.7*(1-Math.exp(-.011*d)))+
       smooth(d/4)*(.15*cos(x*.88+z*.7)+.28*sin(x*.57+z*.39)+.44*cos(z*.37-x*.21))
   }
+  let gridSize
   if(desert){
     // Denser near the wet edge. Smooth normals come from the same height function.
-    const n=small?86:132
-    function step(i){const a=2*i/n-1;return a*(45+250*a**4)}
+    const n=scanned?(small?160:274):small?86:132
+    gridSize=n
+    function step(i){const a=2*i/n-1;return a*(scanned?68+239*a**4:45+250*a**4)}
     for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
       const x=step(i),z=step(j)+8,h=ground(x,z)
       const dx=ground(x-.19,z)-ground(x+.19,z),dz=ground(x,z-.19)-ground(x,z+.19)
@@ -78,6 +129,12 @@ export function terrain(scene,small=false,grove=false){
     const turn=rand()*tau,lean=signed()*.33
     const profile=[.96,1.03,.91,.71,.21]
     const st=rand()*.5
+    // Translate entire low boulders before meshing. Pushing each corner
+    // independently can leave a spike spanning the tributary.
+    if(scanned&&fall&&x<0&&y+h<4.4&&z>=10&&z<23.6){
+      x=min(x,-10.56-1.1*w)
+      h*=.86
+    }
     for(let j=0;j<5;j++){
       const f=j*.25,id=v.length/6
       for(let i=0;i<n;i++){
@@ -118,13 +175,13 @@ export function terrain(scene,small=false,grove=false){
       const droop=grass?.23+.62*rand():.94-.49*f+rand()*.36
       const bend=signed()*.29,shade=rand()*.46+.29+f*.32
       if(small && (grass?i%3===0:i%3===2))continue
-      const pieces=grass?2:small?4:6
+      const pieces=grass?(scanned?(small?3:7):2):scanned&&r>2.7?(small?6:11):small?4:6
       for(let j=0;j<=pieces;j++){
         const u=j/pieces
         const along=length*(.91-.52*f*f)*u*(grass?.79:1.)
         const side=length*bend*u*u
-        const width=length*(grass?.043:.154)*(.03+pow(max(0,sin(PI*pow(u,.86))),.57))
-        const yy=y+length*(lift*u+.34*sin(2.84*u)-droop*u*u)
+        const width=length*(grass?(scanned?.016:.043):.154)*(.03+pow(max(0,sin(PI*pow(u,.86))),.57))
+        const yy=y+length*(lift*u+.34*sin(2.84*u)-droop*u*u)+(scanned?.028*length*sin(6*u+a)*u:0)
         const xx=x+c*along-s*side,zz=z+s*along+c*side
         const k=pt(xx+s*width,yy-width*(.31+.23*sin(a)),zz-c*width,kind+u,-1,shade)
         pt(xx,yy,zz,kind+u,0,shade)
@@ -136,8 +193,15 @@ export function terrain(scene,small=false,grove=false){
   function palm(x,y,z,h,tilt=signed()*.38){
     const lean=signed()*.23,r=.09+.021*h
     const stem=f=>[x+h*tilt*sin(f*1.65),y+h*f,z+h*lean*(f+.23*sin(3*f))]
-    wood(stem,f=>r*(1.26-.55*f+.49*expBase(f)+.34*f**9),small?6:9,small?7:12)
+    const start=v.length
+    wood(stem,f=>r*(1.26-.55*f+.49*expBase(f)+.34*f**9),scanned?12:small?6:9,scanned?18:small?7:12)
+    if(scanned)for(let k=start;k<v.length;k+=6)v[k+3]+=1
     crown(...stem(1),h*.335+1.33,21)
+    if(scanned){
+      const saved=state
+      crown(...stem(.964),h*.17+.8,13)
+      state=saved
+    }
   }
   const expBase=f=>Math.exp(-f*15)
   // Branching broadleaf canopy. Each cutout carries a cluster of leaves.
@@ -189,6 +253,7 @@ export function terrain(scene,small=false,grove=false){
     state=saved
   }
   function tree(x,y,z,h,near){
+    const original=v.length,triangles=ix.length
     const lean=signed()*h*.26,side=signed()*h*.13
     const stem=f=>[x+lean*f+.47*sin(f*4),y+h*f,z+side*f]
     const r=.24+h*.024
@@ -219,6 +284,23 @@ export function terrain(scene,small=false,grove=false){
         }
       }
     }
+    // Consume the same random sequence in each quality tier so the banks
+    // don't move. Replace the entire tree, including its old root axis.
+    if(scanned&&(marsh||fall)){
+      v.length=original
+      ix.length=triangles
+      const range=hypot(x,z-2),s=h/19.3,a=x*3.1+z*.5
+      const lod=range<(small?7:11)?'canal':range<(small?17:27)?'ridge':'hill'
+      const base=y>3?y:marsh?-.22:-.59
+      forest.push({lod,x,y:base,z,a,s,range})
+      if(marsh&&range<34){
+        for(let i=0;i<6;i++){
+          const theta=a+i*2.4,k=s*(1.69+.64*sin(i+a))
+          wood(f=>[x+k*cos(theta)*f,base+s*(1.37*(1-f)**2-.14*f+.29*sin(3*f)),z+k*sin(theta)*f],
+            f=>s*(.32-.21*f),6,5)
+        }
+      }
+    }
   }
   if(desert){
     // Several palm groves leave a broken sight line to the high dune crests.
@@ -233,7 +315,7 @@ export function terrain(scene,small=false,grove=false){
         for(let j=0;j<6;j++){
           const sx=x+signed()*2.55,sz=z+signed()*2.55
           const sy=ground(sx,sz)
-          if(sy>0)canopy(sx,sy+.07,sz,.63+rand()*.72,3)
+          if(sy>0)canopy(sx,sy+(scanned?-.15:.07),sz,.63+rand()*.72,3)
         }
       }
     }
@@ -241,6 +323,21 @@ export function terrain(scene,small=false,grove=false){
       const a=rand()*tau,d=18.4+rand()*3.65
       const x=d*cos(a),z=8+1.12*d*sin(a),y=ground(x,z)
       if(y>-.01&&sin(a*4.2)+rand()>.31)crown(x,y-.13,z,.34+rand()*.95,6,4)
+    }
+    if(scanned){
+      // Root groups of fine reeds in the damp sand just behind the tide.
+      for(let i=0;i<(small?85:166);i++){
+        const a=tau*rand(),r=20.3+rand()*5
+        const x=r*cos(a),z=8+r/ .89*sin(a),y=ground(x,z)
+        if(y<.02||sin(a*4.1+.28)+.48*cos(a*11.1)<-.24)continue
+        crown(x,y-.05,z,.64+1.52*rand(),11,4)
+      }
+      for(let i=0;i<(small?125:270);i++){
+        const a=rand()*tau,rad=18.85+rand()*2.83
+        const x=rad*cos(a),z=8+rad*sin(a)/.89,y=ground(x,z)
+        if(y<-.09||y>.81||sin(5*a-.43)<-.39)continue
+        crown(x,y-.083,z,.47+rand()*.68,10,4)
+      }
     }
   }else{
     for(const sign of [-1,1]){
@@ -340,6 +437,41 @@ export function terrain(scene,small=false,grove=false){
       canopy(x,14+rand()*7,z,3.3,5)
     }
   }
+  if(scanned&&marsh){
+    for(const [x,z,a,k] of [[-4.85,7,1.04,.86],[8.5,14.4,-1.41,1.29],[-3.86,27,-.68,.89],[-7,-5,.46,1.22]]){
+      place('snag',v,ix,x,-.06,z,a,k,k,k)
+      place('stump',v,ix,x+Math.sign(x)*1.2,-.05,z-2.8,a+1.72,k,k*2.16,k)
+    }
+    // A second grove behind the main channel screens the distant horizon.
+    for(const side of [-1,1])for(let i=0;i<51;i++){
+      const z=i*1.68-17
+      const x=side*(14+rand()*14)
+      canopy(x,2.24,z,2.56+rand()*2.13,6)
+      canopy(x,5.26,z,3.87+rand()*1.47,5)
+    }
+    for(let i=0;i<29;i++){
+      const x=i-14,z=79+rand()*6
+      stone(x,-1,z,3.4,2.54+rand(),3.1)
+      canopy(x,3.8,z,4.13,7)
+      if(i%4===0)tree(x,.3,z,12+rand()*7,false)
+    }
+  }
+  if(scanned&&fall){
+    // Scanned ledges sit on the dry side of the two spill corridors.
+    for(const side of [-1,1]){
+      for(let j=0;j<3;j++){
+        const a=PI+side*(.18+j*.18),s=2.75+.52*j
+        const x=side*(12.8+j*3.45)+s*cos(a)-(side<0&&j===0?1.87:0)
+        place('ledge',v,ix,x,-.96+2.52*j,20.48+j*.38+s*sin(a),a,s,3.84,s*.87)
+      }
+      for(let j=0;j<6;j++){
+        const a=side*1.32+j*2.09,s=.87+.42*sin(j+side)
+        const x=side*((side<0?(j===3?14.33:12.4):10.4)+1.2*cos(j)),z=8.4+j*2.23
+        const w=j%2===0?1.91:-2.16
+        place(j%2===0?'stone4':'stone1',v,ix,x+s*(2.8*cos(a)+w*sin(a)),.05,z+s*(2.8*sin(a)-w*cos(a)),a,s,s*1.39,s)
+      }
+    }
+  }
   if(fall){
     // Cut a connected bed through both upstream channels. Constrain the
     // bank geometry itself so the shadow and reflection see the same sill.
@@ -394,7 +526,15 @@ export function terrain(scene,small=false,grove=false){
       }
     }
   }
-  const data={vertices:new Float32Array(v),indices:new Uint32Array(ix)}
+  // Group crowns in near-to-far order around the channel. Store whole
+  // trees contiguously so a view can skip hidden ranges in one batch.
+  const groups=[]
+  for(const {lod,x,y,z,a,s} of forest.sort((a,b)=>a.range-b.range)){
+    const first=ix.length
+    place(lod,v,ix,x,y,z,a,s*(.73+.1*cos(a)),s,s*(.77+.16*sin(a)))
+    groups.push({first,x,y:y+10*s,z,radius:16.5*s+.35})
+  }
+  const data={vertices:new Float32Array(v),indices:new Uint32Array(ix),groups,gridSize}
   cached.set(key,data)
   return data
 }

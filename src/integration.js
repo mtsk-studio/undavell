@@ -5,7 +5,7 @@ import {waterTypes,stylePatch} from './catalog.js'
 import {manualChannels} from './timeline.js'
 import {parkSkyClock} from './transport.js'
 import {waterRamps,rampRange} from './ramp.js'
-import {zoneLimits,curveLimits} from './zones.js'
+import {zoneLimits,curveLimits,hasFlow} from './zones.js'
 
 // Validate the source before producing any patch. A water transfer never
 // takes ownership of the host's clock, world coordinates or attachments.
@@ -67,24 +67,24 @@ export function inspectScene(T,scene,camera,region=scene){
 // Preserve the public setting names in search so an AI brief and the host
 // inspector refer to the same controls, even with different visible labels.
 const groups={
-  Water:'mode style material deep shoal opacity clarity reflection glitter shimmer roughness microDetail grainScale crossRipples gustScale crestLight facetResponse glow emission',
+  Water:'mode style material deep shoal opacity clarity reflection glitter shimmer roughness microDetail grainScale crossRipples windGrain rippleCoupling rippleDispersion rippleFilter distantWaves slopeMask glintBreakup gustScale crestLight crestTint crestMix facetResponse glow emission',
   Material:'rampAmount absorbRed absorbGreen absorbBlue scatterTint scatterPower ior fresnelPower mirrorWarp mirrorTint glintTint glintLimit shadowTint lightTint iridescence filmWidth',
   Finish:'exposure filmGrade nightLift waterContrast waterChroma ink steps inkWeight brushScale brushFlow paintBreaks skyBands cloudInk gameStyle gameTint gameCells gameFacets gamePixel gameSparkle gameFoam gameDepth gameLines gameScale gameFinish',
-  Motion:'waveModel height scale chop wind current speed ripples shortWaves crossSwell swellMix swellBalance waveSeed swellTurn currentTurn gustiness streaks rippleSpeed windPeak peakShape oceanBand rollerBand windBandGain chopBand rippleBand fftEnergy fftSpread',
-  Foam:'foam foamLife foamTint foamScale foamEdge foamCover breakBias crestSpray wash wakeStrength wakeFoam wakeSplit sprayAmount',
-  Shore:'depth shelf shoreDepth shelfWidth shelfOffset shelfAngle shelfRoughness shoreDamping shoreRange shoreFade shoreFoam shoreTransparency bedFollowsDepth',
+  Motion:'waveModel height scale chop wind current speed ripples shortWaves crossSwell swellMix swellBalance swellPeriod waveGroups fftVariation orbitalChop waveSeed swellTurn currentTurn gustiness streaks rippleSpeed windPeak peakShape oceanBand rollerBand windBandGain chopBand rippleBand fftEnergy fftSpread',
+  Foam:'foam foamLife foamCarry foamTransport foamTint foamScale foamEdge foamCover breakBias crestSpray wash wakeStrength wakeFoam wakeSplit sprayAmount',
+  Shore:'depth basinRelief bankCover shelf shoreDepth shelfWidth shelfOffset shelfAngle shelfRoughness shoreDamping shoreRange shoreFade shoreFoam shoreTransparency bedFollowsDepth',
   Lighting:'hour sun sunPeak bearing intensity skylight skyTop sunColor halo sunSize sunSpread bloom glintSize glintExposure stars stormLift stormWindow stormTint',
   Weather:'weather cycle weatherCycle weatherEase windResponse storm stormSwell flash lightning rain rainStreaks rainSize rainImpact haze mist mistHeight mistDrift clouds cloudType cloudDepth cloudTower cloudScale cloudSpeed cloudShadow cloudHeight',
   Underwater:'underwater simpleBed crossing underwaterView bed bedDepth bedRelief surfaceFilter waterTint visibility overheadGain diveFalloff shafts shaftTint shaftSpread caustics causticScale causticFocus causticSpeed floorTint bedGrain particles particleSize particleDrift plants rocks fish schoolSpeed schoolSpread swimSpeed',
-  Aquarium:'tankLife bed bedDepth bedRelief waterTint transmission tankRefraction tankFade surfaceSeal marbling bubbles bubbleSize bubbleSpeed contactFoam visibility diveFalloff shafts caustics causticScale causticSpeed floorTint coral fish schoolSpeed schoolSpread plants rocks',
-  Scene:'area width length centerX centerZ land landShadows motes vegetation fallsHeight flow boat heading shipSpeed shipX shipZ draft stability followBoat',
+  Aquarium:'tankLife bed bedDepth bedRelief waterTint transmission tankRefraction tankFade surfaceSeal marbling bubbles bubbleSize bubbleSpeed contactFoam visibility diveFalloff shafts caustics causticScale causticFocus causticSpeed floorTint coral fish schoolSpeed schoolSpread plants rocks',
+  Scene:'area width length centerX centerZ land landShadows motes vegetation fallsHeight flow boat heading shipSpeed shipX shipZ draft stability hullInertia hullContact followBoat',
   Physics:'physics gravity density drag bounce bodyDensity impact splashSize splashPigment splashCrown splashCohesion object objectColor drop wakeTrail wakeDuration wakeSpread wakeDrift',
   Currents:'zoneDrift',
   Quality:'quality renderScale reflectionScale frameRate'
 }
 const essentials=new Set('mode style material waveModel weather hour deep shoal height foam reflection area quality'.split(' '))
 const tankHidden=new Set('weather hour cycle weatherCycle rainStreaks rainImpact flash gustiness crestSpray wash wakeSplit wakeFoam wakeStrength sprayAmount land boat vegetation motes landShadows'.split(' '))
-const openWater=new Set('shipSpeed draft stability shipX shipZ heading followBoat wash crestSpray wakeSplit wakeFoam wakeStrength sprayAmount stormSwell mistDrift gustScale crossRipples microDetail facetResponse gustiness streaks crestLight'.split(' '))
+const openWater=new Set('swellPeriod waveGroups fftVariation orbitalChop windGrain rippleCoupling rippleDispersion rippleFilter distantWaves slopeMask glintBreakup crestTint crestMix foamCarry foamTransport shipSpeed draft stability hullInertia hullContact shipX shipZ heading followBoat wash crestSpray wakeSplit wakeFoam wakeStrength sprayAmount stormSwell mistDrift gustScale crossRipples microDetail facetResponse gustiness streaks crestLight'.split(' '))
 const oceanSky=new Set(['cloudHeight','stormLift','stormWindow','stormTint','mistHeight'])
 const captions={
   mode:'Lighting',style:'Water style',waveModel:'Wave model',weather:'Weather',cycle:'Day length (s)',weatherCycle:'Auto weather',hour:'Start hour',
@@ -113,11 +113,16 @@ function inContext(cfg,group,key,hasCanvas){
   if(oceanSky.has(key))return offshore&&cfg.mode!=='inherit'&&cfg.mode!=='plain'&&(cfg.mode!=='current'||cfg.studioLight)
   if(tank&&(['Weather','Underwater','Shore','Currents'].includes(group)||tankHidden.has(key)))return false
   if(!tank&&group==='Aquarium')return false
-  if(!offshore&&openWater.has(key))return false
+  if(tank&&key==='causticFocus'&&cfg.style!=='natural')return false
+  if(!offshore&&openWater.has(key))return cfg.style==='natural'&&['microDetail','windGrain','crestLight'].includes(key)
   if(offshore&&(key==='glow'||key==='emission'))return false
-  if(['windPeak','peakShape','fftEnergy','fftSpread'].includes(key))return activeWaveModel({...cfg,fftEnergy:1})==='fft'
+  if(['windPeak','peakShape','fftEnergy','fftSpread','fftVariation','orbitalChop'].includes(key))return activeWaveModel({...cfg,fftEnergy:1})==='fft'
   if(['rain','storm','clouds','haze'].includes(key))return !cfg.weatherCycle&&cfg.weather==='manual'
-  if(['shipSpeed','draft','heading','shipX','shipZ','stability','followBoat'].includes(key))return cfg.boat&&cfg.area==='infinite'&&['current','complete'].includes(cfg.mode)
+  if(key==='hullContact'&&cfg.physics==='off')return false
+  if(key==='hullInertia'&&(cfg.physics==='off'||activeWaveModel({...cfg,fftEnergy:1})!=='fft'))return false
+  // The Three.js adapter can drive an external hull without the Studio boat.
+  if(!hasCanvas&&['draft','stability','hullInertia','hullContact'].includes(key))return offshore
+  if(['shipSpeed','draft','heading','shipX','shipZ','stability','hullInertia','hullContact','followBoat'].includes(key))return cfg.boat&&cfg.area==='infinite'&&['current','complete'].includes(cfg.mode)
   if(key==='boat'||key==='land')return ['complete','current'].includes(cfg.mode)
   if(key==='fallsHeight'||key==='flow')return cfg.scene==='falls'
   if(['vegetation','motes','landShadows'].includes(key))return ['oasis','swamp','falls'].includes(cfg.scene)
@@ -128,10 +133,12 @@ function inContext(cfg,group,key,hasCanvas){
   if(key==='underwaterView')return !hasCanvas&&cfg.crossing==='separate'
   if(key==='bounce')return cfg.physics==='cartoon'
   if(key==='sun')return cfg.hour<0
+  if(key==='basinRelief')return cfg.scene!=='ocean'&&cfg.mode==='complete'&&cfg.land&&cfg.area==='infinite'&&!cfg.depthPaint&&!cfg.shelf
+  if(key==='bankCover')return !offshore&&!tank
   if(key==='shelf'&&cfg.depthPaint)return false
   if(['shoreDepth','shelfWidth','shelfOffset','shelfAngle','shelfRoughness'].includes(key))return cfg.shelf&&!cfg.depthPaint
   if(['renderScale','frameRate','followBoat','swimSpeed'].includes(key))return hasCanvas
-  if(key==='zoneDrift')return !!cfg.zones.length
+  if(key==='zoneDrift')return hasFlow(cfg)
   return true
 }
 

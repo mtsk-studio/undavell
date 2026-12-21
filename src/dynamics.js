@@ -1,6 +1,6 @@
 import {inside,sample} from './surface.js'
-import {flowAt} from './zones.js'
-import {depthAt} from './bathymetry.js'
+import {flowAt,hasFlow} from './zones.js'
+import {depthAt,shoreProfile} from './bathymetry.js'
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 export function makeBody(kind,x,z,settings){
@@ -20,7 +20,8 @@ export function drops(settings,view){
 // Vertical orbital velocity of incident waves at the immersed part of a
 // floating body. Use intrinsic frequency: advection by the ambient current
 // changes crest speed, but does not add vertical speed to the water.
-function verticalFlow(field,s,x,z,time,depth){
+function verticalFlow(field,s,x,z,time,depth,floor){
+  if(floor<=depth)return 0
   const {waves,phase}=field,angle=(s.wind+s.currentTurn)*Math.PI/180
   const currentX=s.current*Math.sin(angle),currentZ=s.current*Math.cos(angle)
   let velocity=0
@@ -30,11 +31,12 @@ function verticalFlow(field,s,x,z,time,depth){
     const omega=phase[i/2],intrinsic=omega-k*(a*currentX+b*currentZ)
     const theta=k*(x*a+z*b)-time*omega+phase[i/2+1]
     // At shallow depths the vertical component must vanish at the floor.
-    const kd=k*s.bedDepth
+    const kd=k*floor
     const decay=kd>8?Math.exp(-k*depth):Math.sinh(kd-k*depth)/Math.sinh(kd)
     velocity-=h*intrinsic*Math.cos(theta)*decay
   }
-  return velocity
+  const attenuation=field.shore&&shoreProfile(field.shore,x,z)
+  return velocity*(attenuation?attenuation[0]:1)
 }
 
 // Use a fixed-size substep. Buoyancy is proportional to the submerged volume.
@@ -64,8 +66,11 @@ export function advance(body,s,field,time,dt,splash,wet=(x,z)=>inside(s,x,z)&&(!
       torque+=column*side*.25
     }
   }
+  const bed=(px,pz)=>field.shore?.grid?.basin?depthAt(s,field.shore.grid,px,pz):
+    s.bedFollowsDepth&&floorAt?floorAt(px,pz):s.bedDepth
+  const floorHere=bed(x,z)
   const flow=s.physics==='physical'&&fraction>0
-    ?verticalFlow(field,s,x,z,time,clamp(Math.max(f*r,level.height-body.y),0,s.bedDepth)):0
+    ?verticalFlow(field,s,x,z,time,Math.max(f*r,level.height-body.y),floorHere):0
   const entrySpeed=flow-body.vy
   const touching=body.submerged===0&&fraction>0&&(entrySpeed>.84||body.held&&body.above)
   body.above=body.y-r>level.height
@@ -99,7 +104,7 @@ export function advance(body,s,field,time,dt,splash,wet=(x,z)=>inside(s,x,z)&&(!
   if(body.held){body.vx=body.vz=0;return}
   // Current drift is opt-in. Otherwise the host owns horizontal motion.
   // A separate horizontal velocity lets a floating prop coast across layers.
-  if(s.zoneDrift>0&&s.area!=='tank'&&s.zones?.length&&immersed&&fraction>0){
+  if(s.zoneDrift>0&&hasFlow(s)&&immersed&&fraction>0){
     const current=flowAt(s,x,z)
     const inertia=s.physics==='physical'?clamp(s.density/s.bodyDensity,.2,4):1
     const response=1-Math.exp(-dt*fraction*s.drag*inertia)
@@ -122,7 +127,7 @@ export function advance(body,s,field,time,dt,splash,wet=(x,z)=>inside(s,x,z)&&(!
     body.vy=flow+relative/(1+dt*fraction*(cartoon?s.drag+3.5:s.drag)*(1+.44*Math.abs(relative)))
   }
   body.y+=body.vy*dt
-  const floor=s.bedFollowsDepth&&floorAt?floorAt(body.x,body.z):s.bedDepth
+  const floor=x===body.x&&z===body.z?floorHere:bed(body.x,body.z)
   if(body.y<-floor+r){
     body.y=-floor+r
     body.vy=Math.max(0,-body.vy*.13)

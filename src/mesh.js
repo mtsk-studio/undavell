@@ -182,22 +182,31 @@ export function gridSampler({waves,phase,drift,crestShape,fft},segments,step,lef
           yx+=slope*a
           yz+=slope*b
         }
+        let zx=xz
         if(fft){
           const extra=fft.sample(left+col*step,v)
           y+=extra.height
           yx+=extra.dx
           yz+=extra.dz
+          if(fft.orbit){
+            x+=extra.ox
+            z+=extra.oz
+            xx+=extra.xx
+            zz+=extra.zz
+            xz+=extra.xz
+            zx+=extra.zx??extra.xz
+          }
           if(relative)compression[o/3]=extra.compression
         }
         if(shore){
           const a=shoreProfile(shore,x,z)
           if(a){
-            yx=yx*a[0]+y*(xx*a[1]+xz*a[2])
+            yx=yx*a[0]+y*(xx*a[1]+zx*a[2])
             yz=yz*a[0]+y*(xz*a[1]+zz*a[2])
             y*=a[0]
           }
         }
-        const nx=xz*yz-zz*yx,ny=xx*zz-xz*xz,nz=xz*yx-xx*yz
+        const nx=zx*yz-zz*yx,ny=xx*zz-xz*zx,nz=xz*yx-xx*yz
         const inv=1/Math.hypot(nx,ny,nz)
         // Keep millimetre-scale motion when the patch is far from the origin.
         // A map stores offsets from its lattice, a mesh uses full positions.

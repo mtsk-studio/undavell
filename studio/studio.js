@@ -37,7 +37,7 @@ const groups={
   Paint:[],Mix:[],Zones:[],Pins:[],Timeline:[],Project:[],
   Finish:['gameFinish','filmGrade','exposure','waterContrast','waterChroma','ink','steps','inkWeight','brushScale','brushFlow','paintBreaks','skyBands','cloudInk','foamTint'],
   Shore:['shelf','shoreDepth','shelfWidth','shelfOffset','shelfAngle','shelfRoughness','shoreTransparency','shoreFoam','shoreFade','shoreDamping','shoreRange','depth','clarity','caustics'],
-  Boat:['boat','heading','shipX','shipZ','wash','shipSpeed','followBoat','draft','stability','wakeStrength','wakeFoam','wakeSplit','sprayAmount'],
+  Boat:['boat','heading','shipX','shipZ','wash','shipSpeed','followBoat','draft','stability','hullInertia','hullContact','wakeStrength','wakeFoam','wakeSplit','sprayAmount'],
   Motion:['height','scale','chop','ripples','wind','speed','foam','current','impact','splashSize','splashPigment','splashCrown','splashCohesion'],
   Sky:['intensity','skylight','sunColor','bearing','sun','sunPeak','sunSize','halo','skyTop','stars','cycle'],
   Weather:['weather','windResponse','weatherEase','storm','rain','rainStreaks','rainSize','rainImpact','flash','lightning','haze','cloudType','clouds','cloudScale','cloudSpeed','cloudShadow'],
@@ -86,6 +86,7 @@ function dropdown(el,key,value,cfg){
   el.value=key==='mode'&&['reflection-only','plain'].includes(value)?'current':value
 }
 function describe(k,v){
+  if(k==='swellPeriod'&&!v)return 'Auto'
   if(waterTools[k]&&waterTools[k][1]!=='%')return v+(waterTools[k][1]||'')
   if(k==='renderScale'||k==='reflectionScale')return Math.round(v*100)+'%'
 
@@ -213,6 +214,7 @@ function studio(){
     const below=sea.view.altitude<0
     const sailing=sea.environmentEnabled&&Boolean(sea.vessel)&&sea.settings.mode==='complete'
     shotButton.hidden=(!sailing&&!tracking)||below||sea.navigation.active
+    document.querySelector('[data-view=alongside]').hidden=!sailing||below||sea.navigation.active
     $('sail').hidden=!sailing||below||sea.navigation.active
     $('sail').textContent=sea.vessel?.finished?'Replay sea trial':sea.settings.physics==='off'?'Enable physics and sail':sea.settings.shipSpeed?'Stop and reset boat':'Run sea trial'
     $('heightText').textContent=sea.view.altitude.toFixed(1)+' m'
@@ -237,6 +239,7 @@ function studio(){
     $('aquarium').setAttribute('aria-pressed',String(sea.settings.tankLife))
     if(tank&&!$('day').hidden)picker?.close()
     document.querySelector('[data-view=sun]').hidden=tank
+    document.querySelector('[data-view=crosswind]').hidden=tank||sea.settings.scene!=='ocean'
     document.querySelector('[data-view=shore]').hidden=tank||sea.settings.scene!=='oasis'
     $('droneLabel').firstChild.textContent=tank?'Orbit angle ':'Drone height '
     if(tank)$('heightText').textContent=Math.round(sea.view.pitch)+'°'
@@ -370,7 +373,10 @@ function studio(){
           make('small',fields,'Paint a dry island first. Each press adds up to '+cell.toFixed(2)+' m of clearance or softens the next three cells. Undo to restore.')
         }
         list=['shoreTransparency','shoreFoam','shoreFade','shoreDamping','shoreRange','depth','clarity','caustics']
-      }else if(!cfg.shelf)list=['shelf','depth','clarity']
+      }else if(!cfg.shelf){
+        const basin=cfg.scene!=='ocean'&&cfg.mode==='complete'&&cfg.land&&cfg.area==='infinite'
+        list=basin?['basinRelief','bedDepth','shoreDamping','shoreRange','shelf','depth','clarity','caustics']:['shelf','depth','clarity']
+      }
       else{
         const above=make('button',fields,'View shelf from above')
         make('small',fields,'This view stops following the trawler. Reopen it after moving or rotating the shelf to face deeper water.')
@@ -387,6 +393,7 @@ function studio(){
       }
     }
     if(name==='Shore'&&(cfg.depthPaint||cfg.shelf))list.splice(1,0,'bedFollowsDepth')
+    if(name==='Shore'&&cfg.scene!=='ocean'&&cfg.area!=='tank')list.push('bankCover')
     if(name==='Boat'){
       if(!['complete','current'].includes(cfg.mode)){
         make('small',fields,'The Studio boat is available in Complete scene and reflected in Current scene. In Your scene, attach your own model to the same waves.')
@@ -413,7 +420,8 @@ function studio(){
       if(indexing&&!tank)entries.push([name,'Water interior · Enable diving, simple floor or surface only','interiorMode'])
       list.splice(list.indexOf('quality'),1)
       list.splice(1,0,'quality','renderScale','reflectionScale','frameRate')
-      if(openSea)list.push('microDetail','grainScale','crossRipples','gustiness','gustScale','roughness','facetResponse','crestLight','foamLife','streaks','crestSpray')
+      if(openSea)list.push('microDetail','grainScale','crossRipples','windGrain','rippleCoupling','rippleDispersion','rippleFilter','distantWaves','slopeMask','gustiness','gustScale','roughness','facetResponse','glintBreakup','crestLight','crestTint','crestMix','foamLife','foamCarry','foamTransport','streaks','crestSpray')
+      if(!openSea&&cfg.style==='natural')for(const key of ['windGrain','microDetail','grainScale','rippleSpeed','roughness','crestLight'])if(!list.includes(key))list.push(key)
       if(cfg.scene==='falls')list.splice(2,0,'fallsHeight','flow','mist')
       if(['falls','swamp','oasis'].includes(cfg.scene))list.splice(2,0,'vegetation','motes','landShadows')
       if(cfg.scene==='swamp')list.splice(2,0,'mist')
@@ -444,7 +452,8 @@ function studio(){
         'Explore the seabed, vegetation and swimming life.')
     }
     if(name==='Dive'&&tank){
-      list=['tankLife',...(cfg.tankLife?['fish','schoolSpeed','schoolSpread','bed','coral','plants','rocks','bedRelief','visibility','floorTint','diveFalloff','causticScale','causticSpeed']:[]),'bedDepth','waterTint','shafts','caustics',...tankOptics]
+      const lighting=cfg.style==='natural'?['causticScale','causticFocus','causticSpeed']:cfg.tankLife?['causticScale','causticSpeed']:[]
+      list=['tankLife',...(cfg.tankLife?['fish','schoolSpeed','schoolSpread','bed','coral','plants','rocks','bedRelief','visibility','floorTint','diveFalloff']:[]),'bedDepth','waterTint','shafts','caustics',...lighting,...tankOptics]
     }else if(name==='Dive'){
       list=cfg.underwater?(cfg.simpleBed?['crossing','bedDepth','waterTint','floorTint','visibility','overheadGain','diveFalloff','swimSpeed']:list.filter(k=>k!=='underwater')):[]
       if(!cfg.underwater)return []
@@ -459,10 +468,10 @@ function studio(){
       list.splice(list.indexOf('ripples')+1,0,'rippleSpeed')
       list.push('wakeStrength','wakeFoam','wakeSplit','sprayAmount')
     }
-    if(openSea&&name==='Motion')list.splice(1,0,'swellBalance','swellMix')
+    if(openSea&&name==='Motion')list.splice(1,0,'swellBalance','swellPeriod','waveGroups','swellMix')
     if(name==='Motion'){
       const fft=activeWaveModel({...cfg,fftEnergy:1})==='fft'
-      list.unshift('waveModel',...(fft?['fftEnergy','fftSpread','windPeak','peakShape',...(openSea?[]:['shortWaves','swellBalance'])]:[]))
+      list.unshift('waveModel',...(fft?['fftEnergy','fftSpread','windPeak','peakShape',...(openSea?['fftVariation','orbitalChop']:['shortWaves','swellBalance'])]:[]))
       if(!openSea)list.push('waveSeed','crossSwell')
       list.splice(list.indexOf('wind')+1,0,'swellTurn','currentTurn')
       list.push('oceanBand','rollerBand','windBandGain','chopBand','rippleBand')
@@ -472,7 +481,7 @@ function studio(){
     if(name==='Physics'){
       if(!tank&&cfg.physics!=='off')list.push('zoneDrift')
       list.push('wakeTrail','wakeDuration','wakeSpread','wakeDrift')
-      if(openSea&&cfg.boat&&['complete','current'].includes(cfg.mode))list.splice(1,0,'draft','stability')
+      if(openSea&&cfg.boat&&['complete','current'].includes(cfg.mode))list.splice(1,0,'draft','stability','hullInertia')
       const replay=make('button',fields,'Drop again')
       replay.disabled=cfg.object==='none'||cfg.physics==='off'
       replay.onclick=()=>{sea.resetBodies();if(!sea.playing)changePlayback()}
@@ -546,6 +555,8 @@ function studio(){
     if(tank)Object.assign(headers,{transmission:'Tank optics',bubbles:'Bubbles & foam',width:'Tank dimensions'})
     for(const key of list){
       if(only&&only!==key)continue
+      if(key==='hullContact'&&cfg.physics==='off')continue
+      if(key==='hullInertia'&&(cfg.physics==='off'||activeWaveModel({...cfg,fftEnergy:1})!=='fft'))continue
       if(headers[key]&&key!==list[0])make('h3',fields,headers[key])
       if(name==='Physics'&&['density','bodyDensity'].includes(key)&&cfg.physics!=='physical')continue
       if(key==='bounce'&&cfg.physics!=='cartoon')continue
@@ -1165,7 +1176,8 @@ function studio(){
     sea.look({fov:e.target.valueAsNumber})
     refresh()
   }
-  function drone(value){
+  const droneCeiling=scene=>({oasis:57,swamp:22,falls:52,cove:126})[scene]||220
+  function drone(value,fov=54){
     stopShot()
     const t=value/100
     const cfg=sea.settings
@@ -1173,17 +1185,17 @@ function studio(){
       if(cfg.tankView==='section'){sea.set({tankView:'orbit'});if(section==='Surface')build(section)}
       sea.frame({pitch:18+54*t,zoom:1+t*.59})
     }else{
-      const ceiling=({oasis:57,swamp:22,falls:52,cove:126})[cfg.scene]||220
+      const ceiling=droneCeiling(cfg.scene)
       const altitude=3.45*Math.pow(ceiling/3.45,t)
       const pitch=8+64*Math.sin(t*Math.PI*.5)
       const focus=({falls:22,oasis:9,swamp:10})[cfg.scene]||0
-      sea.look({altitude,pitch,yaw:0,fov:54,x:0,z:focus*t-altitude*.21*(1-Math.cos(t*1.57))})
+      sea.look({altitude,pitch,yaw:0,fov,x:0,z:focus*t-altitude*.21*(1-Math.cos(t*1.57))})
     }
     $('drone').value=value
     $('heightText').textContent=sea.view.altitude.toFixed(1)+' m'
     refresh()
   }
-  $('drone').oninput=e=>drone(e.target.valueAsNumber)
+  $('drone').oninput=e=>drone(e.target.valueAsNumber,sea.view.fov)
   const showCameras=open=>{
     if(open)refresh()
     $('cameras').hidden=!open
@@ -1209,10 +1221,28 @@ function studio(){
       stopShot()
       if(b.dataset.view==='drone'){drone(64);return}
       $('drone').value=0
+      if(b.dataset.view==='alongside'){
+        const ship=sea.vessel
+        if(!ship)return
+        const cfg=sea.settings,ratio=ocean.clientWidth/Math.max(1,ocean.clientHeight)
+        // The follow camera already adds distance travelled and pulls
+        // back on portrait screens. Store ordinary, editable coordinates.
+        const x=cfg.followBoat?cfg.shipX:ship.x,z=cfg.followBoat?cfg.shipZ:ship.z
+        const narrow=ratio<1.12
+        const angle=(cfg.land?-9:ship.heading-48)*Math.PI/180
+        const reach=narrow?65:60
+        sea.look({x:x-Math.sin(angle)*reach,z:z-Math.cos(angle)*reach,
+          yaw:angle*180/Math.PI+(narrow?0:.5),altitude:5.25,pitch:5.3,fov:narrow?46:36})
+        refresh()
+        if(section==='Dive')build(section)
+        showCameras(false)
+        return
+      }
       const views={
         default:sceneView(sea.settings.scene),low:{altitude:.69,pitch:sea.settings.scene==='falls'?-8:2.6,fov:57,yaw:0},
         detail:sea.settings.scene==='falls'?{altitude:14,pitch:36,x:-4,z:10,yaw:12,fov:55}:
           {altitude:2.25,pitch:32,fov:42,yaw:12},
+        crosswind:{altitude:2.6,pitch:8,yaw:39,fov:27},
         shore:{pitch:34,yaw:6,altitude:4.6,x:-13,z:3,fov:49},
         high:sea.settings.scene==='falls'?{altitude:20,pitch:48,x:-3,z:10,yaw:8,fov:62}:
           {altitude:sea.settings.scene==='swamp'?6:13,pitch:48,fov:57,yaw:0},
@@ -1541,7 +1571,26 @@ function studio(){
   const study=options.get('study')
   if(openingProject)projects.open(study==='channel'&&options.get('variant')==='estuary'?
     estuaryStudy(sea.settings.quality):starterProject(study,sea.settings.quality),true)
+  if(camera==='crosswind'&&sea.settings.scene==='ocean'&&sea.settings.area!=='tank')document.querySelector('[data-view=crosswind]').click()
+  if(camera==='alongside'&&sea.vessel&&sea.settings.mode==='complete')document.querySelector('[data-view=alongside]').click()
   if(camera==='shore'&&sea.settings.scene==='oasis')document.querySelector('[data-view=shore]').click()
+  if(camera==='drone'&&sea.settings.area!=='tank'){
+    const limit=droneCeiling(sea.settings.scene)
+    const read=(key,low,high,base)=>{
+      const text=options.get(key)?.trim()
+      return text&&Number.isFinite(+text)?Math.max(low,Math.min(high,+text)):base
+    }
+    const metres=read('height',3.45,limit,0)
+    drone(metres?100*Math.log(metres/3.45)/Math.log(limit/3.45):64)
+    const shot={fov:read('fov',27,76,sea.view.fov),pitch:read('pitch',-24,75,sea.view.pitch)}
+    if(options.get('focus')==='boat'&&sea.vessel&&shot.pitch>10){
+      const cfg=sea.settings,ship=sea.vessel
+      shot.x=cfg.followBoat?cfg.shipX:ship.x
+      shot.z=(cfg.followBoat?cfg.shipZ:ship.z)-sea.view.altitude/Math.tan(shot.pitch*Math.PI/180)
+    }
+    sea.look(shot)
+    refresh()
+  }
   if(camera==='tracking'&&!shotButton.hidden)toggleShot()
   if(['chase','bow','deck','bridge'].includes(camera)&&sea.navigation.available){
     sea.helm({view:camera,manual:false})

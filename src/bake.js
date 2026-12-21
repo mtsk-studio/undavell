@@ -1,7 +1,7 @@
 import {resolve,spectrum,climate,activeWaveModel,inside} from './surface.js'
 import {fourier} from './fourier.js'
 import {depthAt} from './bathymetry.js'
-import {flowAt} from './zones.js'
+import {flowAt,hasFlow} from './zones.js'
 import {gridSampler,flatGrid} from './mesh.js'
 export {mapInfo,encodeWaterMap} from './map-files.js'
 export {waterSection,sectionCSV} from './section.js'
@@ -31,7 +31,8 @@ function fitSpectrum(water,{size,x,z,resolution,time,loop,tile,filter}){
       peaks[band]+=2*Math.abs(coefficients[i+2])
     }
   }
-  const field=spectrum(water,undefined,s=>fourier(s,{lengthFor,prepare}))
+  // Seamless maps require an exactly repeating lattice.
+  const field=spectrum(water,undefined,s=>fourier(s,{lengthFor,prepare,tile}))
   const {fft}=field
   // Double precision here matters for long periods and distant coordinates.
   const w=field.waves=new Float64Array(field.waves)
@@ -95,17 +96,19 @@ export function waterMaps(settings,options={}){
   const evaluate=gridSampler(field,n-1,step,left+step/2,near+step/2,true)
   const flow=new Float32Array(n*n*3),base=new Float32Array(flow.length)
   const local=!tile&&live.area!=='tank'
-  const mapped=local&&!!(live.depthPaint||live.shelf)
+  const grid=live.depthPaint||field.shore?.grid
+  const mapped=local&&!!(grid||live.shelf)
+  const moving=local&&hasFlow(live)
   let deepest=live.depth
   for(let j=0,o=0;j<n;j++)for(let i=0;i<n;i++,o+=3){
     const u=left+(i+.5)*step,v=near+(j+.5)*step
-    const d=mapped?depthAt(live,live.depthPaint,u,v):live.depth
+    const d=mapped?depthAt(live,grid,u,v):live.depth
     const wet=tile||(inside(live,u,v)&&d>0)
     flow[o+2]=1
     if(!wet)continue
     base[o+1]=d
     base[o+2]=1
-    if(local&&live.zones.length){
+    if(moving){
       const current=flowAt(live,u,v)
       flow[o]=current.x
       flow[o+1]=current.z

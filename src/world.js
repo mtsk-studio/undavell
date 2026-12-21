@@ -1,4 +1,5 @@
-// All surface data is synthesized here. No images, model files or network requests.
+import {rippleFrames} from './fourier.js'
+// Water data is synthesized here. Optional CC0 scenery stays on land.
 function random(seed) {
   return ()=>{
     seed=(Math.imul(1664525,seed)+1013904223)>>>0
@@ -70,17 +71,22 @@ export function surfaceMap(size=512) {
 // gradients are a quarter cycle apart. The shader transports the envelope
 // at group velocity while the crests travel through it at phase speed.
 // Integer wave vectors close the seams, including the wrap in the mip chain.
-let shortBand
-export function windMap(){
-  if(shortBand)return shortBand
-  const size=128,band=new Float32Array(size*size*4),rng=random(978643)
-  const row=new Float32Array(size*2)
-  for(let n=0;n<144;n++){
+let shortBand,windVolume
+export function windModes(){
+  const rng=random(978643)
+  return Array.from({length:144},()=>{
     const angle=(rng()+rng()-1)*1.06
     const frequency=11+12*rng()
     const x=Math.round(frequency*sin(angle)),z=Math.round(frequency*cos(angle))
-    const phase=2*PI*rng(),k=2*PI/size
-    const weight=.017/sqrt(x*x+z*z)
+    return {x,z,phase:2*PI*rng(),weight:.017/sqrt(x*x+z*z)}
+  })
+}
+export function windMap(dispersive=false){
+  if(dispersive)return windVolume??=rippleFrames(windModes())
+  if(shortBand)return shortBand
+  const size=128,band=new Float32Array(size*size*4),k=2*PI/size
+  const row=new Float32Array(size*2)
+  for(const {x,z,phase,weight} of windModes()){
     for(let j=0;j<size;j++){
       row[2*j]=weight*cos(phase+k*x*j)
       row[2*j+1]=weight*sin(phase+k*x*j)
@@ -109,11 +115,13 @@ function mesh() {
   }
   function quad(a,b,c,d){indices.push(a,b,c,a,c,d)}
   function pack(){return {vertices:new Float32Array(vertices),indices:new Uint32Array(indices)}}
-  return {vertex,quad,pack,indices}
+  return {vertex,quad,pack,vertices,indices}
 }
 
-export function coastline(detail=1){
-  const {vertex,quad,pack}=mesh()
+import {place,hasScenery} from './scenery.js'
+export function coastline(detail=1,scanned=false){
+  const {vertex,quad,pack,vertices,indices}=mesh()
+  const copse=[],seedling=random(4821)
   // Overlapping ridges. Each group has its own resistant rock and erosion scale.
   function island(cx,cz,rx,rz,peak,seed,n) {
     n=Math.max(28,Math.round(n*detail))
@@ -131,9 +139,19 @@ export function coastline(detail=1){
       }
       h+=.17*sin(5*u+seed)*cos(4*v-.9)-.11
       h=min(h,edge*2.4-.025+rock*.43)
+      if(scanned&&hasScenery&&h>-.045){
+        // Limestone headlands have a steep toe and broken, forested saddles.
+        const karst=noise(3.4*s,3.4*t)
+        const shoulder=.18+.61*karst+.16*sin(u*9.1+v*2.4+seed)
+        const foot=ease((h+.045)*2.45)
+        h+=foot*shoulder*(.52+.35*noise(14*s,14*t))
+        h+=foot*.051*(noise(37*s,37*t)-.5)
+      }
       const y=peak*(h+.105*Math.tanh(9*h))
       const id=vertex(x,max(-10,y),z,rock,peak,seed)
       if(i&&j) quad(id-n-2,id-n-1,id,id-1)
+      if(scanned&&hasScenery&&y>4&&y>peak*.27&&seedling()<.23&&noise(x*.06,z*.06)>.29)
+        copse.push([x,y,z,Math.min(3.3,.59+rx/n*1.23)*(.76+.54*seedling())])
     }
   }
   island(-359,266,224,128,105,3,186)
@@ -145,6 +163,55 @@ export function coastline(detail=1){
   island(368,840,209,158,53,13,135)
   island(-410,-210,182,180,128,12,129)
   island(230,-400,306,130,100,15,160)
+  if(scanned&&hasScenery){
+    // Distinct trunks, twig clusters and grass rooted at island vertices.
+    // Thin in metres on the more distant ridges. All share one draw call.
+    const occupied=new Set()
+    for(const [x,y,z,r] of copse){
+      const dist=Math.hypot(x,z)
+      if(dist>480)continue
+      const a=seedling()*PI*2,k=dist<150?6:dist<270?13:35
+      if(dist<380&&noise(x*.032,z*.034)>.25){
+        // Shrubs fill in between the larger trees, including steep ledges
+        // where a full-height crown would overhang the cliff face.
+        const height=(.74+1.3*seedling())*r
+        for(let j=0;j<3;j++){
+          const dx=height*cos(a+j*2.1),dz=height*sin(a+j*2.1)
+          const id=vertex(x-dx,y-.33*height,z-dz,22,.002,.002)
+          vertex(x+dx,y-.33*height,z+dz,22,.998,.002)
+          vertex(x+dx*.84,y+height,z+dz*.84,22,.998,.998)
+          vertex(x-dx*.84,y+height,z-dz*.84,22,.002,.998)
+          quad(id,id+1,id+2,id+3)
+        }
+      }
+      const cell=floor(x/k)+1000*floor(z/k)
+      if(occupied.has(cell)||noise(x*.032,z*.034)<.43)continue
+      occupied.add(cell)
+      const s=(.1+seedling()*.15)*Math.min(1.31,.78+.0015*dist)
+      const start=vertices.length
+      place(dist<142&&seedling()<.15?'ridge':'hill',vertices,indices,x,y-3*s,z,a,s,s*1.08,s)
+      for(let j=start+3;j<vertices.length;j+=6)vertices[j]=vertices[j]===16?20:vertices[j]+7
+      if(dist>225)continue
+      for(let i=0;i<19;i++){
+        const phi=a+i*2.4,dx=cos(phi),dz=sin(phi),l=.51+seedling()*1.42
+        const u=x+r*dx*.47,v=z+r*dz*.47
+        const first=vertex(u+.11*dz,y-.64,v-.11*dx,23,0,0)
+        vertex(u-.11*dz,y-.64,v+.11*dx,23,1,0)
+        vertex(u+dx*l*.61,y+l*.67,v+dz*l*.61,23,.5,1)
+        indices.push(first,first+1,first+2)
+      }
+    }
+    for(const [x,z,a,s,h] of [[-105,111,-1.82,.78,1.67],[-125,162,-1.75,.84,1.94],
+      [157,138,2.36,1.07,1.62],[131,181,1.35,1.04,1.87],[-236,195,-2.76,1.84,2.87]]){
+      const start=vertices.length
+      place('bluff',vertices,indices,x,-2.6,z,a,s,h,s*1.66)
+      // Tuck the open edges of the scan into the shore and below the tide.
+      for(let j=start;j<vertices.length;j+=6){
+        const u=(vertices[j]-x)*Math.cos(a)+(vertices[j+2]-z)*Math.sin(a)
+        vertices[j+1]-=h*13*Math.pow(Math.min(1,Math.abs(u)/(43*s)),6)
+      }
+    }
+  }
   return pack()
 }
 

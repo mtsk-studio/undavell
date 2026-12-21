@@ -82,15 +82,13 @@ export function wakeTrails(wet,height){
     const tx=dx/distance,tz=dz/distance
     const step=Math.max(radius*.19,speed*.042,.065)
     const settings=state.settings
-    const a=(settings.wind+settings.currentTurn)*Math.PI/180
-    const current=settings.area==='tank'?0:settings.current
     let travelled=step-Math.min(step,last.carry)
     for(;travelled<=distance;travelled+=step){
       const back=distance-travelled
       const px=x-back*tx,pz=z-back*tz
       if(!wet(px,pz)){last.carry=0;return}
       const local=flowAt(settings,px,pz)
-      const vx=current*Math.sin(a)+local.x,vz=current*Math.cos(a)+local.z
+      const vx=local.x,vz=local.z
       // The jets leave along the hull axis even when the stern swings
       // sideways. Deriving this axis from a single frame amplifies yaw jitter.
       state.marks.push([px,pz,hull?key[2]:tx,hull?key[3]:tz,radius,speed,strength,dt*back/distance,vx,vz,+hull])

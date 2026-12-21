@@ -2,6 +2,22 @@ import {buildVessel,halfBeam} from './trawler.js'
 import {sample,rad} from './surface.js'
 import {shoreProfile} from './bathymetry.js'
 
+// Five waterline stations on the moored sailboat. Sample across the
+// beam as well as along the keel so a single short ripple cannot roll
+// the whole mast. Both renderers consume the same rigid transform.
+export function mooring(field,t,ride){
+  const x=-15.3,z=58.5,a=.227,c=Math.cos(a),s=Math.sin(a)
+  const station=(u,v)=>ride?sample(field,x+c*u-s*v,z+s*u+c*v,t).height:0
+  const left=station(-2.75,0),right=station(2.75,0)
+  const near=station(0,-.87),far=station(0,.87)
+  const y=.32*station(0,0)+.17*(near+far+left+right)
+  const pitch=Math.atan2(right-left,5.5),roll=Math.atan2(far-near,1.74)
+  const cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(roll),sr=Math.sin(roll)
+  return {origin:[x,y,z],basis:[c*cp,sp,s*cp,
+    -c*sp*cr+s*sr,cp*cr,-s*sp*cr-c*sr,
+    -c*sp*sr-s*cr,cp*sr,-s*sp*sr+c*cr]}
+}
+
 let vessel
 export function trawler(){
   return vessel??=buildVessel()
@@ -150,11 +166,11 @@ export function voyage(){
     reset(){travelled=dx=dz=0;drive=null}}
 }
 
-export function pose(cfg,field,t){
+export function pose(cfg,field,t,entry){
   const ship=field.vessel?.state
   const {sin,cos}=Math,a=(ship?.heading??cfg.heading)*rad,s=sin(a),c=cos(a)
   const x=ship?.x??cfg.shipX,z=ship?.z??cfg.shipZ
-  const {y,pitch,roll}=waterplane(cfg,field,t,x,z,a,28,8.38)
+  const {y,pitch,roll}=waterplane(cfg,field,t,x,z,a,28,8.38,entry)
   // A displacement hull settles a little under power. Centripetal acceleration
   // produces a small outward heel, limited in sharp turns.
   const speed=cfg.physics==='off'?0:ship?.speed||0,gravity=cfg.gravity||9.81
@@ -173,6 +189,27 @@ const center=widths.reduce((sum,w,i)=>sum+w*(2*i-13),0)/area
 const foreMoment=widths.reduce((sum,w,i)=>sum+w*((2*i-13-center)**2+1/3),0)
 const sideMoment=widths.reduce((sum,w)=>sum+w**3/3,0)
 
+// One vec4 per station, stern to bow. XY hold the actual port and
+// starboard water elevations, ZW the corresponding hull waterline in
+// world metres. Their difference is immersion relative to the moving hull.
+// Unlike buoyancy, the visible seam includes the vessel's pressure field.
+export function hullProfile(field,t,transform,draft,length=28,beam=8.38){
+  const {origin,basis}=transform
+  const profile=new Float32Array(4*widths.length)
+  const widthScale=beam/8.38,span=length/28
+  const x=origin[0]+draft*basis[3],y=origin[1]+draft*basis[4],z=origin[2]+draft*basis[5]
+  for(let i=0;i<widths.length;i++){
+    const u=widths[i]*widthScale,v=(2*i-13)*span
+    const cx=x+v*basis[6],cy=y+v*basis[7],cz=z+v*basis[8]
+    const dx=u*basis[0],dy=u*basis[1],dz=u*basis[2]
+    profile[4*i]=sample(field,cx-dx,cz-dz,t).height
+    profile[4*i+1]=sample(field,cx+dx,cz+dz,t).height
+    profile[4*i+2]=cy-dy
+    profile[4*i+3]=cy+dy
+  }
+  return profile
+}
+
 // The area mean of cos(k*x) and first moment of sin(k*x) over a strip,
 // q = wavenumber times half span. Series avoid cancellation near broadside.
 const mean=q=>Math.abs(q)<.001?1-q*q/6:Math.sin(q)/q
@@ -187,7 +224,44 @@ function respond(force,quadrature,r,damping,entrained){
   return ((k+entrained*b*b)*force+b*(1-entrained*k)*quadrature)/(k*k+b*b)
 }
 
-export function waterplane(cfg,field,t,x,z,a,length,beam){
+function stripForces(along,across,theta,out,index,edges){
+  const longitudinal=mean(along),first=moment(along,longitudinal)
+  let h=0,hq=0,p=0,pq=0,r=0,rq=0
+  for(let j=0;j<widths.length;j++){
+    const half=widths[j],station=2*j-13,arm=station-center
+    const angle=theta+station*along
+    const si=Math.sin(angle),co=Math.cos(angle)
+    const cross=across*half,lateral=mean(cross)
+    const weight=half*lateral,pressure=weight*longitudinal
+    const lever=moment(cross,lateral)
+    const side=half*half*longitudinal*lever
+    if(edges){
+      // Reuse the strip quadrature to recover both edges without
+      // evaluating two more wave phases at every sample on the hull.
+      const sn=cross*lateral,cs=lateral-cross*lever,k=index+6+j*4
+      out[k]=co*cs+si*sn
+      out[k+1]=si*cs-co*sn
+      out[k+2]=co*cs-si*sn
+      out[k+3]=si*cs+co*sn
+    }
+    h+=pressure*si
+    hq+=pressure*co
+    p+=arm*pressure*si+weight*first*co
+    pq+=arm*pressure*co-weight*first*si
+    r+=side*co
+    rq-=side*si
+  }
+  out[index]=h;out[index+1]=hq
+  out[index+2]=p;out[index+3]=pq
+  out[index+4]=r;out[index+5]=rq
+}
+
+// Each FFT band has constant wave numbers. Store the strip integrals at
+// zero phase for a given hull and heading. Changes of speed and stability
+// modify the oscillator response without invalidating the integrals.
+const hullTransfers=new WeakMap()
+export function waterplane(cfg,field,t,x,z,a,length,beam,entry){
+  if(entry)entry.fill(0)
   if(cfg.physics==='off')return {y:0,pitch:0,roll:0}
   const c=Math.cos(a),s=Math.sin(a),w=Math.max(.001,beam/8.38),l=length/28
   const {waves,phase,impacts}=field
@@ -200,42 +274,88 @@ export function waterplane(cfg,field,t,x,z,a,length,beam){
   const pitchTime=Math.sqrt((.091*length+.68*draft)/g)
   const rollTime=Math.sqrt((.97*beam+.74*draft)/g)
   let lift=0,trim=0,heel=0
-  // Integrate each incident wave over rectangular transverse strips. This
-  // rejects wavelengths shorter than the hull without aliasing point probes.
-  // The vessel's own pressure field and wake never enter the forcing.
-  for(let i=0;i<waves.length;i+=4){
-    const dx=waves[i],dz=waves[i+1],k=waves[i+2],amp=waves[i+3]
-    if(!amp)continue
-    const along=k*(dx*s+dz*c)*l,across=k*(dx*c-dz*s)*w
-    const theta=k*(dx*x+dz*z)+phase[i/2+1]-phase[i/2]*t
-    const encounter=phase[i/2]-speed*along/l
-    const longitudinal=mean(along),first=moment(along,longitudinal)
-    let h=0,hq=0,p=0,pq=0,r=0,rq=0
-    for(let j=0;j<widths.length;j++){
-      const half=widths[j],station=2*j-13,arm=station-center
-      const angle=theta+station*along
-      const si=Math.sin(angle),co=Math.cos(angle)
-      const cross=across*half,lateral=mean(cross)
-      const weight=half*lateral,pressure=weight*longitudinal
-      const side=half*half*longitudinal*moment(cross,lateral)
-      h+=pressure*si
-      hq+=pressure*co
-      p+=arm*pressure*si+weight*first*co
-      pq+=arm*pressure*co-weight*first*si
-      r+=side*co
-      rq-=side*si
-    }
+  let rise=0,nose=0,bank=0
+  const stride=entry?6+4*widths.length:6
+  // Differentiate the same damped response with respect to time. A boat
+  // riding a long wave should see almost no vertical impact at either rail.
+  function apply(table,j,si,co,amp,encounter,k){
+    const h=table[j]*co+table[j+1]*si,hq=table[j+1]*co-table[j]*si
+    const p=table[j+2]*co+table[j+3]*si,pq=table[j+3]*co-table[j+2]*si
+    const r=table[j+4]*co+table[j+5]*si,rq=table[j+5]*co-table[j+4]*si
     lift+=amp*respond(h,hq,encounter*heaveTime,.59*damping,.45)
     trim+=amp*respond(p,pq,encounter*pitchTime,.54*damping,.36)
     heel+=amp*respond(r,rq,encounter*rollTime,.37*damping,.16)
+    if(!entry)return
+    const rate=-encounter*amp
+    rise+=rate*respond(hq,-h,encounter*heaveTime,.59*damping,.45)
+    nose+=rate*respond(pq,-p,encounter*pitchTime,.54*damping,.36)
+    bank+=rate*respond(rq,-r,encounter*rollTime,.37*damping,.16)
+    // Smooth the incident velocity over the footprint of a bow sheet.
+    // Centimetre chop makes wet paint sparkle but cannot lift the sheet.
+    const force=rate/(1+(.34*l*k)**2)
+    for(let i=0;i<2*widths.length;i++){
+      const m=j+6+2*i
+      entry[i]+=force*(table[m]*co-table[m+1]*si)
+    }
+  }
+  // Integrate each incident wave over rectangular transverse strips. This
+  // rejects wavelengths shorter than the hull without aliasing point probes.
+  // The vessel's own pressure field and wake never enter the forcing.
+  function integrate(waves,phase,gain,cache=false,m=null){
+    if(!gain)return
+    const saved=cache&&hullTransfers.get(waves)
+    const reuse=saved&&saved.a===a&&saved.w===w&&saved.l===l&&saved.stride===stride&&saved.x===m?.x&&saved.z===m?.z
+    const table=cache&&saved?.stride===stride?saved.table:new Float64Array(cache?waves.length/4*stride:stride)
+    if(cache&&!reuse)hullTransfers.set(waves,{a,w,l,stride,table,x:m?.x,z:m?.z})
+    for(let i=0;i<waves.length;i+=4){
+      const dx=waves[i],dz=waves[i+1],k=waves[i+2],amp=waves[i+3]*gain
+      if(!amp)continue
+      // Linearise the slowly varying phase over the waterplane, including
+      // its spatial derivative in the boat's encounter frequency.
+      const gx=m?dx*m.xx+dz*m.zx:dx,gz=m?dx*m.xz+dz*m.zz:dz
+      const along=k*(gx*s+gz*c)*l,across=k*(gx*c-gz*s)*w
+      const theta=k*(dx*(m?m.x:x)+dz*(m?m.z:z))+phase[i/2+1]-phase[i/2]*t
+      const encounter=phase[i/2]-speed*along/l
+      const j=cache?i/4*stride:0
+      if(!reuse)stripForces(along,across,cache?0:theta,table,j,entry)
+      const si=cache?Math.sin(theta):0,co=cache?Math.cos(theta):1
+      apply(table,j,si,co,amp,encounter,k)
+      if(!cache&&cfg.hullInertia>0&&field.crestShape&&k*l<1.4){
+        // The displaced long waves have narrower crests than troughs.
+        // Project their bound second harmonic onto the same waterplane.
+        // Inverting the orbital offset adds half of k*a*drift to it.
+        const bound=Math.min(.14,field.crestShape*k*amp)+.5*field.drift*k*amp
+        const gain=cfg.hullInertia*bound*Math.min(1,(1.4-k*l)*2)
+        stripForces(2*along,2*across,2*theta-Math.PI/2,table,0,entry)
+        apply(table,0,0,1,amp*gain,2*encounter,2*k)
+      }
+    }
+  }
+  integrate(waves,phase,1)
+  // With inertia enabled, the wind bands encounter the moving boat at
+  // their own frequencies. No prior-frame state or extra FFT is needed.
+  const fft=field.fft,inertia=fft?.hullModes?cfg.hullInertia??0:0
+  if(inertia){
+    const bands=fft.hullModes()
+    const m=fft.variation?fft.domain(x,z):null
+    for(let i=0;i<bands.length;i++){
+      integrate(bands[i].waves,bands[i].phase,inertia*fft.amplitude[i],true,m)
+    }
   }
   // Integrate transient ripples separately at two transverse quadrature
   // points per strip. A tap on one side should also roll a small boat.
-  if(field.fft||impacts?.some((v,i)=>i%4===2&&t>=v&&t-v<=4)){
-    const rings={waves:[],drift:0,gravity:g,impacts,fft:field.fft}
+  const probes=fft&&inertia<1
+  const splashes=impacts?.some((v,i)=>i%4===2&&t>=v&&t-v<=4)
+  if(probes||splashes){
+    if(probes)fft.update(t)
+    const rings={waves:[],drift:0,gravity:g,impacts}
     for(let j=0;j<widths.length;j++){
       const half=widths[j],station=2*j-13,u=half/Math.sqrt(3),v=station*l
-      const h=side=>sample(rings,x+s*v+c*w*side,z+c*v-s*w*side,t).height
+      const h=side=>{
+        const px=x+s*v+c*w*side,pz=z+c*v-s*w*side
+        const wave=probes?(1-inertia)*fft.sample(px,pz).height:0
+        return splashes?wave+sample(rings,px,pz,t).height:wave
+      }
       const star=h(u),port=h(-u),pressure=half*(star+port)*.5
       lift+=pressure
       trim+=pressure*(station-center)
@@ -251,10 +371,25 @@ export function waterplane(cfg,field,t,x,z,a,length,beam){
       trim=trim*a[0]+avg*foreMoment*l*(a[1]*s+a[2]*c)
       heel=heel*a[0]+avg*sideMoment*w*(a[1]*c-a[2]*s)
       lift*=a[0]
+      if(entry){
+        rise*=a[0];nose*=a[0];bank*=a[0]
+        for(let i=0;i<entry.length;i++)entry[i]*=a[0]
+      }
     }
   }
   const pitch=Math.atan2(trim,foreMoment*l),roll=Math.atan2(heel,sideMoment*w)
   const y=lift/area-center*l*Math.sin(pitch)
+  if(entry){
+    const cp=Math.cos(pitch),cr=Math.cos(roll)
+    const dp=nose*cp*cp/(foreMoment*l),dr=bank*cr*cr/(sideMoment*w)
+    const lateral=cr*cp*dr-Math.sin(roll)*Math.sin(pitch)*dp
+    for(let i=0;i<widths.length;i++){
+      const vertical=rise/area+(2*i-13-center)*l*cp*dp
+      const side=widths[i]*w*lateral
+      entry[2*i]-=vertical-side
+      entry[2*i+1]-=vertical+side
+    }
+  }
   return {y,pitch,roll}
 }
 

@@ -57,7 +57,7 @@ export function library(sea,api){
     title()
   }
   gameMenu.onchange=()=>applyGame(gameMenu.value)
-  const extraNames={atlantic:'Atlantic daylight',passage:'Silver passage',swell:'Ocean swell',toon:'Toon surf'}
+  const extraNames={crossing:'Crossing swells',offshore:'Offshore daylight',pacific:'Pacific daylight',atlantic:'Atlantic daylight',passage:'Silver passage',swell:'Ocean swell',toon:'Toon surf'}
   const names=['Water type','Scene','Weather']
   const prompts=['Choose a water type','Choose a scene','Choose weather']
   const builtins=$('builtins')
@@ -141,18 +141,20 @@ export function library(sea,api){
     const cfg=sea.settings
     const {mode,...sky}=cfg.area==='tank'&&outdoor?outdoor:skyState()
     const keep={frameRate:cfg.frameRate,renderScale:cfg.renderScale,reflectionScale:cfg.reflectionScale,weatherTrack:cfg.weatherTrack,
-      waveModel:cfg.waveModel,fftEnergy:cfg.fftEnergy,fftSpread:cfg.fftSpread,skylight:cfg.skylight,
+      waveModel:cfg.waveModel,skylight:cfg.skylight,
       physics:cfg.physics,gravity:cfg.gravity,drag:cfg.drag,bodyDensity:cfg.bodyDensity,bounce:cfg.bounce,
       swimSpeed:cfg.swimSpeed,impact:cfg.impact,splashCrown:cfg.splashCrown,
-      splashCohesion:cfg.splashCohesion,splashSize:cfg.splashSize,splashPigment:cfg.splashPigment,windResponse:cfg.windResponse,
+      splashCohesion:cfg.splashCohesion,splashSize:cfg.splashSize,splashPigment:cfg.splashPigment,
       rainImpact:cfg.rainImpact,rainSize:cfg.rainSize,rainStreaks:cfg.rainStreaks,lightning:cfg.lightning,flash:cfg.flash,...sky}
     if(cfg.area!=='tank'&&destination!=='tank')Object.assign(keep,{underwater:cfg.underwater,simpleBed:cfg.simpleBed,crossing:cfg.crossing})
-    const defaults=recipe(cfg.scene,cfg.style,palette)
-    if(cfg.density!==defaults.density)keep.density=cfg.density
+    const defaults=recipe(cfg.scene,cfg.style,palette,activeLook?oceanLooks[activeLook]:{})
+    for(const key of ['density','windResponse','fftEnergy','fftSpread']){
+      if(cfg[key]!==defaults[key])keep[key]=cfg[key]
+    }
     // Transfer hand-edited finish settings without overwriting the distinct
     // default artwork of each scene with the current scene's preset.
     if(style===cfg.style){
-      const initial={...(activeLook?recipe(cfg.scene,style,palette,oceanLooks[activeLook]):defaults)}
+      const initial={...defaults}
       if(style==='game'){
         const swatch=gameLookKey(cfg)||Object.keys(gameLooks).find(id=>{
           const g=gameLooks[id]

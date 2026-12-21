@@ -3,10 +3,10 @@ import {capturePlayback,validatePlayback,withSkyClock} from './transport.js'
 import {flowAt} from './zones.js'
 import {wakeTrails} from './trails.js'
 import {resolve,sample,spectrum,waveChange,climate,rad,inside} from './surface.js'
-import {shoreline,copyDepthMap,depthAt,paintGrid,linkedBed,bedDepthAt} from './bathymetry.js'
+import {basinGrid,shoreline,copyDepthMap,depthAt,paintGrid,linkedBed,bedDepthAt} from './bathymetry.js'
 import {seaShot} from './shot.js'
 import {voyage,pose} from './maritime.js'
-import {basinDepth} from './terrain.js'
+import {basinDepth,duneFloor,pool} from './terrain.js'
 import {renderer,cameraFrame,canvasSize,frameInterval} from './renderer.js'
 import {advance,drops,makeBody} from './dynamics.js'
 export {waterMaterials,blendWater} from './blend.js'
@@ -43,7 +43,7 @@ export function water(canvas,options={}){
       if(config.tankView!=='section')view.fov*=zoom
     }
   }
-  let gpu=renderer(canvas)
+  let gpu=renderer(canvas,change)
   let t=0,playing=true,frame=0,previous=0,hidden=false,lost=false,disposed=false,dirty=true
   const env={weather:{},clock:0}
   let environmentEnabled=true
@@ -54,7 +54,7 @@ export function water(canvas,options={}){
   field.impacts=impacts
   const host={sun:55,bearing:0,sky:'#a1bcce',color:'#ffffff',intensity:0,haze:.12,hasMap:false}
   let map=null
-  host.depthGrid=paintGrid(config.depthPaint)
+  host.depthGrid=basinGrid(live,paintGrid(config.depthPaint))
   field.shore=shoreline(live,host.depthGrid)
   const floorAt=(x,z)=>bedDepthAt(live,host.depthGrid,x,z)
   const wet=(x,z)=>inside(config,x,z)&&depthAt(live,host.depthGrid,x,z)>0
@@ -174,6 +174,11 @@ export function water(canvas,options={}){
   function camera(){
     if(cabin&&field.vessel&&pilot.navigation)return mountedCamera(canvas.width/canvas.height)
     const frame=cameraFrame(view,canvas.width/canvas.height)
+    if(live.scene==='oasis'&&live.style==='natural'&&live.mode==='complete'&&live.land&&
+       live.area!=='tank'&&environmentEnabled&&view.altitude>=0&&pool(view.x,view.z)>.9){
+      const floor=duneFloor(view.x,view.z,stats.quality==='low')
+      frame.eye[1]=Math.max(frame.eye[1],floor+.31)
+    }
     if(tracking()){
       const [dx,dz]=followOffset()
       frame.eye[0]+=dx
@@ -284,7 +289,7 @@ export function water(canvas,options={}){
   on(document,'visibilitychange',resume)
   on(canvas,'contentvisibilityautostatechange',e=>{hidden=e.skipped;resume()})
   on(canvas,'webglcontextlost',e=>{e.preventDefault();lost=true})
-  on(canvas,'webglcontextrestored',()=>{gpu=renderer(canvas);gpu.environment(map);lost=false;resume()})
+  on(canvas,'webglcontextrestored',()=>{gpu=renderer(canvas,change);gpu.environment(map);lost=false;resume()})
   const observer=new ResizeObserver(()=>{resize();change()})
   observer.observe(canvas)
   resize()
@@ -349,6 +354,7 @@ export function water(canvas,options={}){
     const before=live
     live=climate(config,env,dt)
     if(waveChange(before,live))field=spectrum(live,field)
+    host.depthGrid=basinGrid(live,host.depthGrid)
     trails.sync(live,field)
     field.shore=shoreline(live,host.depthGrid)
     field.impacts=impacts
@@ -473,7 +479,7 @@ export function water(canvas,options={}){
     get cameraBasis(){return camera()},
     setDepthMap(source){
       if(disposed)throw Error('Surface disposed')
-      host.depthGrid=copyDepthMap(source)
+      host.depthGrid=basinGrid(live,copyDepthMap(source))
       field.shore=shoreline(live,host.depthGrid)
       if(view.altitude<0)look({})
       change()

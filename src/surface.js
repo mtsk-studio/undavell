@@ -1,5 +1,5 @@
 import {normalizeRamp} from './ramp.js'
-import {normalizeZones} from './zones.js'
+import {normalizeZones,plungeRun,landing} from './zones.js'
 import {availableTracks,normalizeTimeline,advanceTimeline,atPosition} from './timeline.js'
 import {normalizePaint,shoreline,shoreProfile} from './bathymetry.js'
 import {fourier,waveGain} from './fourier.js'
@@ -44,6 +44,20 @@ const defaults={
   iridescence:0,
   filmWidth:1,
   swellTurn:0,
+  waveGroups:0,
+  orbitalChop:0,
+  fftVariation:0,
+  swellPeriod:0,
+  crestTint:'#34cfb6',crestMix:0,glintBreakup:0,
+  windGrain:0,
+  rippleCoupling:0,
+  rippleDispersion:0,
+  rippleFilter:0,
+  distantWaves:0,
+  slopeMask:0,
+  foamCarry:0,
+  foamTransport:0,
+  hullContact:0,
   currentTurn:0,
   windPeak:1,
   peakShape:2.8,
@@ -61,9 +75,9 @@ const defaults={
   wakeTrail:1,wakeDuration:9,wakeSpread:1,wakeDrift:.35,
   gameStyle:0,gameTint:'#4cded4',gameLines:.72,gameScale:1,gameFinish:0,sunPeak:62,ink:0,skyBands:7,cloudInk:.78,inkWeight:.55,brushScale:1,brushFlow:1,paintBreaks:.61,
   filmGrade:0,nightLift:1,roughness:1,waterContrast:1,waterChroma:1,foamTint:'#effbff',
-  shoreDamping:.82,shoreRange:2.5,shoreFade:.065,bedFollowsDepth:false,shelf:false,shoreDepth:.45,shelfWidth:65,shelfOffset:0,shelfAngle:9,shelfRoughness:.35,shoreTransparency:.78,shoreFoam:.45,
+  basinRelief:0,bankCover:0,shoreDamping:.82,shoreRange:2.5,shoreFade:.065,bedFollowsDepth:false,shelf:false,shoreDepth:.45,shelfWidth:65,shelfOffset:0,shelfAngle:9,shelfRoughness:.35,shoreTransparency:.78,shoreFoam:.45,
   waveModel:'standard',fftEnergy:1,fftSpread:.58,swellMix:0,facetResponse:0,waveSeed:0,gustiness:1,gustScale:1,crossRipples:0,cloudHeight:0,shortWaves:1,crossSwell:1,grainScale:1,rippleSpeed:1,sprayAmount:1,crestSpray:0,surfaceFilter:0,wakeSplit:0,wakeFoam:1,wakeStrength:1,
-  swellBalance:1,glintExposure:16,mistDrift:1,microDetail:1,draft:1.05,stability:1,stormSwell:1,
+  swellBalance:1,glintExposure:16,mistDrift:1,microDetail:1,draft:1.05,stability:1,hullInertia:0,stormSwell:1,
   exposure:1,sunSpread:1,glintSize:1,cloudDepth:1,cloudTower:1,heading:36,shipX:-8,shipZ:44,wash:1,
   shipSpeed:0,followBoat:true,bloom:.32,foamLife:1.65,crestLight:1,streaks:.68,
   landShadows:true,motes:.42,fallsHeight:11,flow:.92,mist:.63,vegetation:.8,bedRelief:.66,shimmer:1,studioLight:true,
@@ -127,6 +141,20 @@ export const ranges = {
   iridescence:[0,1,0.01],
   filmWidth:[0.1,5,0.01],
   swellTurn:[-180,180,1],
+  waveGroups:[0,1,.01],
+  orbitalChop:[0,1,.01],
+  fftVariation:[0,1,.01],
+  swellPeriod:[0,24,.1],
+  crestMix:[0,1,.01],glintBreakup:[0,1,.01],
+  windGrain:[0,1,.01],
+  rippleCoupling:[0,1,.01],
+  rippleDispersion:[0,1,.01],
+  rippleFilter:[0,1,.01],
+  distantWaves:[0,1,.01],
+  slopeMask:[0,1,.01],
+  foamCarry:[0,1,.01],
+  foamTransport:[0,1,.01],
+  hullContact:[0,1,.01],
   rampAmount:[0,1,.01],currentTurn:[-180,180,1],zoneDrift:[0,1,.01],
   windPeak:[0.5,2,0.01],
   peakShape:[1,8,0.1],
@@ -143,12 +171,12 @@ export const ranges = {
   wakeTrail:[0,2,.01],wakeDuration:[1,20,.1],wakeSpread:[.3,2.5,.01],wakeDrift:[0,1,.01],
   gameStyle:[0,1,.01],gameLines:[0,1,.01],gameScale:[.3,3,.01],gameFinish:[0,1,.01],sunPeak:[20,84,.5],ink:[0,1,.01],skyBands:[2,16,1],cloudInk:[0,1,.01],inkWeight:[0,1,.01],brushScale:[.25,4,.01],brushFlow:[0,2,.01],paintBreaks:[0,1,.01],
   filmGrade:[0,1,.01],nightLift:[0,1,.01],roughness:[.25,2,.01],waterContrast:[.5,1.75,.01],waterChroma:[0,2,.01],
-  shoreDamping:[0,1,.01],shoreRange:[.1,16,.1],shoreFade:[0,.5,.005],shelfWidth:[1,500,.5],shoreDepth:[0,24,.05],shelfOffset:[-250,250,.5],shelfAngle:[-180,180,1],shelfRoughness:[0,1,.01],shoreTransparency:[0,1,.01],shoreFoam:[0,1,.01],
+  basinRelief:[0,1,.01],bankCover:[0,1,.01],shoreDamping:[0,1,.01],shoreRange:[.1,16,.1],shoreFade:[0,.5,.005],shelfWidth:[1,500,.5],shoreDepth:[0,24,.05],shelfOffset:[-250,250,.5],shelfAngle:[-180,180,1],shelfRoughness:[0,1,.01],shoreTransparency:[0,1,.01],shoreFoam:[0,1,.01],
   fftEnergy:[0,2,.01],fftSpread:[0,1,.01],swellMix:[0,1,.01],facetResponse:[0,1,.01],waveSeed:[0,999,1],gustiness:[0,1.5,.01],shortWaves:[0,1.75,.01],crossSwell:[.35,1.65,.01],grainScale:[.4,2.4,.01],rippleSpeed:[0,2,.01],
   sprayAmount:[0,2,.01],crestSpray:[0,2,.01],surfaceFilter:[0,1,.01],wakeSplit:[0,1,.01],wakeFoam:[0,2,.01],wakeStrength:[0,2,.01],
   swellBalance:[0,2.5,.01],glintExposure:[0,50,1],mistDrift:[0,3,.01],
   gustScale:[.25,4,.01],crossRipples:[0,1,.01],cloudHeight:[0,3000,10],
-  microDetail:[0,2,.01],draft:[.2,3,.01],stability:[.25,3,.01],stormSwell:[0,1.5,.01],
+  microDetail:[0,2,.01],draft:[.2,3,.01],stability:[.25,3,.01],hullInertia:[0,1,.01],stormSwell:[0,1.5,.01],
   exposure:[.35,2,.01],sunSpread:[.35,2.5,.01],glintSize:[.25,2.5,.01],cloudDepth:[0,2,.01],cloudTower:[0,2,.01],
   shipSpeed:[0,12,.1],bloom:[0,2,.01],foamLife:[0,3,.05],crestLight:[0,2,.01],streaks:[0,2,.01],
   heading:[-180,180,1],shipX:[-40,40,.5],shipZ:[23,160,.5],wash:[0,2,.01],
@@ -278,23 +306,46 @@ export function activeWaveModel(settings){
 const planKeys=['oceanBand','rollerBand','windBandGain','chopBand','rippleBand','swellTurn','currentTurn','windPeak','peakShape','scene','area','width','length','quality','scale','wind','waveSeed','current','gravity','bedDepth','crossSwell','fftSpread']
 // Both renderers use exactly the same invalidation boundary. Color, camera,
 // brush, mask and lighting changes leave the CPU and FFT wave buffers intact.
-const waveKeys=['height','chop','storm','style','physics','waveModel','swellMix','swellBalance',
-  'shortWaves','stormSwell','foamLife','fftEnergy','wakeStrength','fallsHeight','flow',...planKeys]
+const waveKeys=['height','chop','storm','style','physics','waveModel','swellMix','swellBalance','swellPeriod','waveGroups',
+  'shortWaves','orbitalChop','fftVariation','stormSwell','foamLife','fftEnergy','wakeStrength','fallsHeight','flow',...planKeys]
 export function waveChange(a,b){
+  // Only switching on the estimator needs a new set of projection weights.
+  // Its strength can then animate in the shaders with no FFT work.
+  if((a.foamTransport>0)!==(b.foamTransport>0))return true
   for(const k of waveKeys)if(a[k]!==b[k])return true
   return false
+}
+// Lengthen just the incoming swell, leaving the local wind spectrum alone.
+// Solve the finite-depth dispersion relation in the water's rest frame.
+// A current changes the observed period later, in the shared phase table.
+function swellStretch(s,blend,scale){
+  const fundamental=(offshoreBands[0][0]*(1-blend)+mixedBands[0][0]*blend)*scale
+  const k0=2*Math.PI/fundamental
+  const target=(2*Math.PI/s.swellPeriod)**2/s.gravity
+  if(target>=k0*Math.tanh(k0*s.bedDepth))return 0
+  // k*tanh(k*d) increases from zero to the original carrier frequency
+  // squared / gravity. Only solve when rebuilding an extended wave train.
+  let lo=target,hi=k0
+  for(let j=0;j<32;j++){
+    const k=(lo+hi)*.5
+    if(k*Math.tanh(k*s.bedDepth)<target)lo=k
+    else hi=k
+  }
+  return Math.log(k0/((lo+hi)*.5))
 }
 export function spectrum(settings,previous,makeWind=fourier) {
   // Offshore motion depends on the sea state. Pigments and lighting do
   // not affect the displacement, buoyancy, or phase speed of a wave.
   const offshore=settings.area!=='tank'&&settings.scene==='ocean'
-  const [stretch,spread,tempo,tail]=profiles[offshore?'natural':settings.style]
-  const rate=settings.physics==='physical'?1:tempo
+  // A finish cannot change the physical wave train under a swimmer or
+  // floating prop. Keep the old shape profiles for nonphysical playback.
+  const [stretch,spread,rate,tail]=profiles[offshore||settings.physics==='physical'?'natural':settings.style]
   const {height,wind,chop} = settings
   const train=offshore?offshoreBands:bands
   let fft=null,fftConfig=null
   if(activeWaveModel(settings)==='fft'&&height>0){
-    const reuse=previous?.fft&&planKeys.every(k=>settings[k]===previous.fftConfig[k])
+    const reuse=previous?.fft&&!!previous.fft.orbit===(offshore&&settings.orbitalChop>0)&&
+      planKeys.every(k=>settings[k]===previous.fftConfig[k])
     fft=reuse?previous.fft.retune(settings):makeWind(settings)
     fftConfig=reuse?previous.fftConfig:Object.fromEntries(planKeys.map(k=>[k,settings[k]]))
   }
@@ -305,6 +356,8 @@ export function spectrum(settings,previous,makeWind=fourier) {
   const lag=new Float32Array(train.length*2)
   let steepness=0,slopeVariance=0
   const blend=offshore?settings.swellMix:0
+  const extension=offshore&&settings.swellPeriod?swellStretch(settings,blend,settings.scale*stretch):0
+  let leaderLength,leaderDirection
   train.forEach(([length,weight,offset,seed],i)=>{
     if(blend){
       const group=mixedBands[i]
@@ -313,7 +366,30 @@ export function spectrum(settings,previous,makeWind=fourier) {
       offset+=blend*(group[2]-offset)
       seed+=blend*(group[3]-seed)
     }
-    const direction=offset*spread*settings.crossSwell+settings.swellTurn*Math.min(1,Math.max(0,(length-4)/8))
+    let direction=offset*spread*settings.crossSwell+settings.swellTurn*Math.min(1,Math.max(0,(length-4)/8))
+    // Taper the log-wavelength shift to zero before the short modes.
+    // A monotone taper keeps the near-to-far frequency cutoff valid.
+    if(extension&&i<8){
+      const u=i/8
+      length*=Math.exp(extension*(1-u*u*(3-2*u)))
+    }
+    // Oblique pairs beat in both space and time. Draw their spacing and
+    // crossing angles once from the sea seed. Move the shorter wavelength
+    // toward its neighbour in log space so the bandwidth order is intact.
+    // Each member still obeys its own finite-depth dispersion relation.
+    if(offshore&&settings.waveGroups>0&&i<18){
+      if(i%2===0){
+        leaderDirection=direction
+        leaderLength=length
+      }else{
+        const u=seaPhase(settings.waveSeed+779,i)/(2*Math.PI)
+        const v=seaPhase(settings.waveSeed+1021,i)/(2*Math.PI)
+        const amount=settings.waveGroups
+        const side=(v<.5?-1:1)*(9+Math.abs(v-.5)*56)*settings.crossSwell
+        direction+=amount*((leaderDirection-direction+540)%360-180+side)
+        length*=Math.pow(leaderLength/length,amount*(.33+.48*u))
+      }
+    }
     const angle = (wind+direction)*rad
     const k = Math.PI*2/(length*settings.scale*stretch)
     // Weather changes energy only. Keeping direction, frequency and phase
@@ -329,7 +405,9 @@ export function spectrum(settings,previous,makeWind=fourier) {
     // At zero FFT energy the legacy surface is recovered exactly.
     const carrier=fft?1-Math.min(1,settings.fftEnergy)*(.21+.73*Math.min(1,i/12)):1
     const a = weight*height*(i>4?tail:1)*gain*short*swell*carrier*waveGain(settings,length*settings.scale*stretch)
-    const current=offshore||settings.currentTurn?settings.current*Math.cos((direction-settings.currentTurn)*rad):settings.current
+    // Each travelling component sees the projection of the same current.
+    // In particular a perpendicular wave has no Doppler shift at zero turn.
+    const current=settings.current*Math.cos((direction-settings.currentTurn)*rad)
     steepness+=k*a
     slopeVariance+=.5*(k*a)**2
     waves.set([Math.sin(angle),Math.cos(angle),k,a],i*4)
@@ -342,12 +420,28 @@ export function spectrum(settings,previous,makeWind=fourier) {
   })
   // Limit lateral offsets so that the surface cannot fold over itself.
   if(fft)slopeVariance+=fft.rmsSlope**2
-  return {shore:shoreline(settings,settings.depthPaint),waves,phase,lag,fft,fftConfig,rmsSlope:Math.sqrt(slopeVariance),gravity:settings.gravity,wakeStrength:settings.wakeStrength,
-    cascade:settings.scene==='falls'?{flow:settings.flow,run:Math.min(9,2.47*settings.flow*(1+.42*settings.storm)*Math.sqrt(2*settings.fallsHeight/settings.gravity))}:null,
+  // Two rotations for the historical wind-wave compression. Reconstruct
+  // in the frame of the current, using each band's own dominant period.
+  // The texture already contains the gradient and compression at time t.
+  const foamPhase=new Float32Array(8)
+  if(offshore&&fft&&settings.foamLife>0){
+    for(let i=0;i<2;i++){
+      const k=2*Math.PI*(i?5.25:5.7)/(fft.lengths[i]*settings.windPeak)
+      const angle=(wind+(i?0:settings.swellTurn))*rad
+      const shift=settings.foamLife/3*Math.sqrt(settings.gravity*k*Math.tanh(k*settings.bedDepth))
+      foamPhase.set([Math.cos(shift),Math.sin(shift),chop*Math.sin(angle),chop*Math.cos(angle)],4*i)
+    }
+  }
+  const foamHistory=offshore&&settings.foamTransport>0&&settings.foamLife>0&&fft?.foamHistory
+    ?fft.foamHistory(settings):emptyHistory
+  return {shore:shoreline(settings,settings.depthPaint),waves,phase,lag,foamPhase,foamHistory,fft,fftConfig,rmsSlope:Math.sqrt(slopeVariance),gravity:settings.gravity,wakeStrength:settings.wakeStrength,
+    cascade:settings.scene==='falls'?{flow:settings.flow,run:plungeRun(settings),
+      power:Math.min(1.55,settings.flow*(1+.42*settings.storm)*Math.sqrt(2*settings.gravity*settings.fallsHeight)/14.7)}:null,
     crestShape:settings.area==='tank'?.16*chop:offshore?(1.48+.73*blend)*chop:0,
     drift: settings.area==='tank'?0:(offshore?.88:.69)*chop/Math.max(.65,steepness)}
 }
 
+const emptyHistory=new Float32Array(24)
 // Height and tangents of local disturbances, in the same reference coordinates
 // and units as the vertex pass. Reuse the impact ring buffer between updates.
 function perturb(field,x,z,t){
@@ -416,16 +510,22 @@ function perturb(field,x,z,t){
     }
   }
   if(field.cascade){
-    const {run,flow}=field.cascade
-    let u=x-Math.max(-4.6,Math.min(4.6,x)),v=z-26+run
-    if(Math.hypot(x+8.52,z-23.6+run)<Math.hypot(u,v)){u=x+8.52;v=z-23.6+run}
-    const d=Math.hypot(u,v),pulse=d*4.7-t*6.2+.71*Math.sin(x*2.1-t)
-    const energy=Math.min(1.4,flow)*.127*Math.exp(-d*.34)
-    y+=energy*(Math.sin(pulse)+.33*Math.cos(8.6*d-t*9.7))
-    const radial=4.7*Math.cos(pulse)-2.838*Math.sin(8.6*d-t*9.7)-.34*(Math.sin(pulse)+.33*Math.cos(8.6*d-t*9.7))
-    const slope=energy*radial/Math.max(d,.03)
-    dx+=u*slope+energy*1.491*Math.cos(2.1*x-t)*Math.cos(pulse)
-    dz+=v*slope
+    const {run,power}=field.cascade,hit=landing(x,run)
+    let u=x-Math.max(-4.6,Math.min(4.6,x)),v=z-hit.z,tilt=hit.slope
+    // Both jets reach the pool. Adding the fields keeps the tangent
+    // continuous as a floating object passes between the two landings.
+    for(let jet=0;jet<2;jet++){
+      if(jet){u=x+8.52;v=z-23.6+run;tilt=0}
+      const d=Math.sqrt(u*u+v*v+.015),pulse=d*4.7-t*6.2+.71*Math.sin(x*2.1-t)
+      const energy=power*(jet?.69:1)*.108*Math.exp(-d*.34)
+      const bowl=Math.exp(-3.4*d*d),rim=Math.exp(-2.7*(d-1.03)**2)
+      const surge=Math.sin(pulse)+.33*Math.cos(8.6*d-t*9.7)+1.32*rim-1.15*bowl
+      y+=energy*surge
+      const radial=4.7*Math.cos(pulse)-2.838*Math.sin(8.6*d-t*9.7)-.34*surge+7.82*d*bowl-7.128*(d-1.03)*rim
+      const slope=energy*radial/d
+      dx+=(u-tilt*v)*slope+energy*1.491*Math.cos(2.1*x-t)*Math.cos(pulse)
+      dz+=v*slope
+    }
   }
   return {y,dx,dz}
 }
@@ -455,11 +555,22 @@ export function sample(field,x,z,time){
       yx+=a*slope*k
       yz+=b*slope*k
     }
+    let orbital,zx=xz
+    if(field.fft?.orbit){
+      field.fft.update(field.fftFrame??time)
+      orbital=field.fft.sample(u,v)
+      dx+=orbital.ox
+      dz+=orbital.oz
+      xx+=orbital.xx
+      zz+=orbital.zz
+      xz+=orbital.xz
+      zx+=orbital.zx??orbital.xz
+    }
     const residual=Math.hypot(u+dx-x,v+dz-z)
     if(residual<1e-6 || pass===16){
       if(field.fft){
         field.fft.update(field.fftFrame??time)
-        const extra=field.fft.sample(u,v)
+        const extra=orbital||field.fft.sample(u,v)
         y+=extra.height
         yx+=extra.dx
         yz+=extra.dz
@@ -473,17 +584,24 @@ export function sample(field,x,z,time){
       if(field.shore){
         const a=shoreProfile(field.shore,x,z)
         if(a){
-          yx=yx*a[0]+y*(xx*a[1]+xz*a[2])
+          yx=yx*a[0]+y*(xx*a[1]+zx*a[2])
           yz=yz*a[0]+y*(xz*a[1]+zz*a[2])
           y*=a[0]
         }
       }
-      const n=[xz*yz-zz*yx,xx*zz-xz*xz,xz*yx-xx*yz]
+      const n=[zx*yz-zz*yx,xx*zz-xz*zx,xz*yx-xx*yz]
       const length=Math.hypot(...n)
       return {height:y,normal:n.map(value=>value/length),residual,converged:residual<1e-6}
     }
-    u=x-dx
-    v=z-dz
+    const det=xx*zz-xz*zx
+    if(orbital&&det>.24){
+      const rx=u+dx-x,rz=v+dz-z
+      u-=(zz*rx-xz*rz)/det
+      v-=(xx*rz-zx*rx)/det
+    }else{
+      u=x-dx
+      v=z-dz
+    }
   }
 }
 export const weatherProfiles={

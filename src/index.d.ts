@@ -73,6 +73,14 @@ export interface NumericSettings {
   iridescence: number
   filmWidth: number
   swellTurn: number
+  /** Minimum intrinsic period of the longest Open Sea swell in seconds. Zero follows wave scale. */
+  swellPeriod: number
+  /** Strength of grouped crossing waves offshore, from 0 to 1. */
+  waveGroups: number
+  /** Horizontal orbital displacement for offshore FFT waves, from 0 to 1. */
+  orbitalChop: number
+  /** Spatial variation in Open Sea FFT wave spacing, from 0 to 1. */
+  fftVariation: number
   currentTurn: number
   zoneDrift: number
   windPeak: number
@@ -117,6 +125,8 @@ export interface NumericSettings {
   shoreTransparency: number
   shoreFoam: number
   shoreFade: number
+  basinRelief: number
+  bankCover: number
   shoreDamping: number
   shoreRange: number
   // Ocean lighting and foam
@@ -133,6 +143,22 @@ export interface NumericSettings {
   gustScale: number
   /** Strength of short crossing surface ripples (0–1). */
   crossRipples: number
+  /** Strength of centimetre-scale wind ripples in Open Sea, from 0 to 1. */
+  windGrain: number
+  /** Gather short ripples on longer wind crests, from 0 to 1. */
+  rippleCoupling: number
+  /** Fine ripple dispersion correction in Open Sea, from 0 to 1. */
+  rippleDispersion: number
+  /** Additional pixel footprint filtering at grazing angles in Open Sea. 0 to 1. */
+  rippleFilter: number
+  /** Continue moving Open Sea slopes in distant reflections, 0 to 1. */
+  distantWaves: number
+  /** Visibility of the sky and direct light between neighbouring slopes. 0 to 1. */
+  slopeMask: number
+  /** Residual Open Sea foam after a crest passes. 0 preserves the original history model. */
+  foamCarry: number
+  /** Transport and erosion of residual crest foam. 0 to 1. */
+  foamTransport: number
   /** Optical cloud layer in metres, or zero for independent shading. */
   cloudHeight: number
   /** Elevation offset in degrees for the light under storm clouds (−9 to 35, default 0). */
@@ -163,6 +189,10 @@ export interface NumericSettings {
   draft: number
   /** Response damping for hull pitch, heave and roll. */
   stability: number
+  /** Blend instantaneous FFT buoyancy into the damped hull response. 0 to 1. */
+  hullInertia: number
+  /** Match wet edges, spray and foam to sampled hull immersion, from 0 to 1. */
+  hullContact: number
   /** Wind-driven increase of long wave energy. */
   stormSwell: number
   exposure: number
@@ -176,6 +206,10 @@ export interface NumericSettings {
   /** Foam lifetime in seconds. */
   foamLife: number
   crestLight: number
+  /** Blend from shallow colour to the independent crest tint, from 0 to 1. */
+  crestMix: number
+  /** Separate sun glints using resolved ripple slopes with facet lighting, from 0 to 1. */
+  glintBreakup: number
   streaks: number
   shimmer: number
 
@@ -395,6 +429,8 @@ export type WaterSettings = Readonly<NumericSettings & ChoiceSettings & {
   shelf: boolean
   /** Use a painted, uploaded or shelf depth as the floor for diving and props. */
   bedFollowsDepth: boolean
+  /** Colour of light scattered through Open Sea crests. */
+  crestTint: HexColor
   foamTint: HexColor
   colorRamp: ColorRamp | null
   rampAmount: number
@@ -426,7 +462,7 @@ export const timelineKeys: readonly WaterTrack['key'][]
 export function timelineFrame(clip: WaterTimeline,time: number): WaterOptions
 export const presets: Readonly<Record<Preset, Omit<WaterSettings, 'preset'>>>
 
-export type OceanLook = 'swell' | 'toon' | 'atlantic' | 'passage'
+export type OceanLook = 'swell' | 'toon' | 'atlantic' | 'passage' | 'pacific' | 'offshore' | 'crossing'
 export type GameLook = 'lagoon' | 'paradise' | 'bubble' | 'facets' | 'pixel'
 export const gameLooks: Readonly<Record<GameLook, Readonly<WaterOptions>>>
 export function gamePatch(settings: WaterSettings, look: GameLook): WaterOptions

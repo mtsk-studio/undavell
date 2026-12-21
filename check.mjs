@@ -62,7 +62,19 @@ for (const scene of Object.keys(source.scenes)) {
     }
   }
 }
-const effectControls = ['rainSize', 'splashPigment', 'tankRefraction', 'tankFade', 'surfaceSeal', 'bubbleSize', 'bubbleSpeed',
+assert.match(await text('undavell.js'), /\/\* Begin landscape \*\//)
+assert.doesNotMatch(await text('undavell-water.js'), /\/\* Begin landscape \*\//)
+for (const preset of ['crossing', 'offshore', 'pacific']) {
+  assert.ok(source.oceanLooks[preset])
+  for (const lib of [water, full]) {
+    assert.deepEqual(lib.oceanLooks[preset], source.oceanLooks[preset])
+  }
+}
+const effectControls = [
+  'swellPeriod', 'waveGroups', 'windGrain', 'fftVariation', 'orbitalChop', 'slopeMask',
+  'rippleCoupling', 'rippleDispersion', 'rippleFilter', 'hullContact', 'hullInertia',
+  'basinRelief', 'bankCover', 'glintBreakup', 'foamTransport',
+  'rainSize', 'splashPigment', 'tankRefraction', 'tankFade', 'surfaceSeal', 'bubbleSize', 'bubbleSpeed',
   'marbling', 'contactFoam', 'splashSize', 'splashCrown', 'splashCohesion']
 for (const name of effectControls) {
   assert.ok(schema.properties[name], name + ' must appear in the settings schema')
@@ -94,7 +106,10 @@ for (const mod of [source, full, water]) {
   const banks = mod.shapeBanks({ width:3, height:2, bounds:[0,0,2,1], data:[0,2,2,0,2,2] }, 1)
   assert.deepEqual(banks.data, [0,0,2,0,0,2])
 }
-for (const control of ['exportInterior', 'lensAngle', 'saveBrief', 'saveSceneGLB']) {
+for (const view of ['crosswind', 'alongside']) {
+  assert.ok(html.includes('data-view="' + view + '"'), view)
+}
+for (const control of ['copyCredit', 'exportInterior', 'lensAngle', 'saveBrief', 'saveSceneGLB']) {
   assert.ok(html.includes('id="' + control + '"'), control)
 }
 console.log('Checked the standalone Studio, schema, exports and', total, 'recipes in both bundles')

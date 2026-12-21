@@ -8,6 +8,7 @@ await mkdir(out,{recursive:true})
 const parts=[]
 const names=['zones','trails','transport','timeline','ramp','bathymetry','shore','tools','fourier','art-direction','surface','blend','mesh','catalog','integration','world','trawler','maritime','shot','sketch-sky','game-water','passage','optics','terrain','habitat','volume','dive','dynamics','renderer','three','page','index']
 const bakeNames=['map-files','bake','channel','section']
+names.unshift('scenery-data','scenery')
 const baker=[]
 for(const id of [...names,...bakeNames]){
   const exported=[]

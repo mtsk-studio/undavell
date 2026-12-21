@@ -20,15 +20,15 @@ export const waterMaterials=Object.freeze({
     iridescence:.24,filmWidth:1.35,glintLimit:.42})
 })
 const finish=new Set([...materialKeys,'deep','shoal','glow','emission','waterTint','foamTint','reflection','glitter','shimmer','opacity',
-  'transmission','tankRefraction','tankFade','surfaceSeal','bubbles','bubbleSize','marbling','contactFoam','splashSize','splashPigment',
+  'transmission','tankRefraction','tankFade','surfaceSeal','bubbles','bubbleSize','marbling','contactFoam','splashSize','splashPigment','bankCover',
   'gameStyle','gameTint','gameLines','gameScale','gameFinish','gameCells','gameFacets','gamePixel','gameSparkle','gameFoam','gameDepth',
   'breakBias','foamScale','foamEdge','foamCover','ink','steps','inkWeight','brushScale','brushFlow','paintBreaks','skyBands','cloudInk',
-  'filmGrade','roughness','waterContrast','waterChroma','facetResponse','microDetail','grainScale','gustScale','crossRipples','crestLight','exposure','clarity',
+  'filmGrade','roughness','waterContrast','waterChroma','facetResponse','microDetail','grainScale','gustScale','crossRipples','windGrain','rippleCoupling','rippleFilter','distantWaves','slopeMask','glintBreakup','crestLight','crestTint','crestMix','exposure','clarity',
   'shaftSpread','causticFocus','bedGrain','shaftTint','floorTint','overheadGain','diveFalloff','causticScale','causticSpeed','caustics','shafts','visibility','particles','particleSize'])
-const motion=new Set(['height','chop','ripples','scale','current','wind','swellTurn','currentTurn','foam','foamLife','speed','impact',
+const motion=new Set(['height','chop','ripples','scale','current','wind','swellTurn','currentTurn','foam','foamLife','foamCarry','foamTransport','hullInertia','hullContact','speed','impact',
   'bubbleSpeed','splashCrown','splashCohesion',
-  'swellBalance','swellMix','shortWaves','crossSwell','windPeak','peakShape','fftEnergy','fftSpread','oceanBand','rollerBand',
-  'windBandGain','chopBand','rippleBand','gustiness','rippleSpeed','crestSpray','wakeSplit','wakeFoam','sprayAmount','wakeStrength',
+  'swellBalance','swellPeriod','waveGroups','fftVariation','orbitalChop','swellMix','shortWaves','crossSwell','windPeak','peakShape','fftEnergy','fftSpread','oceanBand','rollerBand',
+  'windBandGain','chopBand','rippleBand','gustiness','rippleDispersion','rippleSpeed','crestSpray','wakeSplit','wakeFoam','sprayAmount','wakeStrength',
   'wakeTrail','wakeDuration','wakeSpread','wakeDrift'])
 const lighting=new Set(['sunColor','skyTop','sunPeak','intensity','skylight','sunSize','sunSpread','bearing','halo','stars',
   'nightLift','bloom','cloudDepth','cloudTower','cloudScale','cloudSpeed','cloudShadow','cloudHeight','glintSize','glintExposure',

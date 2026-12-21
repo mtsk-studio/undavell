@@ -29,6 +29,7 @@
     "src",
     "BOAT.md",
     "docs/AUTHORING.md",
+    "docs/SCENERY.md",
     "dist/undavell.js",
     "dist/undavell-water.js",
     "dist/undavell-bake.js",

@@ -14,8 +14,14 @@
 ## Browser ES modules
 
 - [Full runtime](https://mtsk-studio.github.io/undavell/undavell.js): Use water(canvas, settings).controls() for a standalone canvas. It owns animation and resizing.
-- [Smaller runtime](https://mtsk-studio.github.io/undavell/undavell-water.js): Same API with fewer trawler fittings. For a host world, call addWater(THREE, scene, recipe('ocean', 'natural', 'day', {mode:'inherit', boat:false, land:false})). Update once per frame with sea.update(renderer, camera, deltaSeconds) before renderer.render(scene, camera). Use the host WebGLRenderer and perspective camera. Mean water is at Y=0 in metres. Call sea.dispose() on teardown.
+- [Smaller runtime](https://mtsk-studio.github.io/undavell/undavell-water.js): Same API without the embedded Real-world scenery and detailed trawler fittings. For a host world, call addWater(THREE, scene, recipe('ocean', 'natural', 'day', {mode:'inherit', boat:false, land:false})). Update once per frame with sea.update(renderer, camera, deltaSeconds) before renderer.render(scene, camera). Use the host WebGLRenderer and perspective camera. Mean water is at Y=0 in metres. Call sea.dispose() on teardown.
 - [Baking module](https://mtsk-studio.github.io/undavell/undavell-bake.js): Use waterMaps, encodeWaterMap, waterChannel and waterSection offline. The runtime exports oceanGLB for geometry.
+
+## Customization
+
+- [Authoring guide](https://github.com/mtsk-studio/undavell/blob/main/docs/AUTHORING.md) covers camera views, water controls and transferable settings. [Scenery credits](https://github.com/mtsk-studio/undavell/blob/main/docs/SCENERY.md) list the CC0 assets included in the full runtime.
+- For Real-world Open Sea, import oceanLooks and use recipe('ocean', 'natural', 'day', oceanLooks.crossing). Use fftVariation and orbitalChop with FFT, windGrain and rippleDispersion for small waves, glintBreakup for reflections, and hullInertia and hullContact for the boat.
+- For complete Real-world basins use bedDepth for the floor, basinRelief for its shape, clarity for visibility and bankCover for floating plants. Use a depth map for custom terrain.
 
 ## Editing rules
 

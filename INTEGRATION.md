@@ -60,7 +60,7 @@ renderer.render(scene, camera)
 
 Create the water once. Call `update` once per frame with elapsed **seconds**, or omit the third argument to use the internal timer. On teardown, call `panel.dispose()` and `sea.dispose()`. Your app retains ownership of the scene, camera and renderer.
 
-The smaller `undavell-water.js` skips optional fittings on the built-in trawler. Use `undavell.js` for the full model. Both provide the same API.
+Use `undavell-water.js` for your own environment. It skips the [embedded Real-world scenery](docs/SCENERY.md) and detailed fittings on the built-in trawler. Use `undavell.js` to match the full Studio scene. Both provide the same API.
 
 ### Tune a liquid tank and its impacts
 

@@ -44,8 +44,68 @@ export function paintGrid(paint){
 const noBounds=[0,0,1,1]
 const noShelf=[0,0,0,1]
 const gridRanges=new WeakMap()
+// A built-in basin uses the same metre grid as an authored or surveyed
+// floor. Only the complete scenery owns these banks. A project supplying
+// its own water plane, shelf or depth map always wins.
+const basins=new Map()
+const boundsByScene={
+  cove:[-58,-35,58,92],falls:[-18,-24,18,32],
+  swamp:[-20,-38,20,84],oasis:[-26,-20,26,36]
+}
+function shapeFloor(scene,x,z){
+  const {min,max,sin,cos,abs,exp,hypot}=Math
+  const smooth=x=>{const f=min(1,max(0,x));return f*f*(3-2*f)}
+  const ridge=sin(.61*x+.28*z+sin(.53*z))*cos(.22*x-.48*z)
+  if(scene==='oasis'){
+    const q=z-8
+    const bank=17.8-hypot(x,.89*q)-1.42*sin(.31*x+.14*q)-.67*cos(.43*x-.19*q)-.26*sin(.62*x-.49*q)
+    return .98-smooth((bank+.18)/12)*(.94+.035*ridge)
+  }
+  if(scene==='swamp'){
+    const bank=8.6-abs(x-3.6*sin(.073*z))+1.3*cos(.39*z+Math.sign(x))+.73*sin(.8*z)
+    return .97-smooth((bank+.3)/7.5)*(.83+.09*ridge+.04*cos(z*.28))
+  }
+  if(scene==='falls'){
+    const bank=min(13.4-abs(x)+1.4*cos(z*.31+Math.sign(x)),26-z)
+    // A scoured plunge pool below the curtain and a shallower outflow.
+    const scour=exp(-.015*x*x-.024*(z-17)**2)
+    return .98-smooth((bank+.34)/6)*(.51+.42*scour+.047*ridge)
+  }
+  // A sandy apron between two shelves opens onto the deep channel.
+  const reef=.18*exp(-.03*(abs(x)-10)**2-.017*(z-11)**2)
+  const channels=.87*sin(.27*x+.095*z)+.67*cos(.52*x-.31*z)
+  const shore=smooth((z+4+.28*abs(x)+channels)/38)
+  return min(.96,(.92+(.016+.052*shore)*ridge+reef)*(1-shore))
+}
+
+export function basinGrid(s,grid){
+  if(grid&&!grid.basin)return grid
+  const bounds=boundsByScene[s.scene],gain=s.basinRelief
+  if(!bounds||!gain||s.area!=='infinite'||s.mode!=='complete'||!s.land||s.shelf)return null
+  const matches=g=>g?.bed===s.bedDepth&&g.gain===gain&&g.relief===s.bedRelief&&g.bounds===bounds
+  if(matches(grid))return grid
+  const cached=basins.get(s.scene)
+  if(matches(cached))return cached
+  const [left,near,right,far]=bounds
+  const width=129,height=193,data=new Float32Array(width*height)
+  // Cache the unit profile independently of the two editable depth scales.
+  const shape=cached?.shape||new Float32Array(data.length)
+  const texture=cached?.texture||new Float32Array(data.length)
+  for(let j=0,i=0;j<height;j++)for(let k=0;k<width;k++,i++){
+    if(!cached){
+      const x=left+(right-left)*k/(width-1),z=near+(far-near)*j/(height-1)
+      const edge=Math.min(1,k/8,(width-1-k)/8,j/8,(height-1-j)/8)
+      shape[i]=edge*edge*(3-2*edge)*shapeFloor(s.scene,x,z)
+      texture[i]=edge*.024*Math.sin(2.65*x+1.6*z+.54*Math.cos(3.3*z))*Math.sin(1.8*z-.67*x)
+    }
+    data[i]=s.bedDepth*(1-gain*Math.min(.98,Math.max(0,shape[i]+s.bedRelief*texture[i])))
+  }
+  const result={width,height,data,bounds,basin:true,shape,texture,bed:s.bedDepth,gain,relief:s.bedRelief}
+  basins.set(s.scene,result)
+  return result
+}
 export function linkedBed(settings,grid){
-  return settings.bedFollowsDepth&&settings.area!=='tank'&&!!(settings.shelf||grid)
+  return !!grid?.basin||settings.bedFollowsDepth&&settings.area!=='tank'&&!!(settings.shelf||grid)
 }
 // Optical depth remains independent by default. Enabling the link shares
 // one height field across the camera, free bodies and the marine shaders.
@@ -64,7 +124,8 @@ function bedRange(settings,grid){
     for(const n of grid.data){lo=Math.min(lo,n);hi=Math.max(hi,n)}
     gridRanges.set(grid,span=[lo,hi])
   }
-  return [Math.min(depth,span[0]),Math.max(depth,span[1])]
+  const outside=grid.basin?settings.bedDepth:depth
+  return [Math.min(outside,span[0]),Math.max(outside,span[1])]
 }
 function shelfFrame(settings){
   const angle=settings.shelfAngle*Math.PI/180
@@ -78,7 +139,7 @@ export function depthUniforms(settings,grid,texture){
   // retains its material opacity and its original render order.
   const wetFeather=(grid||settings.shelf)&&settings.area!=='tank'&&span[0]===0?settings.shoreFade:0
   return {
-    mappedBed,bedSpan:mappedBed?span:[0,0],wetFeather,
+    mappedBed,bedSpan:mappedBed?span:[0,0],wetFeather,basinDepth:grid?.basin?settings.bedDepth:0,
     hasDepthMap:!!grid,depthBounds:grid?grid.bounds:noBounds,depthField:texture,
     shelfFrame:settings.shelf&&!grid?shelfFrame(settings):noShelf
   }
@@ -92,7 +153,7 @@ export function depthAt(settings,grid,x,z,gradient){
     const {width,height,bounds:[left,near,right,far],data}=grid
     x=Math.fround(x)
     z=Math.fround(z)
-    if(x<left||x>right||z<near||z>far)return depth
+    if(x<left||x>right||z<near||z>far)return grid.basin?settings.bedDepth:depth
     const u=(x-left)/(right-left)*(width-1),v=(z-near)/(far-near)*(height-1)
     const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j
     const i1=Math.min(i+1,width-1),j1=Math.min(j+1,height-1)
@@ -123,6 +184,12 @@ export function depthAt(settings,grid,x,z,gradient){
 }
 
 export function shoreline(settings,grid){
+  grid=basinGrid(settings,grid)
+  if(grid?.basin){
+    // The shape is independent of optical settings, even with damping off.
+    const {bedDepth,shoreDamping,shoreRange}=settings
+    return {settings:{bedDepth,shoreDamping,shoreRange},grid}
+  }
   return settings.area!=='tank'&&settings.shoreDamping>0&&(settings.shelf||grid)?{settings,grid}:null
 }
 // Reduce vertical wave energy near land. The sampling path and the GPU
@@ -143,9 +210,10 @@ uniform highp sampler2D depthField;
 uniform bool hasDepthMap,shelf;
 uniform vec4 depthBounds,shelfFrame;
 uniform float shelfWidth,shelfOffset,shelfRoughness,shoreDepth,wetFeather;
+uniform float basinDepth;
 float waterColumn(vec2 p,out vec2 gradient){
   // A single initialized return avoids divergent early returns in ANGLE.
-  float columnDepth=depth;
+  float columnDepth=basinDepth>0.?basinDepth:depth;
   gradient=vec2(0.);
   if(hasDepthMap){
     if(all(greaterThanEqual(p,depthBounds.xy))&&all(lessThanEqual(p,depthBounds.zw))){

@@ -47,7 +47,7 @@ The hosted module follows the live Studio. To keep a fixed version, [install a G
 
 </details>
 
-For more control, see the [authoring guide](docs/AUTHORING.md) and [boat physics guide](BOAT.md). If you're using a coding assistant, give it [the integration notes](llms.txt) and your exported JSON.
+For more control, see the [authoring guide](docs/AUTHORING.md), [boat physics guide](BOAT.md) and [Real-world scenery credits](docs/SCENERY.md). If you're using a coding assistant, give it [the integration notes](llms.txt) and your exported JSON.
 
 ## License and contributions
 

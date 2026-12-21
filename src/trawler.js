@@ -291,7 +291,32 @@ export function buildVessel(){
       box(s*3.03,3.91,z,.78,.84,.62,j===2?navy:gold)
       box(s*3.03,4.33,z,.83,.081,.67,iron)
     }
-    for(let j=0;j<3;j++)ring(s*4.36,2.51,3.63-j*5.91,.495,.15,rubber,1,16)
+    // Each tyre hangs from a pair of short lashings passing over the
+    // rubbing strake. Keep the bight outside the tyre, clear of the paint.
+    for(let j=0;j<3;j++){
+      const z=3.63-j*5.91
+      ring(s*4.36,2.51,z,.495,.15,rubber,1,16)
+      for(const hand of [-1,1]){
+        const bight=[s*4.5,2.85,z+.23*hand],top=[s*4.43,3.43,z+.37*hand]
+        rail([s*4.25,2.8,bight[2]],bight,oak,.033)
+        rail(bight,top,oak,.033)
+        rail(top,[s*4.31,3.95,z+.41*hand],oak,.033)
+        rail([s*4.31,3.95,z+.41*hand],[s*4.08,3.92,z+.41*hand],oak,.033)
+      }
+    }
+    // Window seals, handholds and rain gutter. The raised bridge has a
+    // clear sightline from the helm between the existing stanchions.
+    for(const h of [6.58,8.25])box(s*3.15,h,4.12,.038,.066,h>7?7.52:6.86,ink)
+    box(s*3.49,8.35,4.12,.08,.115,8.12,iron)
+    for(let j=0;j<4;j++){
+      const z=1.7+1.43*j
+      box(s*3,5.13,z,.28,.058,1.06,rim)
+      box(s*3,4.4,z,.14,.047,1.02,ink)
+    }
+    for(const z of [.88,6.97]){
+      rail([s*3.05,4.19,z],[s*3.05,5.17,z],rim,.028)
+      for(const h of [4.19,5.17])rail([s*2.88,h,z],[s*3.05,h,z],rim,.024)
+    }
     rail([s*3.12,5.66,8.34],[s*2.98,4.06,9.18],rim,.039)
     // A diagonal bootstripe under the bow rail.
     for(let i=8;i<lines.length-1;i++){

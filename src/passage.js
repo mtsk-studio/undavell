@@ -1,5 +1,6 @@
 import {gameWater} from './game-water.js'
 import {sketchSky} from './sketch-sky.js'
+import {halfBeam} from './trawler.js'
 
 // Open Sea optics. Work with radiance above 1 until the display transform.
 // The storm reflects a low opening under the weather front, separate from
@@ -371,14 +372,48 @@ vec3 surfaceFinish(vec3 display,float facing,float reflectionWeight,float ripple
   return display*mix(split,vec3(1.),fog);
 }
 `
-export const surfaces=mediumGLSL+`
+// Fourteen stations are centred two metres apart on the reference hull.
+// The two sides have distinct wet edges in a beam sea. A scaled host hull
+// passes coordinates in the same reference frame as the wake.
+export const waterlineGLSL=`
+uniform vec4 contactProfile[14];
+uniform vec2 contactVelocity[14];
+uniform float profileAmount;
+vec3 contactLevel(float across,float along){
+  float at=clamp(.5*(along+13.),0.,13.);
+  int station=min(12,int(at));
+  float f=at-float(station);
+  vec4 row=mix(contactProfile[station],contactProfile[station+1],f);
+  vec2 speed=mix(contactVelocity[station],contactVelocity[station+1],f);
+  return mix(vec3(row.xz,speed.x),vec3(row.yw,speed.y),smoothstep(-.35,.35,across));
+}
+// Share the model's station table with the water and spray programs.
+// Include the flared topsides and the curved end of the stem.
+float hullBreadth(float z,float y){
+  const float beam[14]=float[14](${halfBeam.join(',')});
+  float bow=clamp(z/14.25,0.,1.);
+  float above=max(0.,y-1.05);
+  z-=.255*above*bow*bow*bow*bow;
+  float at=clamp(.5*(z+13.),0.,13.);
+  int i=min(12,int(at));
+  float w=mix(beam[i],beam[i+1],at-float(i));
+  if(z< -13.)w=mix(w,3.59,clamp((-z-13.)*.8,0.,1.));
+  if(z>13.)w=mix(w,.97,clamp((z-13.)/.7,0.,1.));
+  if(z>13.7)w=mix(w,.04,clamp((z-13.7)/.55,0.,1.));
+  float flare=min(1.,w)*(.11+.51*bow*bow);
+  return w*(1.-.09*clamp((1.05-y)/1.55,0.,1.))+flare*min(1.,above/(2.12+.64*bow*bow));
+}
+`
+export const surfaces=mediumGLSL+waterlineGLSL+`
 uniform mat3 basis;
 uniform float wakeFoam,wakeSplit,turnRate,roughness,waterContrast,waterChroma,shoreTransparency,shoreFoam;
 uniform float brushScale,brushFlow,paintBreaks,rmsSlope;
 uniform vec3 foamTint;
+uniform vec3 crestTint;
+uniform float crestMix,glintBreakup;
 uniform float foamLife,crestLight,streaks,current,shipSpeed,wakeScale,microDetail,draft;
 uniform float detail,grainScale,rippleSpeed,gustiness,glintExposure;
-uniform float currentTurn,gustScale;
+uniform float currentTurn,gustScale,rippleFilter,windGrain,rippleCoupling,distantWaves,foamCarry,slopeMask,foamTransport;
 #ifdef UNDAVELL_CROSS_RIPPLES
 uniform float crossRipples;
 #else
@@ -389,7 +424,12 @@ vec2 surfaceAdvection(){
   float turn=radians(currentTurn);
   return t*current*(wind*cos(turn)+vec2(wind.y,-wind.x)*sin(turn));
 }
+#ifdef UNDAVELL_DISPERSION
+uniform highp sampler3D windBand;
+uniform float rippleDispersion;
+#else
 uniform sampler2D windBand;
+#endif
 #ifdef UNDAVELL_ZONES
 // Zones are projected in world XZ, while their moving detail is attached
 // to the displaced surface parcel. No change to the wave or buoyancy field.
@@ -510,6 +550,10 @@ vec3 zoneFinish(vec3 color,float sun,float reflectionWeight,float fog){
   return mix(treated,color,clamp(fog,0.,1.));
 }
 #endif
+// The long axis of a grazing pixel can span several waves looking upwind
+// and much less than one across the crests. Project its two edges onto
+// the phase direction. Keep a finite width for the spread of the packet.
+vec3 windPixel;
 // Phase speed is twice group speed in deep water. Use the local linear
 // approximation to dispersion in each narrow band, not one sliding decal.
 vec4 windSlope(vec2 p,float span,float clock,float footprint,vec2 axis,float phase){
@@ -518,8 +562,19 @@ vec4 windSlope(vec2 p,float span,float clock,float footprint,vec2 axis,float pha
   float travel=.5*sqrt(9.81/k)*clock;
   vec2 uv=(rot*p-vec2(0.,travel))/span;
   float angle=travel*k+phase;
+  vec2 phaseDir=vec2(-axis.y,axis.x);
+  float along=dot(windPixel.xy,phaseDir);
+  float projected=sqrt(.13*windPixel.z+.87*along*along);
+  footprint=mix(footprint,max(.61*footprint,.67*projected),windGrain);
   float lod=clamp(log2(max(1.,128.*footprint/span)),0.,6.);
+#ifdef UNDAVELL_DISPERSION
+  // The moving lookup advances k_parallel, the quadrature rotation
+  // advances k0. The volume corrects each mode toward sqrt(g*|k|).
+  float cycles=travel*k*(1./3.14159265);
+  vec4 waveset=textureLod(windBand,vec3(uv,(.5+cycles*rippleDispersion)/32.),lod)-.5;
+#else
   vec4 waveset=textureLod(windBand,uv,lod)-.5;
+#endif
   // The quadrature pair also provides the rate of change of the
   // carrier slope, without a second fetch or any frame history.
   vec2 cs=vec2(cos(angle),sin(angle));
@@ -575,8 +630,13 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
   float major=sqrt(max(dot(dx,dx),dot(dy,dy)));
   // A grazing pixel spans a long strip of sea. Filter across part of
   // that strip, then transfer the lost slope energy to broader specular.
-  float footprintM=max(minor,major*mix(.125,.225,response));
+  // Increase the weight of the long axis where one pixel sees a long
+  // strip of water. The same footprint sets ripple mip levels and feeds
+  // unresolved slope energy to the sun lobe. Head-on views stay sharp.
+  float footprintM=max(minor,major*mix(mix(.125,.225,response),1.,rippleFilter));
   float footprint=footprintM/grainScale;
+  vec2 longEdge=(dot(dx,dx)>dot(dy,dy)?dx:dy)/grainScale;
+  windPixel=vec3(longEdge,dot(longEdge,longEdge));
   float farDetail=smoothstep(.06,.66,footprint);
   float windDetail=1.-response*farDetail;
   float fineDetail=1.-response*smoothstep(.041,.29,footprint);
@@ -585,13 +645,14 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
   // bandwidth also decays where a pixel spans more than half a cycle.
   vec2 waveSlope=vec2(0.);
   vec2 pixelU=dFdx(parcel),pixelV=dFdy(parcel);
-  if(dist*waves[22].z>69.)for(int i=9;i<23;i++){
+  float meshRange=length(vec3(parcel-eye.xz,eye.y));
+  if(meshRange*waves[22].z>69.)for(int i=9;i<23;i++){
     vec4 w=waves[i];
-    if(dist*w.z<=69.)continue;
+    if(meshRange*w.z<=69.)continue;
     vec2 grad=w.xy*w.z;
     float spanRad=max(abs(dot(pixelU,grad)),abs(dot(pixelV,grad)));
     if(spanRad>=3.1)continue;
-    float blend=smoothstep(69.,151.,dist*w.z)*(1.-smoothstep(.68,3.1,spanRad));
+    float blend=smoothstep(69.,151.,meshRange*w.z)*(1.-smoothstep(.68,3.1,spanRad));
     waveSlope+=grad*(w.w*blend*cos(dot(grad,parcel)+phases[i].y-t*phases[i].x));
   }
   lane/=grainScale;
@@ -603,13 +664,33 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
   vec2 coord=lane+warp;
   vec4 largeBand=windSlope(coord,mix(17.83,20.31,response),clock,footprint,
     mix(vec2(.978,.209),vec2(.933,.360),response),.87);
-  vec4 middleBand=windSlope(lane+.38*warp+vec2(4.,1.8),mix(8.14,9.07,response),clock,footprint,
+  // Invert the short carrier's orbital offset to gather the next scale
+  // into its crests. The mesh already transports the long-wave parcel.
+  // The slope of a narrow band divided by its wavenumber gives metres.
+  float link=rippleCoupling*windDetail*min(1.,ripples*microDetail);
+  vec2 orbital=link*.17*largeBand.xy;
+  vec4 middleBand=windSlope(lane-orbital+.38*warp+vec2(4.,1.8),mix(8.14,9.07,response),clock,footprint,
     mix(vec2(.908,-.419),vec2(.762,-.648),response),3.66);
   vec2 ripplesA=largeBand.xy,ripplesB=middleBand.xy;
-  vec4 fineBand=windSlope(lane+.14*warp+vec2(.98,.07),3.47,clock,footprint,
+  vec2 riding=lane-orbital-link*.076*middleBand.xy;
+  vec4 fineBand=windSlope(riding+.14*warp+vec2(.98,.07),3.47,clock,footprint,
     mix(vec2(.864,.503),vec2(.996,.089),response),1.41);
   vec2 fine=fineBand.xy;
-  if(detail>.5)fine+=.52*windSlope(lane+.085*warp,1.63,clock,footprintM/grainScale,vec2(.831,-.556),2.56).xy;
+  if(detail>.5)fine+=.52*windSlope(riding+.085*warp,1.63,clock,footprintM/grainScale,vec2(.831,-.556),2.56).xy;
+  // Narrow, wind-aligned wrinkles on the moving face. Keep their parcel
+  // coordinates independent of screen resolution. Suppress subpixel
+  // wavelengths before they turn into light dots at grazing angles.
+  vec4 grainBand=vec4(0.);
+  if(windGrain>0.&&footprint<.075){
+    vec2 fineParcel=riding+.042*warp-.012*link*fine;
+    vec4 comb=windSlope(fineParcel,1.06,clock,footprint,vec2(.988,-.154),1.86);
+    float amount=windGrain*(1.-smoothstep(.013,.075,footprint))*(.64+.46*slick+.19*leeward);
+    if(detail>.5&&footprint<.039)
+      comb+=.61*(1.-smoothstep(.008,.039,footprint))*windSlope(fineParcel+.019*warp,.63,clock,footprint,vec2(.764,.645),4.96);
+    // A sheltered ripple still carries some roughness. Applying both the
+    // gust and windward gains at full strength leaves polished hollows.
+    grainBand=amount*comb;
+  }
   // Short wind waves approach at two oblique angles. The wave packet
   // travels with the displaced parcel. Filter these bands separately
   // from the long waves and include their velocity in the sun footprint.
@@ -618,11 +699,11 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
   if(crossRipples>0.){
     float fan=crossRipples*(.68+.63*slick+.19*leeward);
     vec2 shear=vec2(largeBand.x+middleBand.y,largeBand.y-middleBand.x);
-    vec2 uv=lane+.092*warp+.16*shear;
+    vec2 uv=riding+.092*warp+.16*shear;
     vec4 crestA=windSlope(uv,5.31,clock,footprint,vec2(.484,.875),4.77);
-    vec4 crestB=windSlope(lane+.064*warp-.11*shear,3.93,clock,footprint,vec2(.501,-.865),.71);
+    vec4 crestB=windSlope(riding+.064*warp-.11*shear,3.93,clock,footprint,vec2(.501,-.865),.71);
     crossWind=(crestA+.82*crestB)*fan*(1.-smoothstep(.048,.32,footprint));
-    if(detail>.5)crossWind+=.64*fan*fineDetail*windSlope(lane+.041*warp,2.17,clock,footprint,vec2(.292,.956),3.14);
+    if(detail>.5)crossWind+=.64*fan*fineDetail*windSlope(riding+.041*warp,2.17,clock,footprint,vec2(.292,.956),3.14);
   }
 #endif
   // Short crests lean and sharpen on the windward face of the swell.
@@ -636,7 +717,13 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
   mat2 axes=mat2(side,wind);
   float rough=microDetail*ripples*amplitude;
   float windward=clamp(.83+.49*leeward-.73*carrier.y,.55,1.47);
-  vec2 small=windward*(.49*fine-.43*resolved*fineDetail*cap);
+  // The sine component peaks where each carrier converges. Accentuate
+  // slender ridges without increasing the gain on the entire face.
+  float squeeze=clamp(.138*largeBand.w+.078*middleBand.w,-.34,.42);
+  windward*=1.+link*1.65*squeeze;
+  carrier*=1.+link*(squeeze-.045);
+  grainBand*=inversesqrt(amplitude*windward);
+  vec2 small=windward*(.49*fine-.43*resolved*fineDetail*cap+grainBand.xy);
   vec2 tiny=-microDetail*ripples*(axes*(carrier+small));
   vec2 support=amplitude*windDetail*(slope*.42+(.094*packet+.032*chop)*ripples);
 #ifdef UNDAVELL_ZONES
@@ -650,6 +737,34 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
   vec2 steep=support+capStrength*amplitude*tiny;
   steep=steep*(1.-.36*min(1.,washField.g))+.14*min(1.,washField.b+washField.a)*packet;
   vec2 tilt=waveSlope-steep;
+  // As the geometry drops short wind waves, keep a pair of broader
+  // moving slope distributions in the reflection. Follow the wavelengths
+  // and headings of the authored train. Sample in world metres, with
+  // a separate pixel footprint from the centimetre-scale ripple filter.
+  if(distantWaves>0.&&dist>42.&&rmsSlope>0.){
+    // The outer packets are in world metres, with world-space directions.
+    windPixel=vec3(axes*longEdge*grainScale,major*major);
+    float spreadM=max(minor,.58*major);
+    float windTime=t*sqrt(gravity/9.81);
+    // Once the wind sea is smaller than a pixel, fill the gap between
+    // it and the rollers. Avoid a second copy of the dominant swell.
+    float shorter=styleId==0.?1.:0.;
+    vec2 drifted=q+shorter*gustiness*(2.8*(gust.rg-.5)+.68*packet);
+    vec2 outward=vec2(0.);
+    for(int i=0;i<2;i++){
+      int j=i==0?8:5;
+      vec4 carrierWave=waves[j];
+      float span=106.81415/max(.001,carrierWave.z);
+      span*=mix(1.,i==0?.291:.421,shorter);
+      float fade=smoothstep(.21,.59,dist/span)*(1.-smoothstep(.016,.047,spreadM/span));
+      if(fade>0.){
+        vec2 axis=vec2(carrierWave.y,-carrierWave.x);
+        vec4 slopes=windSlope(drifted,span,windTime,spreadM,axis,phases[j].y);
+        outward+=slopes.xy*fade*(i==0?.59:.37);
+      }
+    }
+    tilt+=outward*(1.-.16*shorter)*distantWaves*smoothstep(42.,82.,dist)*min(1.5,6.25*rmsSlope)*(.71+.48*slick);
+  }
   vec3 n=normalize(cross(tangentZ+vec3(0.,tilt.y,0.),tangentX+vec3(0.,tilt.x,0.)));
   float facing=clamp(dot(n,v),0.,1.);
   vec3 r=reflect(-v,n);
@@ -695,6 +810,32 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
   float waterF=waterFresnel(viewing,1.);
   float geometry=smoothstep(-.16,.12,r.y)*smoothstep(-.04,.115,facing);
   float reflected=reflection*mix(waterF,.35*waterF+.65*fresnel,.48*surfaceBlur)*(.095+.905*geometry);
+  // The reflected ray can point into the back of a wave even though
+  // a small ripple faces the eye. Estimate visibility over the underlying
+  // slope distribution, in the local frame of this moving wave face.
+  float directMask=1.;
+  if(slopeMask>0.){
+    vec3 swellNormal=normalize(cross(tangentZ,tangentX));
+    float spread=clamp(.028*rough+.62*rmsSlope,.012,.45)*roughness;
+    // A single reflected ray at grazing incidence cuts a hard shiny
+    // contour through each wave. Integrate its horizon visibility over
+    // the slopes lost to pixel filtering. Retain the actual reflected
+    // direction, including the boat, and the Fresnel falloff.
+    float sigma=spread*(.46+.54*(1.-fineDetail)+.49*farDetail);
+    float skyFraction=smoothstep(-.16-1.7*sigma,.12+1.7*sigma,r.y);
+    float eyeFraction=smoothstep(-.04-sigma,.115+sigma,facing);
+    float lobe=reflection*waterF*(.095+.905*skyFraction*eyeFraction);
+    reflected=mix(reflected,lobe,slopeMask*windGrain);
+    vec3 cosine=max(vec3(0.),vec3(dot(swellNormal,v),dot(swellNormal,source),dot(swellNormal,r)));
+    vec3 Smith=2.*cosine/max(vec3(.0001),cosine+sqrt(mix(cosine*cosine,vec3(1.),spread*spread)));
+    float penumbra=sigma*windGrain;
+    float shadow=mix(.32,1.,Smith.z*smoothstep(-.045-penumbra,spread+.06+penumbra,r.y));
+    float horizon=mix(.32,1.,Smith.x)*shadow;
+    // Unresolved facets at the horizon see the averaged sky again.
+    float weight=slopeMask*(1.-.8*farDetail);
+    reflected*=mix(1.,horizon,weight);
+    directMask=mix(1.,Smith.x*Smith.y,weight);
+  }
   reflectionWeight=mix(reflectionWeight,clamp(reflected,0.,.98),response);
 #ifdef UNDAVELL_DECK
   bool linkedSky=cloudHeight>0.&&!externalLight;
@@ -713,9 +854,11 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
   Medium medium=columnMedium(pathLength,(.31+.47*litSlope+.22*beam)*(1.-.51*cloudShade));
   float shallow=exp(-(variableBed?pathLength:layer)/max(.12,clarity));
   waterPigment(column,pos.y,n,v);
-  vec3 tint=dyeWater(mix(deep,shoal,min(1.,shallow+.21*through)));
+  vec3 crestPigment=mix(shoal,crestTint,crestMix);
+  float rim=min(1.-shallow,.21*through);
+  vec3 tint=dyeWater(mix(deep,shoal,shallow)+(crestPigment-deep)*rim);
   vec3 body=tint*tint*(.38+.45*litSlope)*(1.-storm*.39)*(1.-g*.48);
-  vec3 scatter=dyeWater(shoal)*vec3(.13,.48,.45)*mix(vec3(1.),vec3(.92,.84,.64),g);
+  vec3 scatter=dyeWater(crestPigment)*vec3(.13,.48,.45)*mix(vec3(1.),vec3(.92,.84,.64),g);
   body+=crestLight*scatter*through*through*(.18+.89*beam+.44*litSlope)*(1.-.55*storm)*intensity;
   body*=(.65+.48*fold)*(1.-.57*cloudShade);
   // Ambient light still varies with the micro-facet slope when no
@@ -776,7 +919,7 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
 #ifdef UNDAVELL_RESOLVE_GLINTS
   velocity=velocity*1.44-.40*rough*windward*(axes*fineBand.zw);
 #endif
-  velocity=mix(velocity,-capStrength*rough*(axes*(windDetail*(.95*largeBand.zw+.77*middleBand.zw)+crossWind.zw+.49*fineDetail*windward*fineBand.zw)),response);
+  velocity=mix(velocity,-capStrength*rough*(axes*(windDetail*(.95*largeBand.zw+.77*middleBand.zw)+crossWind.zw+windward*(.49*fineDetail*fineBand.zw+grainBand.zw))),response);
   vec2 sweep=velocity*(shutter*.288675);
   vec2 error=n.xz-halfWay.xz;
   float fringe=0.,wide=0.;
@@ -870,17 +1013,21 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
     float strength=.0029/(size2+.0019);
     float soft=strength*(shoulder+.15*wide*(.62+bloom));
     float core=.0165*glintSize*(.47+.53*roughness)*sqrt(sunSize);
-    vec2 blur=min(vec2(.23),.32*fwidth(error));
+    // A fine ripple can reflect the disc even when its broader shoulder
+    // misses it. Reuse the filtered moving slopes and their exposure.
+    float points=glintBreakup*fineDetail*clamp(rough,0.,1.)*(1.-smoothstep(.8,1.8,roughness));
+    vec2 facetError=error+points*(axes*(.26*fine-.32*cap))*(.48+.52*windward);
+    vec2 blur=min(vec2(.23),.32*fwidth(facetError));
     vec2 area=vec2(core*core+residual*residual)+blur*blur;
 #ifdef UNDAVELL_RESOLVE_GLINTS
     vec2 inv=1./area;
     float elongation=1.+dot(sweep*inv,sweep);
-    float path=dot(error*inv,sweep);
-    float kernel=max(0.,dot(error*inv,error)-path*path/elongation);
+    float path=dot(facetError*inv,sweep);
+    float kernel=max(0.,dot(facetError*inv,facetError)-path*path/elongation);
     float energy=core*core*inversesqrt(area.x*area.y*elongation);
 #else
     float integrated=.5*(area.x+area.y+dot(sweep,sweep));
-    float kernel=delta/integrated;
+    float kernel=max(0.,delta+dot(facetError,facetError)-dot(error,error))/integrated;
     float energy=core*core/integrated;
 #endif
     float glints=energy*(exp(-.5*kernel)+.053*bloom*exp(-.09*kernel));
@@ -902,7 +1049,11 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
     cloudLight=mix(cloudLight,windowGain,gapLight);
     float gain=visibility*cloudLight*elevation*(.83+1.36*waterF)*inversesqrt(sunSpread);
     gain*=mix(1.,1.32,smoothstep(.31,.88,source.y));
-    float direct=soft*(.59+.54*shimmer)+glints*(10.8*shimmer/(.4+.6*roughness));
+    // Resolved ripple slopes separate the glints. Decrease the uniform
+    // halo as these facets resolve, retaining its mean at long range.
+    float separation=slopeMask*windDetail*smoothstep(.04,.6,rough);
+    float direct=soft*(.59+.54*shimmer)*(1.-.63*separation)+glints*((10.8+7.2*separation)*shimmer/(.4+.6*roughness));
+    direct=mix(direct,soft*.18+glints*(26.*shimmer/(.4+.6*roughness)),points);
     // Keep a broken core in a broad reflection, especially at dusk.
     // Compression and the travelling fine slopes modulate adjacent facets.
     float fracture=clamp(.39+.8*fold+.92*(flakes-.5)+.68*facet,.08,1.46);
@@ -913,7 +1064,7 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
     float satellites=exp(-.12*kernel)*energy*smoothstep(.05,.53,abs(facet)+.17*tips);
     flare+=satellites*shimmer*(1.25+1.34*fracture)*fineDetail;
     direct=mix(direct,flare,gapLight);
-    shine=mix(shine,gain*direct,response);
+    shine=mix(shine,gain*direct*directMask,response);
   }
   float contact=0.,aeration=0.;
   if(boat||shipSpeed>0.){
@@ -928,6 +1079,20 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
     vec3 hull=(pos-origin)*basis;
     float hullBlend=boat?response*(1.-smoothstep(13.,20.,abs(rel.y))):0.;
     rel=mix(rel,hull.xz,hullBlend);
+    if(boat&&profileAmount>0.&&dot(hull,hull)<2500.&&source.y>0.){
+      // Project the deck and wheelhouse into the moving hull frame.
+      // Attenuate direct light, leaving the reflected sky in the shade.
+      vec3 sunLocal=source*basis;
+      vec2 ray=sunLocal.xz/max(.18,sunLocal.y);
+      vec2 deck=hull.xz+ray*max(0.,3.93-hull.y);
+      vec2 roof=abs(hull.xz+ray*max(0.,8.2-hull.y)-vec2(0.,3.8));
+      float deckEdge=max(abs(deck.x)-hullBreadth(deck.y,3.93),abs(deck.y)-14.25);
+      float cabinEdge=max(roof.x-3.05,roof.y-4.52);
+      float shade=1.-min(smoothstep(-.23,.41,deckEdge),smoothstep(-.47,.88,cabinEdge));
+      shade*=profileAmount*smoothstep(.0,.21,sunLocal.y)*(1.-smoothstep(1600.,2500.,dot(hull,hull)));
+      shine*=1.-shade;
+      lightField*=1.-.43*shade*(1.-reflectionWeight)*(1.-cloudShade)*min(1.,intensity);
+    }
     // Use the same stern trajectory as the displaced surface. The foam
     // deposited on the outside of a turn spreads faster than on the inside.
     float aft=max(0.,-rel.y-8.);
@@ -938,6 +1103,7 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
       float stern=clamp(-rel.y-9.,0.,5.25);
       float halfBeam=4.19-fore*fore*(.0157+.000175*fore)-smoothstep(12.9,14.32,rel.y);
       halfBeam-=.013*stern*stern+.17*smoothstep(12.8,14.25,-rel.y);
+      if(boat&&profileAmount>0.)halfBeam=mix(halfBeam,hullBreadth(rel.y,hull.y),hullBlend*profileAmount);
       float gapX=abs(rel.x)-max(.08,halfBeam);
       vec2 outside=vec2(gapX,abs(rel.y)-14.25);
       float shell=length(max(outside,0.))+min(0.,max(outside.x,outside.y));
@@ -962,7 +1128,17 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
       float seam=exp(-abs(shell-.13+.48*eddy)/(.13+.29*edge+.076*thrust));
       float entry=smoothstep(-.31,.71,pos.y-origin.y-draft+.48*fold);
       float freeboard=boat?hull.y-draft:pos.y/wakeScale;
-      float runup=smoothstep(.035,.51,freeboard+.69*compression+.1*eddy);
+      float submerged=1.;
+      float closing=0.;
+      if(profileAmount>0.){
+        vec3 waterline=contactLevel(rel.x,rel.y);
+        float immersion=(waterline.x-waterline.y)/wakeScale;
+        float weight=profileAmount*(1.-smoothstep(14.,18.,abs(rel.y)));
+        closing=weight*clamp(waterline.z/sqrt(wakeScale),-2.,2.);
+        submerged=mix(1.,smoothstep(-.69,.08,immersion),weight);
+        freeboard=mix(freeboard,immersion,weight*.68);
+      }
+      float runup=smoothstep(.035,.51,freeboard+.69*compression+.1*eddy+.34*closing);
       float impact=runup*smoothstep(.048,.16,rmsSlope);
       entry=mix(entry,impact,response);
       float collar=exp(-abs(shell+.51*eddy)*1.84);
@@ -982,6 +1158,8 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
       // sustain a ring of entrained air. Bow sheets separate in a trough.
       contact*=mix(1.,clamp(1.68*thrust+1.3*impact,0.,1.29),response);
       aeration*=mix(1.,.76+1.22*entry,response);
+      contact*=.17+.83*submerged;
+      aeration*=.25+.75*submerged;
       if(aft>0.&&thrust>0.){
         float wake=max(0.,aft-6.25);
         float age=1.-smoothstep(1.4,12.+(9.+10.*foamLife)*thrust,wake);
@@ -1089,6 +1267,18 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
     float tip=smoothstep(onset,onset+.245,collapse+.14*(ripple-.5))*smoothstep(.031,.137,compression);
     vec3 trail=smoothstep(vec3(onset+.025),vec3(onset+.32),previousCrests);
     float washDown=max(.68*trail.x,max(.4*trail.y,.22*trail.z))*smoothstep(0.,.38,foamLife);
+    // Older bubbles spread into irregular filaments as the face relaxes.
+    // Keep the current crest sharp and leave unbroken water undisturbed.
+    float remnants=dot(trail,vec3(.81,.56,.31))*smoothstep(0.,.38,foamLife);
+    washDown=mix(washDown,min(1.,remnants)*(.57+.67*lace),foamCarry);
+    if(foamTransport>0.&&foamCarry>0.&&foamLife>0.){
+      // Erode the thin edges before the dense centre. Use noise attached
+      // to the drifting parcel so bubbles persist as the crest moves on.
+      float holes=clamp(.54*cells.a+.46*breakup,0.,1.);
+      vec3 left=trail*smoothstep(vec3(.24,.32,.4),vec3(.48,.56,.64),vec3(holes));
+      float residue=1.-(1.-.9*left.x)*(1.-.65*left.y)*(1.-.41*left.z);
+      washDown=mix(washDown,residue*smoothstep(.0,.38,foamLife),foamCarry*foamTransport);
+    }
     float fresh=max(tip,washDown*(.54+.71*slick));
     fresh*=1.+ribbons*.43;
     white=mix(white,drive*fresh*(1.-.83*farDetail),response);
@@ -1182,6 +1372,13 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
     // Distance is in metres. Reduce contrast as the sightline crosses
     // the humid layer and converge toward the same sky radiance at grazing.
     float opticalPath=max(0.,dist-21.)*(.0011+.0023*haze+.0018*storm);
+    // A high camera sees through only a short column of dense sea air.
+    // Keep the long grazing path at the horizon and in driving rain.
+    if(styleId==0.&&eye.y>5.){
+      float above=smoothstep(5.,34.,eye.y)*smoothstep(.04,.48,facingWave);
+      float vapour=mistColumn(pos.y,.055*frontShape.w);
+      opticalPath*=1.-above*(1.-vapour)*(.86-.57*storm);
+    }
     hazeAmount=mix(hazeAmount,1.-exp(-opticalPath),response);
   }
   lightField*=mix(vec3(1.),vec3(.256,.366,.483),night);
@@ -1219,7 +1416,7 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
 }
 `
 
-export const rocks=`
+export const rocks=waterlineGLSL+`
 vec3 maritime(vec3 ray){
   vec3 n=normalize(cross(dFdx(world),dFdy(world)));
   if(dot(n,ray)>0.)n=-n;
@@ -1245,7 +1442,9 @@ vec3 maritime(vec3 ray){
     float age=grain(vec2(local.z+.61*local.x,local.y)*.052);
     float streak=grain(vec2(.29*run,.023*local.y)+.064*age);
     float edge=clamp(fwidth(local.y),.018,.32);
-    float wet=1.-smoothstep(.04,1.48,world.y+.32*(age-.5));
+    vec3 edgeLevel=vec3(0.);
+    if(profileAmount>0.)edgeLevel=contactLevel(local.x,local.z);
+    float wet=1.-smoothstep(.04,1.48,world.y-profileAmount*edgeLevel.x+.32*(age-.5));
     float hull=(1.-smoothstep(3.7,4.15,local.y))*smoothstep(.03,.13,paint.g-paint.r);
     float trim=1.82+.36*smoothstep(-8.,14.,local.z);
     float stripe=1.-smoothstep(.018,.059+edge,abs(local.y-trim));
@@ -1290,6 +1489,34 @@ vec3 maritime(vec3 ray){
     color+=hull*vec3(.014,.038,.055)*(.18+.83*skyLight+.33*salts)*(.41+.59*band);
     color=mix(color,vec3(.118,.053,.026),.32*drip);
     color+=vec3(.12,.132,.148)*hull*pow(salts,4.)*band;
+    if(profileAmount>0.&&styleId==0.&&!glass&&!lamp){
+      // Local sky occlusion below the gallery and wheelhouse overhang.
+      // Keep the streaks fixed to painted steel as the vessel rolls.
+      vec3 u=vec3(abs(local.x),local.y,local.z);
+      float aboveDeck=smoothstep(3.36,3.59,u.y);
+      float canopy=exp(-abs(u.y-5.38)*2.83)*house;
+      float sill=exp(-abs(u.y-6.45)*7.6)*house;
+      float deckEdge=exp(-abs(u.y-3.72)*3.7);
+      float undercut=aboveDeck*(.45*canopy+.36*sill+.38*deckEdge)*(1.-max(0.,n.y));
+      vec3 steel=color*(1.-undercut)*(.82+.31*salts);
+      // Recessed scuppers, fender shadows and the corresponding salt
+      // runs pick out scale even on the side sheltered from direct sun.
+      float rail=1.-smoothstep(.04,.23,abs(u.y-3.26-.64*pow(max(u.z/14.25,0.),2.)));
+      float drains=1.-smoothstep(.11,.43,abs(mod(u.z+.92,1.84)-.92));
+      float streaks=drains*smoothstep(.48,.77,salts+.31*streak)*smoothstep(1.26,3.2,u.y);
+      float ring=length(vec2(u.z-clamp(round((u.z-3.63)/5.91),-2.,0.)*5.91-3.63,u.y-2.42));
+      float tire=1.-smoothstep(.08,.45,abs(ring-.49));
+      steel*=1.-hull*(.34*rail+.59*tire);
+      steel=mix(steel,vec3(.105,.047,.018)*(.5+incidence),.38*streaks*hull);
+      // Diffuse bounce from a moving, sunlit sheet of water. It reaches
+      // the shaded paint just above the wet line, then falls off rapidly.
+      float height=max(0.,world.y-edgeLevel.x);
+      float bounce=grain(vec2(.13*run+.045*t,.28*height+.092*t)+.11*streak);
+      float flicker=smoothstep(.29,.78,bounce+.17*edgeLevel.z);
+      steel+=vec3(.009,.026,.032)*hull*exp(-.92*height)*(.25+1.39*flicker)
+        *intensity*(1.-.78*storm)*(.72+.28*incidence);
+      color=mix(color,steel,profileAmount);
+    }
     // A rotating sweep is emitted by the starboard radar display.
     if(abs(local.z-6.88)<.04&&local.x>.42&&local.x<1.11){
       vec2 point=local.xy-vec2(.77,6.8);
@@ -1304,6 +1531,22 @@ vec3 maritime(vec3 ray){
       float bank=smoothstep(-.04,.03,reflected.y-.04-.18*storm*pane);
       glassSky=mix(vec3(.016,.029,.043),glassSky,bank);
       color=paint*paint*.19+glassSky*(.15+.67*rim)*(.65+pane)+key*pow(align,106.)*.58;
+      if(profileAmount>0.&&styleId==0.){
+        // Panes look into different parts of the sky. An angular horizon
+        // slides through them with pitch and roll rather than a fixed tint.
+        float frame=dot(n,basis[0]);
+        float along=abs(frame)>.7?local.z-.69:local.x+3.14;
+        float paneID=floor(along/1.38);
+        float warp=fract(sin(17.1*paneID+2.3*frame)*91.17)-.5;
+        float sky=smoothstep(-.052,.046,reflected.y+warp*.047);
+        vec3 vault=mistLight(dot(source,reflected));
+        float sunward=max(.0,dot(source,reflected));
+        vec3 sea=vec3(.049,.11,.147)*(.68+.55*pane)*(1.-.6*storm);
+        vec3 reflectedSky=mix(sea,vault,sky)*(.11+.28*rim+.037*warp);
+        float visor=1.-.59*smoothstep(7.88,8.34,local.y);
+        vec3 glassLight=(paint*paint*.14+reflectedSky+key*pow(sunward,85.)*.67)*visor;
+        color=mix(color,glassLight,profileAmount*smoothstep(5.91,6.54,local.y));
+      }
       float drip=grain(vec2(local.z*.29+local.x*.38,local.y*.031));
       color+=glassSky*storm*smoothstep(.56,.88,drip)*.16;
       // Interior light through the bridge windows, strongest aft at dusk.
@@ -1312,9 +1555,9 @@ vec3 maritime(vec3 ray){
     }
     // Wet paint follows the multi-band waterline. Bow impacts briefly
     // push fine white water above the crest and leave darker wet streaks.
-    if(local.y<3.7&&world.y<2.43){
+    if(local.y<3.7&&world.y<2.43+profileAmount*max(0.,edgeLevel.x)){
       float level=0.,climb=0.;
-      for(int i=0;i<15;i++){
+      if(profileAmount<1.)for(int i=0;i<15;i++){
         vec4 w=waves[i];
         float phase=dot(w.xy,world.xz)*w.z+phases[i].y-t*phases[i].x;
         level+=w.w*sin(phase);
@@ -1322,17 +1565,21 @@ vec3 maritime(vec3 ray){
       }
       float front=smoothstep(4.,12.,local.z);
       float drive=smoothstep(.16,7.68,shipSpeed);
-      float impact=smoothstep(.09,1.46,climb+level*.68);
+      level=mix(level,edgeLevel.x,profileAmount);
+      climb=mix(climb,edgeLevel.z,profileAmount);
+      float depth=level-profileAmount*edgeLevel.y;
+      float immersed=mix(1.,smoothstep(-.69,.08,depth),profileAmount);
+      float impact=smoothstep(.09,1.46,climb+depth*.68)*immersed;
       vec2 seamUV=vec2(run+.48*t*shipSpeed,world.y-level);
       vec4 lace=textureLod(field,seamUV*vec2(.16,.39)+vec2(0.,t*.075),.92);
-      float rise=drive*(.062+.34*front)+impact*(.13+.35*front);
+      float rise=drive*(.062+.34*front)*immersed+impact*(.13+.35*front);
       float waterline=world.y-level-rise*(.58+.77*lace.a);
       float rimWet=exp(-max(.0,waterline)*1.63);
       color=mix(color,color*.57+vec3(.013,.025,.031)*(.37+streak),rimWet);
       float crest=1.-smoothstep(.0,.12+.18*impact+.094*drive,waterline+.31*(lace.a-.5));
       float froth=smoothstep(.21,.77,lace.a+.18*lace.b+.22*age);
       float aerate=mix(.2+.94*drive+.51*impact,1.19*drive+.92*impact,facetResponse);
-      color+=vec3(.27,.37,.43)*wash*wakeFoam*crest*froth*aerate;
+      color+=vec3(.27,.37,.43)*wash*wakeFoam*crest*froth*aerate*immersed;
     }
     // Bounce from the working deck and the aft lamps.
     float lampFalloff=1./(1.+.37*dot(vec3(abs(local.x)-2.34,local.y-7.66,local.z+12.93),vec3(abs(local.x)-2.34,local.y-7.66,local.z+12.93)));
