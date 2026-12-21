@@ -36,10 +36,10 @@ For a no-code export, use **Save playable HTML** in Studio. For an existing Thre
 
 ### Install a fixed version
 
-The hosted modules follow the live Studio. To pin a project to this preview, use the package on [GitHub Releases](https://github.com/mtsk-studio/undavell/releases/tag/v0.9.0-alpha.1).
+The hosted modules follow the live Studio. To pin a project to this preview, [download the package](https://github.com/mtsk-studio/undavell/releases/download/v0.9.0-alpha.1/undavell-0.9.0-alpha.1.tgz) into your project folder. Leave the file compressed and run this command from that folder. This works with npm configurations that block remote tarball installs.
 
 ```sh
-npm install https://github.com/mtsk-studio/undavell/releases/download/v0.9.0-alpha.1/undavell-0.9.0-alpha.1.tgz
+npm install ./undavell-0.9.0-alpha.1.tgz
 ```
 
 ```js
