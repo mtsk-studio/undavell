@@ -1,0 +1,29 @@
+# Contributing to Undavell
+
+Start with a [bug report or feature proposal](https://github.com/mtsk-studio/undavell/issues). Small fixes can go straight to a pull request. For a rendering change, describe what the artist needs to control and which existing settings you tried.
+
+## Run the Studio
+
+Use Node.js 24 and a WebGL 2 browser. Fork this repository, clone your fork and create a branch for your change. The build uses Node's built-in modules.
+
+```sh
+npm start
+```
+
+Open the local URL printed in the terminal. Restart after editing to rebuild the page. Run `npm test` before opening a pull request. It builds the distributable files and checks the package, the Studio and the settings schema. A browser pass still matters for shaders and interaction.
+
+## Where to work
+
+- Edit `src/` for the engine and Three.js adapter. Keep runtime work independent of the editor and preview world.
+- Edit `studio/` for the controls and authoring flow. Keep the canvas usable on narrow touch screens.
+- For a setting, update its defaults, validation, type declarations, export and editor together. Check that an older settings file still loads.
+- The build joins static single-line imports in dependency order. Register new modules in `build.mjs`. Never edit the generated bundle.
+
+## What to include
+
+1. Describe the change and how to reproduce the original problem. A small settings JSON or Studio link helps.
+2. Test the affected controls, export and reload. For visual changes, compare at the same time, camera and quality. Include a screenshot or short clip in the pull request.
+3. For performance work, give the device, browser, viewport, quality and measured frame times. Try Balanced and a higher quality.
+4. Send source and relevant docs. Leave generated output, private projects, reference footage, local experiments and dependencies out of the commit.
+
+Write original implementation code. Do not paste code or include assets you have no right to contribute. By submitting a contribution you agree to the [Undavell Community License](LICENSE), including its contribution terms. Keep existing authorship and attribution notices intact.

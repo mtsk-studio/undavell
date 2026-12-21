@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#073449">
+<title>Undavell — Water Studio</title>
+<meta name="description" content="Design animated water in your browser. Shape waves, paint depth and export a WebGL 2 scene or a water surface for Three.js.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2049%2036%22%20fill%3D%22%2313b8b7%22%20aria-hidden%3D%22true%22%3E%3Cpath%20d%3D%22M1%2022C15%2023%2015%202%2032%202q9%200%2014%209C28%202%2025%2029%201%2022Z%22%2F%3E%3Cpath%20d%3D%22M1%2025C25%2032%2027%209%2041%2011q4%20.6%207%206c-15-6-19%2026-47%208Z%22%2F%3E%3Cpath%20d%3D%22M18%2033C33%2033%2039%2014%2048%2020c-9%200-13%2019-30%2013Z%22%2F%3E%3C%2Fsvg%3E">
+<link rel="stylesheet" href="/studio/studio.css">
+<link rel="stylesheet" href="/studio/brush.css">
+<link rel="stylesheet" href="/studio/inspector.css">
+<link rel="stylesheet" href="/studio/zones.css">
+<link rel="stylesheet" href="/studio/sequence.css">
+<link rel="stylesheet" href="/studio/projects.css">
+<link rel="stylesheet" href="/studio/editor.css">
+<link rel="stylesheet" href="/studio/map-dialog.css">
+<link rel="stylesheet" href="/studio/channel.css">
+<link rel="stylesheet" href="/studio/layout.css">
+<link rel="stylesheet" href="/studio/ramp.css">
+<link rel="stylesheet" href="/studio/section.css">
+</head>
+<body>
+<canvas id="ocean" tabindex="0" aria-label="Interactive sea. Drag or use arrow keys to look around, scroll to zoom, click the water to make ripples. Press Space to pause."></canvas>
+<div class="shade"></div>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute">
+<defs>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M7 5v14M17 5v14" stroke-width="4"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6 4L20 12 6 20Z" fill="currentColor"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M4 15v5h5M20 15v5h-5"/></symbol>
+<symbol id="shrink" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M4 15h5v5M15 20v-5h5"/></symbol>
+<symbol id="camera" viewBox="0 0 24 24"><path d="M4 6.5h3L9 4h6l2 2.5h3a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+<symbol id="brackets" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></symbol>
+<symbol id="sliders" viewBox="0 0 24 24"><path d="M3 6h3m5 0h10M3 12h10m5 0h3M3 18h5m5 0h8"/><circle cx="8.5" cy="6" r="2.3"/><circle cx="15.5" cy="12" r="2.3"/><circle cx="10.5" cy="18" r="2.3"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+<symbol id="undo" viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8.2 8.2 0 1 1 2 7"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" height="13" width="12" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+<symbol id="checkmark" viewBox="0 0 24 24"><path d="m5 12 5 5 10-11"/></symbol>
+<symbol id="mouse" viewBox="0 0 24 24"><rect x="5.4" y="2" width="13.2" height="20" rx="6.6"/><path d="M12 6v4"/></symbol>
+<symbol id="droplet" viewBox="0 0 24 24"><path d="M12 2c-2 4-7 9-7 13a7 7 0 0 0 14 0c0-4-5-9-7-13Z"/></symbol>
+<symbol id="hide" viewBox="0 0 24 24"><path d="M3 3l18 18M10.5 5a11 11 0 0 1 11.5 7 17 17 0 0 1-3.3 4.1M6.1 6.5A17 17 0 0 0 2 12q5 10 14.8 5.9M9 9a4 4 0 0 0 6 6"/></symbol>
+<symbol id="waves" viewBox="0 0 24 24"><path d="M2 12q3-3 6 0t6 0t8 0M2 18q3-3 6 0t6 0t8 0M12 1v7M9 5l3 3 3-3"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q6 4 12 4T22 12Q18 20 12 20T2 12Z"/><circle cx="12" cy="12" r="3.3"/></symbol>
+<symbol id="time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+</defs>
+</svg>
+<header>
+<div class="brand">
+<svg viewBox="0 0 49 36" fill="currentColor" aria-hidden="true"><path d="M1 22C15 23 15 2 32 2q9 0 14 9C28 2 25 29 1 22Z"/><path d="M1 25C25 32 27 9 41 11q4 .6 7 6c-15-6-19 26-47 8Z"/><path d="M18 33C33 33 39 14 48 20c-9 0-13 19-30 13Z"/></svg>
+<span>Undavell</span>
+</div>
+<nav aria-label="Scene controls">
+<div id="environmentPreview">
+<button type="button" role="switch" aria-checked="true" aria-describedby="environmentNote" id="environment" class="pill glass">Environment <span aria-hidden="true">On</span></button>
+<div id="environmentNote" class="floating">Turn off the environment to see the water under neutral light. This only changes the preview. Choose “Your scene” when exporting to use your project’s lighting and reflections.</div>
+</div>
+<button id="clock" aria-expanded="false" aria-controls="day" aria-label="Time and weather" class="pill glass"><svg><use href="#time"/></svg><span>Daylight</span></button>
+<button id="aquarium" class="pill glass" hidden aria-pressed="false">Add fish</button>
+<button id="tankCamera" class="pill glass" hidden>Front cutaway</button>
+<button id="dive" class="pill glass" title="Dive or return to the surface (U)"><svg><use href="#waves"/></svg><span>Dive</span></button>
+<div class="group glass">
+<button id="toggle" aria-label="Pause" title="Pause (Space)"><svg><use href="#pause"/></svg></button>
+<button id="views" aria-label="Camera views" title="Camera views" aria-expanded="false" aria-controls="cameras"><svg><use href="#camera"/></svg></button>
+<button id="clean" aria-label="Hide controls" title="Hide controls (H)"><svg><use href="#hide"/></svg></button>
+<button id="full" aria-label="Full screen" title="Full screen (F)"><svg><use href="#expand"/></svg></button>
+</div>
+<button id="export" class="pill light"><svg><use href="#brackets"/></svg>Export</button>
+</nav>
+</header>
+<div id="nightNote" class="glass" role="note" hidden>Night light is raised so you can see the waves. Adjust Night visibility in Customize → Lighting.</div>
+<section id="day" aria-label="Day simulation" class="floating" hidden>
+<div class="row"><h2>Time &amp; weather</h2><button id="closeDay" aria-label="Close clock"><svg><use href="#close"/></svg></button></div>
+<label>Time of day <input id="hourText" aria-label="Exact time, 24 hour" type="text" inputmode="numeric" placeholder="HH:MM" autocomplete="off" maxlength="5" spellcheck="false" title="Enter a time such as 06:24 or 1820"></label>
+<input id="hour" aria-label="Time of day" type="range" min="0" max="1439" step="1">
+<div class="markers"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+<label>Time preset<select id="timePreset" aria-label="Time preset"></select></label>
+<label>Weather<select id="skyWeather" aria-label="Day weather"></select></label>
+<label>Day duration<select id="daySpeed"><option value="240">Slow · 4 min</option><option value="90" selected>Normal · 90 s</option><option value="30">Fast · 30 s</option><option value="12">Preview · 12 s</option></select></label>
+<label><input type="checkbox" id="autoSky"> Cycle weather through the day</label>
+<button id="runDay" class="pill light">Play full day</button><p id="clockNote"></p></section>
+<div id="cameras" class="floating" hidden>
+<button data-view="default">Scene view <svg><use href="#undo"/></svg></button>
+<button id="tracking" hidden aria-pressed="false" title="Follow the trawler in a 16-second loop. Drag to take control.">Tracking shot <span>16 s</span></button>
+<button data-view="low">Waterline</button>
+<button data-view="high">From above</button>
+<button data-view="shore" hidden>Shoreline</button>
+<button data-view="sun">Facing the sun</button>
+<button data-view="drone">Drone view</button>
+<label id="droneLabel">Drone height <output id="heightText">3.5 m</output><input type="range" aria-label="Drone height" id="drone" min="0" max="100" value="0"></label>
+<button id="sail" hidden>Run sea trial</button>
+<button id="capture">Save image <svg><use href="#download"/></svg></button>
+</div>
+<section class="picker" aria-label="Scene and water">
+<button id="catalog" class="glass pill"><svg><use href="#grid"/></svg>Water library</button>
+<button id="drive" class="glass" title="Drive boat (B)" aria-controls="helm" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 2v8m0 4v8M2 12h8m4 0h8M5 5l5.6 5.6m2.8 2.8L19 19M5 19l5.6-5.6m2.8-2.8L19 5"/></svg>Drive boat</button>
+<h1 aria-live="polite"><button id="name" aria-haspopup="dialog" aria-controls="gallery" title="Choose a scene">Tropical cove</button></h1>
+<div class="rail"><button id="waterKind" class="pill glass">Real-world</button><select id="gameLook" hidden class="glass" aria-label="Game look"></select><button id="conditionsBtn" class="pill glass" title="Weather conditions">Clear</button></div>
+</section>
+<div id="swim" class="glass" hidden><output id="metres"></output><button data-swim="up" aria-label="Rise" title="Rise (E)">↑</button><button data-swim="down" aria-label="Descend" title="Descend (Q)">↓</button><button data-swim="forward">Swim</button></div>
+<div class="hint"><svg><use href="#mouse"/></svg>Drag to look around <span></span> Click for ripples</div>
+<section id="helm" class="glass" aria-label="Boat controls" hidden>
+<div class="helmRow">
+  <div class="helmViews" role="group" aria-label="Boat camera">
+    <button data-helm="chase" title="External chase camera (1)">Chase</button>
+    <button data-helm="deck" title="Foredeck camera (2)">Deck</button>
+    <button data-helm="bridge" title="Inside the wheelhouse (3)">Bridge</button>
+    <button data-helm="bow" title="Bow wave camera (4)">Bow</button>
+  </div>
+  <span id="instruments" aria-live="off"></span>
+  <button id="leaveBoat" aria-label="Exit boat" title="Exit boat (Esc)"><svg><use href="#close"/></svg></button>
+</div>
+<div class="helmRow">
+  <button data-rudder="-1" aria-label="Turn left" title="Hold to turn left (A)"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg><kbd>A</kbd></button>
+  <label>Throttle <kbd>W / S</kbd><output id="engine"></output><input type="range" id="throttle" aria-label="Throttle" min="0" max="100" value="0"></label>
+  <button data-rudder="1" aria-label="Turn right" title="Hold to turn right (D)"><kbd>D</kbd><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+  <button id="cruise" title="Autopilot (P)">Cruise</button>
+</div>
+</section>
+<button class="pill glass" id="tune" aria-expanded="false" aria-controls="panel"><svg><use href="#sliders"/></svg>Customize</button>
+<div id="panelGuide" aria-hidden="true" hidden></div>
+<aside id="panel" class="floating" aria-label="Customize water" hidden>
+<div id="panelResize" tabindex="0" role="separator" aria-label="Adjust editor width" aria-orientation="vertical" aria-controls="panel" aria-valuemin="360" aria-valuemax="580" aria-valuenow="408" title="Drag to resize. Arrow keys adjust the width. Double-click to reset." hidden></div>
+<div class="row panel-head">
+  <h2>Customize</h2>
+  <select id="compactSection" aria-label="Customize section" aria-controls="fields"></select>
+  <button id="myLooks" class="pill">My looks</button>
+  <button id="dockEditor" aria-pressed="false" aria-label="Show controls beside the preview" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14 4v16m3-12h1m-1 4h1"/></svg></button>
+  <button id="expandTune" aria-label="Expand editor" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m5 17 7-7 7 7M5 5h14"/></svg></button>
+  <button id="closeTune" aria-label="Close settings"><svg><use href="#close"/></svg></button>
+</div>
+<div class="toolrail">
+  <input type="search" id="findTool" placeholder="Find a control" aria-label="Find a control" aria-controls="toolMatches" autocomplete="off">
+  <button id="backEdit" title="Undo (Ctrl+Z)" aria-label="Undo edit"><svg><use href="#undo"/></svg></button>
+  <button id="nextEdit" title="Redo (Ctrl+Shift+Z)" aria-label="Redo edit"><svg><use href="#undo"/></svg></button>
+</div>
+<div id="toolMatches" hidden></div>
+<div id="tabs" class="tabs"></div>
+<div id="fields"></div>
+<div class="row foot"><button id="reset"><svg><use href="#undo"/></svg>Reset preset</button><output id="fps"></output></div>
+</aside>
+<button id="restore" class="glass" hidden title="Show controls (H)" aria-label="Show controls"><svg><use href="#eye"/></svg></button>
+<dialog id="looks" class="floating" aria-labelledby="looksTitle">
+<div class="row"><h2 id="looksTitle">My looks</h2><button id="closeLooks" aria-label="Close looks"><svg><use href="#close"/></svg></button></div>
+<p>Save settings and painted depth here, or load a Studio file. Your camera and the Environment switch stay separate.</p>
+<label class="builtins">Studio presets<select id="builtins" aria-label="Load Studio preset"></select></label>
+<form id="saveLook"><input id="lookName" aria-label="Look name" placeholder="Name this look" maxlength="54" required><button class="pill light">Save look</button></form>
+<output id="lookMessage" role="status"></output>
+<div id="savedLooks"></div>
+<div class="row"><button id="writeLook" class="pill">Save JSON</button><button id="readLook" class="pill">Load JSON</button></div>
+<input type="file" id="loadSettings" accept=".json,application/json" hidden>
+</dialog>
+<dialog id="gallery" aria-labelledby="galleryTitle" class="floating">
+<div class="row"><h2 id="galleryTitle">Water library</h2><button id="closeGallery" aria-label="Close library"><svg><use href="#close"/></svg></button></div>
+<div id="stages" class="tabs"></div>
+<div id="variants" role="group" aria-label="Game looks" hidden></div>
+<div id="tiles"></div>
+<label id="holdMotion" hidden><input type="checkbox" id="keepMotion"> Keep waves and course</label>
+</dialog>
+<dialog id="code" aria-labelledby="exportTitle" class="floating">
+<div class="row"><h2 id="exportTitle">Export scene</h2><button id="closeCode" aria-label="Close code"><svg><use href="#close"/></svg></button></div>
+<label class="modeLabel">Include<select id="exportMode"></select></label>
+<p id="explain"></p>
+<div id="warning" hidden><strong id="warnTitle">Water only</strong><p id="warnBody"></p><button id="ack">Continue with water only</button></div>
+<div id="ready">
+<p id="helper"></p>
+<div class="tabs" id="formats"><button aria-pressed="true">JavaScript</button><button aria-pressed="false">JSON</button></div>
+<label id="liveRow" hidden><input id="liveTune" type="checkbox"> Show live controls in my project</label>
+<section id="mapExport" hidden aria-label="Water texture maps">
+  <fieldset id="mapFields">
+    <div class="map-view">
+      <canvas id="mapCanvas" width="128" height="128" aria-label="Water map preview"></canvas>
+      <div>
+        <select id="mapPreview" aria-label="Preview a map">
+          <option value="normal">Normals</option><option value="displacement">Displacement</option>
+          <option value="masks">Foam</option><option value="depth">Depth &amp; wet area</option><option value="flow">Local flow</option>
+        </select>
+        <p id="mapCaption"></p>
+        <div class="map-play"><button id="playMaps" aria-pressed="false">Play</button>
+          <input id="mapTime" type="range" min="0" max="4" step="0.01" value="0" aria-label="Wave preview time"></div>
+      </div>
+    </div>
+    <div class="map-grid">
+      <label>Coverage<select id="mapMode"><option value="patch">World patch</option><option value="tile">Seamless tile</option></select></label>
+      <label>Image format<select id="mapType"><option value="png">PNG · 16-bit</option><option value="exr">EXR · 32-bit float</option></select></label>
+    </div>
+    <div class="map-grid coords">
+      <label>Centre X (m)<input id="mapX" type="number" step="any" min="-1000000" max="1000000" required></label>
+      <label>Centre Z (m)<input id="mapZ" type="number" step="any" min="-1000000" max="1000000" required></label>
+      <label>Side (m)<input id="mapSide" type="number" min="0.1" max="100000" step="any" required></label>
+      <button id="mapFit" title="Fit to painted map or area">Fit</button>
+    </div>
+    <div class="map-grid capture">
+      <label>Resolution<select id="mapResolution">
+        <option>64</option><option selected>128</option><option>256</option><option>512</option><option>1024</option>
+      </select></label>
+      <label>Animation<select id="mapDuration">
+        <option value="0">Still</option><option value="2">Loop 2 s</option><option value="4">Loop 4 s</option><option value="6">Loop 6 s</option><option value="8">Loop 8 s</option><option value="12">Loop 12 s</option>
+      </select></label>
+      <label>FPS<select id="mapFps"><option>8</option><option selected>12</option><option>24</option><option>30</option></select></label>
+    </div>
+    <div class="map-picks" role="group" aria-label="Maps to include">
+      <label><input type="checkbox" checked value="displacement">Displacement</label>
+      <label><input type="checkbox" checked value="normal">Normals</label>
+      <label><input type="checkbox" checked value="masks">Foam, depth &amp; wet</label>
+      <label><input id="mapFlow" type="checkbox" value="flow">Local flow</label>
+      <label><input id="mapGrid" type="checkbox">Matching GLB grid</label>
+      <label title="Reduce shimmer by filtering waves smaller than the image can resolve"><input id="mapFilter" type="checkbox" checked>Filter fine detail</label>
+    </div>
+  </fieldset>
+  <p id="mapHint"></p>
+  <div class="map-go"><output id="mapInfo" aria-live="polite"></output>
+    <button class="pill light" id="saveMaps"><svg><use href="#download"/></svg>Save ZIP</button>
+    <button id="stopMaps" hidden>Cancel</button>
+  </div>
+  <progress id="mapProgress" aria-label="Preparing maps" hidden></progress>
+</section>
+<section id="meshExport" hidden aria-label="Ocean geometry">
+  <label class="modeLabel">Patch size<select id="meshSize">
+    <option value="12">12 × 12 m</option><option value="24" selected>24 × 24 m</option>
+    <option value="48">48 × 48 m</option><option value="96">96 × 96 m</option>
+  </select></label>
+  <label class="modeLabel">Surface grid<select id="meshGrid">
+    <option value="32">32 × 32</option><option value="64" selected>64 × 64</option><option value="112">112 × 112</option>
+  </select></label>
+  <label class="modeLabel">Motion<select id="meshDuration">
+    <option value="0">Current frame</option><option value="2">2 seconds · 12 fps</option><option value="4">4 seconds · 12 fps</option>
+  </select></label>
+  <p id="meshInfo" role="status"></p>
+  <button id="saveMesh" class="pill light"><svg><use href="#download"/></svg>Save ocean GLB</button>
+</section>
+<pre tabindex="0"></pre>
+<div class="row"><button id="downloadConfig"><svg><use href="#download"/></svg>Save JSON</button>
+<button class="pill light" id="copyCode"><svg><use href="#copy"/></svg>Copy code</button></div>
+<div class="credit"><a href="https://github.com/mtsk-studio/undavell/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Commercial projects require credit</a><button id="copyCredit" type="button">Copy credit</button></div>
+<div id="saveLinks" class="row"><button id="downloadJS">Save undavell.js</button><button id="downloadHTML">Save playable HTML</button></div>
+</div></dialog>
+<div id="loading" role="status">Preparing the water…</div>
+<script type="module" src="/studio/studio.js"></script>
+</body>
+</html>

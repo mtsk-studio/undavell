@@ -1,0 +1,85 @@
+/* Keep the bookmark target separate from each input's label. */
+#fields .pin-control{
+  display:grid;
+  grid-template-columns:28px minmax(0,1fr);
+  column-gap:6px;
+  align-items:start;
+  margin-inline-start:-3px;
+}
+#fields .pin-control>label{min-height:27px;min-width:0}
+#fields .pin-control>label:has(select){align-items:center}
+#fields .pin-control>label>select{min-width:0;margin-left:auto}
+#fields .pin-control>label>input{flex:none}
+#fields .pin-control .parameter{min-width:0}
+#fields .pin-star,#fields .pin-reset,#fields .pin-jump{
+  background:transparent;
+  border:0;
+  border-radius:7px;
+  min-height:28px;
+}
+#fields .pin-star,#fields .pin-reset{width:28px;color:#99b3bf}
+#fields .pin-star svg{width:16px;height:16px;stroke-width:1.65}
+#fields .pin-star[aria-pressed=true]{color:var(--aqua)}
+#fields .pin-star[aria-pressed=true] svg{fill:currentColor}
+#fields .pin-star:hover,#fields .pin-reset:hover,#fields .pin-jump:hover{
+  background:#71f2df13;
+  color:var(--aqua);
+}
+#fields .pin-control:has(select) .pin-star{margin-top:2px}
+#fields .pin-board,#fields .pin-favorites{display:grid;gap:13px;min-width:0;grid-template-columns:minmax(0,1fr)}
+#fields .pin-title{display:flex;align-items:center;gap:8px;color:#e3f9fb;margin:3px 0 0}
+#fields .pin-title:first-child{border:0;padding-top:0}
+#fields .pin-count{
+  border-radius:12px;
+  font-size:11px;
+  padding:2px 7px;
+  background:#71f2df16;
+  font-variant-numeric:tabular-nums;
+  color:var(--aqua);
+}
+#fields .pin-note{max-width:39ch}
+#fields .pin-changes{display:grid;gap:3px}
+#fields .pin-change{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 30px;
+  align-items:center;
+  gap:6px;
+  padding-bottom:3px;
+}
+#fields .pin-change+.pin-change{border-top:1px solid #bbeaff13;padding-top:5px}
+#fields .pin-jump{
+  flex-wrap:wrap;
+  justify-content:space-between;
+  padding:6px;
+  text-align:left;
+  font-size:13px;
+  font-weight:500;
+  gap:3px 14px;
+}
+#fields .pin-values{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:5px;
+  color:#b1c8d4;
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+}
+#fields .pin-arrow{color:#96acb8}
+#fields .pin-to{color:var(--aqua)}
+#fields .pin-color{display:inline-flex;align-items:center;gap:4px}
+#fields .pin-color::before{
+  content:'';
+  width:11px;
+  height:11px;
+  background:var(--sample);
+  box-shadow:inset 0 0 0 1px #ffffff42;
+  border-radius:3px;
+}
+#fields .pin-reset{background:#ffffff0a}
+#fields .pin-reset svg{width:15px;height:15px}
+@media(pointer:coarse){
+  #fields .pin-star,#fields .pin-reset{width:32px;min-height:32px}
+  #fields .pin-control{grid-template-columns:32px minmax(0,1fr)}
+  #fields .pin-change{grid-template-columns:minmax(0,1fr) 32px}
+}

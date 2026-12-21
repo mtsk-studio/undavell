@@ -1,0 +1,306 @@
+# Build and reuse a water look
+
+Start with **Game → Open Sea → Clear** at noon. Open **Customize**. To compare finishes on the same waves, enable **Keep waves and course** before changing styles.
+
+- Press `/` with the panel open and the cursor outside a text or number field. Search by label or setting name, such as `glintLimit`. Enter jumps to the first result. Escape clears the search. Results follow the current scene, lighting and wave model.
+- Type a value beside a slider and press Enter. Studio shows percentages where the API uses ratios, so 75% becomes `0.75`.
+- Use the undo and redo arrows or Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. History keeps up to 40 settings edits in this session. A slider drag counts as one edit. Camera moves and playback time are separate.
+
+On a wide display, drag the divider or focus it and press Left or Right. Hold Shift for a larger step. Press Enter or double-click to reset the width. Use the button beside **My looks** to float the inspector over a full-width view. The browser remembers the layout locally when storage is available. On compact screens use the section picker and expand the drawer for long lists.
+
+## Compare two finishes
+
+1. In **Material → Optical recipe**, choose **Blue water**. In **Mix**, choose **Capture A**.
+2. Switch to **Jade**. Adjust **Red absorption** for cooler depths, **Reflection warp** for reflected shapes and **Glint softening** to tame bright points. Choose **Capture B**.
+3. Choose **Appearance** and try 35% B. **Use A** and **Use B** recall the selected group. **Motion** blends wave and wake settings. **Lighting** blends light and atmosphere settings. **All three groups** combines them.
+4. Save the result in **My looks** or use **Save JSON** to move it between projects. Open **Compare A and B** to drag a split over two matched views or save a split PNG. Closing the comparison returns to your original playback position. Project files retain A and B. A saved look contains the resulting values.
+
+```js
+import { water, recipe, waterMaterials, blendWater } from 'undavell'
+
+const a = recipe('ocean', 'game', 'day', { ...waterMaterials.blue, hour: 12 })
+const b = { ...a, ...waterMaterials.jade, mirrorWarp: 0.8, glintLimit: 0.55 }
+const sea = water(document.querySelector('canvas'), a)
+sea.set(blendWater(a, b, 0.35, 'finish'))
+```
+
+`blendWater` takes two complete settings objects and returns a patch. Use 0 for A and 1 for B. Scopes are `finish`, `motion`, `lighting` and `all` (default). The patch leaves the style ID, scene, wave model, physics mode, time, weather selection, painted map and boat route unchanged. Apply a material alone with `sea.set(waterMaterials.pearl)`. Available keys are `clear` (Original), `blue`, `jade`, `slate`, `amber` and `pearl`. Original restores the optical recipe while keeping your base colors and foam controls.
+
+## Shape the waves and weather
+
+In **Motion**, try **Swell direction offset** at 30° and **Current direction offset** at −15°. Tune the five wave sizes from 32 m swells down to 0.5 m wavelets. Each gain runs from 0 to 2×, with 1× neutral. With FFT active, **Peak wavelength** shifts the dominant wind waves and **Peak emphasis** concentrates their energy. Keep the wave seed fixed when comparing changes.
+
+**Weather → Daily weather schedule** has eight three-hour slots starting at midnight. Each takes a named weather condition. Try this one-minute day starting at 06:00.
+
+```js
+sea.set({
+  hour: 6, cycle: 60, weatherCycle: true,
+  weatherTrack: ['clear', 'breeze', 'clear', 'windy', 'rain', 'storm', 'overcast', 'clear'],
+  weatherEase: 1.5, windResponse: 0.8
+})
+// Return to a fixed noon with clear weather.
+sea.set({ hour: 12, cycle: 0, weatherCycle: false, weather: 'clear' })
+```
+
+**Transition time** scales the weather blend (0.1–8×). **Wave response** scales weather-driven wave changes (0–2×). Disable **Follow schedule** for manual weather. Setting `cycle: 0` alone stops the clock at the configured hour.
+
+### Tune Silver passage
+
+Choose **Cinematic → Open Sea**, **Storm** and **13:00**. In **Customize → My looks → Studio presets**, select **Silver passage** with **Keep waves and course** off. Start from an unedited scene for the exact recipe. To keep your existing swell and boat route instead, enable the lock before applying the look. Loading the preset preserves your clock and weather.
+
+- In **Lighting → Storm lighting**, lower **Storm light offset** to **−4°**. In a full storm this places the bright opening about 6.5° above the horizon. Use **Sun direction** to move it sideways. The opening follows the storm front independently of midday sun height.
+- Set **Cloud opening** to **0.47×** to concentrate the backlight. Use **Sun path width** for the width of the highlights on water and **Glint softening** under Material for the brightest individual reflections.
+- Set **Sky color** to `#395569` and **Storm sky color mix** to **69%**. This tints the overcast sky and air while preserving the separate color of direct light. The mix is most visible under Storm.
+- In **Weather**, set **Mist density** to **96%** and **Mist height** to **0.58×**. Lowering the layer keeps distant terrain readable above the fog. Look out across the surface to see it build up beyond 12 m.
+
+These four settings work on every Open Sea style. They can be keyframed or blended with the Lighting scope. The first three fade with storm strength. Mist height also works in clear weather. Inherited lighting bypasses the Studio atmosphere. The settings change the light and the apparent depth of the air. They leave wave motion and the hull simulation alone.
+
+The preset also uses a 0.46 m base swell, a +83° swell direction offset from the wind and 90% Cross ripples. Storm weather increases the live wave amplitude and whitecaps. To test the surface without the boat or rocks, disable **Kestrel trawler** and **Strait cliffs**. Both are preview objects.
+
+### Tune Atlantic daylight
+
+Start with a fresh **Real-world → Open Sea**. In **Studio presets**, choose **Atlantic daylight**. Use **Breeze**, **14:30** and **High** to reproduce the daylight study. The preset leaves your time, weather, quality and camera alone. Switch off **Keep waves and course** if you want to load the swell settings too.
+
+The starting values for the three extra controls are **Cross ripples 96%**, **Wind patch size 0.72×** and **Cloud height 410 m**. Try these changes one at a time in any Open Sea style.
+
+1. In **Motion**, keep **Fine ripples** above zero. Raise **Surface → Cross ripples** to break up parallel highlights. Compare the result at a low angle.
+2. From above, raise **Wind patches** in **Surface**, then adjust **Wind patch size** to spread the rougher areas across the water. Keep the wave seed fixed.
+3. In Studio lighting, raise **Weather → Cloud height** above zero. Move the sun and watch the upper cloud layer cast shadows on the water. Zero restores independent shading. The projection excludes cloud towers and is inactive with inherited lighting.
+
+These three shading controls leave the wave geometry and boat physics unchanged. The preset also changes the swell direction, amplitude and seed, so a floating boat will move differently. For a lighter preview, set **Cross ripples** and **Cloud height** to zero. The renderer skips both effects when unused. An animated Cross ripples track keeps the ripple calculation available as its value passes through zero.
+
+## Test a moving wake
+
+In **Customize → Physics → Wake trails**, start at 100% strength, 9 seconds, 1× spread and 35% drift. Try a slow turn in Open Sea with the cliffs off. Stop the boat and watch the older foam broaden. Raise drift on water with a current, or set it to zero to isolate the route. Try 125% strength and 14 seconds on the same course to compare.
+
+In other scenes, choose a ball or crate in Physics. Let it settle, then drag it sideways near the surface. Lifting a prop clear of the waves breaks the trace. If physics is off, switch it on first.
+
+Changing strength to zero clears stored trails and returns boats to their immediate wake. Lowering duration while playing retires older foam. Extending it again records a longer trail as you continue to move. Each control can be pinned, animated or blended in Motion.
+
+Use a project to capture the existing trail on the automatic route. The camera, route and foam at the saved time can then open together. Manual steering, floating objects and external controllers restart separately. A settings export carries the four values. To follow your own character or paddle, [register a point in world coordinates](../README.md#wake-trails).
+
+## Paint color by depth, crest or angle
+
+In **Material → Color ramp**, start with **Island lagoon** for a depth map, or use **Swell crests** to color the moving water. Try **Ink bands** in Anime and turn **Ramp influence** down for softer shading. The ramp changes the water pigment before the reflection, light and foam are added. This preserves a night sky, rain, the shadowed side of a swell and the glints on top. Underwater lighting has separate controls.
+
+1. Choose a source. **Depth** follows the optical depth in metres. Add a shelf or map to see a gradient across the water. On a tank it runs down the sides from the moving top. **Wave height** uses signed metres from the mean plane. **Slope** uses rise over run. **View angle** runs from zero looking squarely at the local surface to one at grazing angles.
+2. Set **From** and **To**. Values outside this range hold the nearest endpoint. Use **Smooth**, **Linear** or **Bands**.
+3. Drag a stop, select it in the menu below the strip, or type an exact position. Use **Add color** or double-click the strip to insert a color. The endpoints stay fixed. There is room for two to eight stops.
+4. Change the color or type six hex digits. Choose **Reverse** to swap the order. Animate `rampAmount` in **Timeline**. Choosing **Off** removes the palette and restores the surface's usual colors.
+
+```js
+import { waterRamps, rampColor } from 'undavell'
+
+const palette = { ...waterRamps.lagoon, max: 9 }
+sea.set({ colorRamp: palette, rampAmount: 0.68 })
+const swatch = rampColor(palette, 2.4) // Unlit color at 2.4 metres
+```
+
+Mix blends ramps with the same source. When switching between two different sources it fades the first out and brings the second in. Animate **Ramp influence** to vary the strength without changing the shader. Smooth and linear ramps usually use a cached gradient. Bands or any two stops closer than 2.5% of the strip select direct evaluation for sharp edges. Switching paths can compile a shader on first use. Choose **Off** to skip the surface calculation entirely.
+
+## Draw a winding channel
+
+Outside Glass Tank, choose **Shape a channel** in **Paint** or **Zones**. Drag a point to move a bend or drag its gold handle to change the full width. Double-click a line to add a point. Use two to nine points, each with its own depth and signed speed. Choose **Water** to preview the result. An outside depth of zero cuts out dry banks. A positive value makes shallows.
+
+**Apply channel** replaces the painted map. Clear **Create matching currents** to keep existing zones. **Fit water to map bounds** sets a rectangular footprint. **Use this bed underwater** links the floor to the map. Save a project before replacing work you want to keep. **Save path** writes the guide by itself. The project also keeps the active guide until the grid is repainted. Undo the paint to recover its guide.
+
+```js
+import { waterChannel } from 'undavell/bake'
+
+const inlet = waterChannel({
+  points: [
+    { x: -18, z: 10, width: 4, depth: 2, speed: 1.2 },
+    { x:  -3, z: 18, width: 7, depth: 4, speed: 0.8 },
+    { x:  16, z: 14, width: 16, depth: 9, speed: 0.4 }
+  ],
+  bounds: [-26, 0, 26, 32], resolution: 192,
+  smooth: 0.9, bank: 0.82, background: 0.35,
+  fit: true, currents: true, link: true
+})
+sea.set(inlet)
+```
+
+This builds the depth samples and optional current zones once. The runtime needs only the standard water settings. The surface remains horizontal on average. Provide your terrain in the host world. `shoreFade` softens the edge of a cutout in the last few centimetres of depth. It defaults to 0.065 metres. Maps with no dry samples skip that extra transparency.
+
+## Measure water
+
+Open **Island channel** and choose **Shore → Measure water**. A shallow-looking bank can still have a deep collision floor if **Depth map drives seabed** is off.
+
+1. Drag a line across the water. Move A or B to adjust it, or enter exact coordinates in metres with **X / Z**. Use **Fit** to frame the line.
+2. Switch between **Water depth**, **Waves**, **Current** and **Slope**. Move along the graph or focus it and press Left or Right. Compare **Optical** with **Floor**. **Column** includes the rise and fall of the waves.
+3. Choose **Play** to watch the readings change or stay paused for a fixed snapshot. **CSV** saves the current 129 samples with all readings, regardless of the selected graph.
+
+```js
+import { waterSection, sectionCSV } from 'undavell/bake'
+
+// Sample the bend in the winding channel example above.
+const section = waterSection(sea, { from: [-3, 9], to: [-3, 27], samples: 129 })
+if (section.shallowest) console.log(section.shallowest.depth, section.fastest.speed)
+const csv = sectionCSV(section)
+```
+
+The query takes one snapshot of a running canvas or Three.js surface. It samples both endpoints and the line between them at equal intervals. Choose 2–1,025 samples, default 129. Recheck narrow features with closer spacing. Sample sparingly during playback.
+
+| Reading | Meaning |
+| --- | --- |
+| `optical`, `bed` | Color depth and collision floor depth in metres below still water |
+| `height`, `depth` | Signed wave elevation and current water column in metres. The column is `max(0, bed + height)` |
+| `slope` | Surface tilt in degrees. The color ramp's slope source uses rise over run instead. |
+| `speed`, `along`, `across` | Local zone flow in m/s. Along points toward the end. Across points along (−ΔZ, ΔX). Reversing the line flips both signs. |
+
+Dry samples keep their positions and have blank measurement fields in CSV. The three extrema are `null` for a dry line. If `section.unresolved` is positive, some steep wave positions are approximate. Check those rows' `converged` values. The sample excludes fine shading ripples and the flow excludes wave motion.
+
+## Light the underside of a wave
+
+In **Project**, open **Azure reef** and try the saved underwater views. Look up to see the patch of sky change with the wave slopes. In **Dive**, raise **Caustic focus** (`causticFocus`) to concentrate light on the floor or **Beam spread** (`shaftSpread`) to widen the shafts. **Floor texture** (`bedGrain`) controls fine sediment contrast. Set **Particle rise** (`particleDrift`) to zero for suspended particles or below zero for sinking flecks. Use **Swimming speed** (`schoolSpeed`) and **School spacing** (`schoolSpread`) to direct the fish independently of wave speed.
+
+These cues approximate refraction, depth loss and lighting. The linked floor follows the depth grid. Its fine grain is decorative. A moving camera, the sky and the sun angle affect the underwater view. A dim, deep scene may show little direct light. Check both a low sun and a bright midday before choosing the exposure.
+
+## Paint the shallows
+
+Outside Glass Tank, open **Paint → View from above**. Start with **Beach**, paint a channel with **Deeper**, then soften the edges with **Smooth**. Drag on the map or use arrow keys and Space. Right increases X and up increases Z. **Dry cutout** clips water at zero depth. Your project supplies the ground. **Restore** paints the base optical depth. **Clear** removes the map and returns to the shelf or constant depth.
+
+Both renderers use bounds `[xMin, zMin, xMax, zMax]` in metres. Rows run from low to high Z with X increasing across each row. A map overrides the shelf and uses `depth` outside its bounds. Enable `bedFollowsDepth` in **Shore** to use mapped relief for the dive floor. With the link off, the separate floor depth applies. Tune `shoreRange` in metres and `shoreDamping` from 0 to 1 to reduce wave height on the bank. Global wave dispersion still uses `bedDepth`.
+
+Use **Paint on water** to sculpt on the preview. **Map files & resolution** accepts a grayscale image or an exact depth JSON. Use JSON for round trips. PNG stores 256 gray levels and needs a matching depth scale when imported.
+
+```js
+const paint = { width: 2, height: 2, bounds: [-5, 0, 5, 10], data: [0, 1, 4, 8] }
+sea.set({ depthPaint: paint }) // Saved in settings and JSON
+const saved = sea.settings.depthPaint
+sea.setDepthMap({ ...paint, data: new Float32Array([1, 2, 5, 8]) })
+sea.set({ depthPaint: saved }) // Explicitly restore the same saved painting
+```
+
+- **Saved painting** accepts 2–256 samples per side. Studio starts at 96 × 64. Use `sea.set({depthPaint: null})` to remove it.
+- **Runtime grid** accepts 1–4096 samples per side. `setDepthMap` copies its Float32Array and overrides the painting across unrelated edits. Resubmit after terrain changes. `setDepthMap(null)` clears the active grid while preserving the saved setting. Reapply `depthPaint` to display it again.
+
+## Open a working project
+
+Use **Customize → Project → Try an example project**. Start with **Sunset inlet** for a lighting comparison, **Island channel** for local currents, **Azure reef** for a linked seafloor or **Storm passage** for a weather animation. These are ordinary, editable projects. The active preview quality is retained.
+
+| What to keep | How to save it | What comes back |
+| --- | --- | --- |
+| Water settings | Save JSON or My looks | The resulting look, including authored depths, zones and animation tracks |
+| Editable session | Project → Save project | Settings, active channel guide, reset values, current view, up to twelve named views, A and B, pins, timeline position and playback |
+| A review clip | Project → Render image or clip | A still, a WebM movie or a ZIP of frames |
+| A portable surface | Export → GLB | An Open Sea patch with UVs and optional animated morph targets |
+| A material for another renderer | Export → Maps | Linear images, optional matching flat GLB, source settings and decoding instructions |
+
+A project ends in `.undavell.json`. Open it in **Project**. Use **My looks** for a plain water JSON file. Draft storage is local and optional. Download a file before clearing site data or moving to another device. Temporary splashes, loose test props, manual steering and undo history restart on load. The built-in voyage, clock and weather state are saved.
+
+Pin controls you adjust together. The **Pins** section lets you edit them in one place, review changed settings and reset a value without replacing the rest of the water.
+
+## Animate a change
+
+1. In **Timeline**, try a storm, sunset or tide. Choose the track you want to edit. Pause, move the playhead, add a key and change its value or drag its diamond. Set the easing for the segment departing that key.
+2. Turn on automatic keying to record inspector edits to supported settings. Move the playhead between edits. Mute a track to compare against the underlying setting. **Keep this frame** turns the current track values into a static look.
+3. Choose once, repeat or ping-pong playback. Changing duration scales all key times. Tracks can animate numbers and colors. A keyed weather channel takes precedence while unrelated weather channels continue to run.
+4. Save two views in **Project**. Render between them at a fixed frame rate, independent of the speed of the interactive preview. A movie requires a supported WebCodecs encoder. For transparency choose PNG, including a PNG sequence if needed. WebM uses an opaque background. Long sequences use memory, so begin with a short test.
+
+```js
+import { timelineKeys } from 'undavell'
+
+sea.set({ timeline: {
+  enabled: true, duration: 8, mode: 'pingpong',
+  tracks: [{ key: 'reflection', muted: false, points: [
+    { time: 0, value: 0.48, ease: 'smooth' },
+    { time: 8, value: 0.91, ease: 'linear' }
+  ] }]
+} })
+sea.seekTimeline(3)
+sea.playTimeline(true)
+```
+
+Use `timelineKeys` for the current list. A timeline supports 1–600 seconds, up to 32 tracks and 64 keys per track. Seeking changes the parameter animation. Wave time and live interactions have their own state. On the standalone canvas use `sea.capturePlayback()` and `sea.restorePlayback(snapshot)` with matching settings to recall a viewpoint's playback.
+
+## Place a local current
+
+Open **Zones** and draw a directed path. Drag the ends to place it, then adjust the bends. Set the width, fade, tint, roughness, surface foam and speed independently for each path. Stack up to eight paths. Hide or reorder them to compare their effect. **Drift props** is opt-in.
+
+```js
+sea.set({
+  zones: [{
+    name: 'Inlet', enabled: true, x0: -2, z0: 3, x1: 4, z1: 19,
+    radius: 3.5, radius1: 5, feather: 0.6, speed: 0.85, speed1: 0.4,
+    bend0: 0.55, bend1: -0.35, opacity: 0.9,
+    tint: '#79d7c5', tintStrength: 0.19, roughness: 1.2, foam: 0.12
+  }],
+  zoneDrift: 0.5
+})
+const current = sea.flowAt(1, 11)
+```
+
+Endpoints and radius use world metres on the XZ plane. The zone takes a **radius**, half the **width** used by the channel guide. Optional `radius1` and `speed1` taper the end. The two bend values range from −1.5 to 1.5. With both at zero the path is straight. Positive speed runs from start to end in metres per second. Negative speed reverses it. These masks move surface detail and can drive lightweight bodies. They do not conserve volume or calculate downhill flow.
+
+## Transfer just the parts you need
+
+```js
+import { mountControls, waterPatch, terrainDepth } from 'undavell'
+
+// sea is a mounted Undavell canvas or Three.js water controller.
+const editor = mountControls(sea)
+const look = await file.text() // A selected project or water JSON
+editor.load(look, 'finish')
+sea.set(waterPatch(look, 'motion'))
+editor.refresh()
+
+// Three.js terrain is sampled once. Rebuild only when it changes.
+const depthPaint = terrainDepth(THREE, terrain, { resolution: 128, maxDepth: 18 })
+sea.set({ depthPaint, bedFollowsDepth: true, shoreDamping: 0.8, shoreRange: 3 })
+console.log(sea.depthAt(1, 3), sea.bedDepthAt(1, 3))
+// Call editor.dispose() when the controls are no longer needed.
+```
+
+The default transfer `water` combines `finish` and `motion` and leaves world placement, host lighting, camera, quality, physics and weather alone. Select `zones`, `map` or `timeline` to transfer those separately. `scene` replaces the complete water settings. Use world coordinates appropriate to your project before importing a map or current.
+
+`terrainDepth` records the highest triangle at each XZ sample relative to water at Y = 0. Pass just the terrain, omitting bridges, roofs and boats. A single height per sample cannot represent overhangs. Choose 64 or 128 samples on the long side to begin. Inspect the result near narrow banks before raising resolution to 256. The mesh remains under your control.
+
+## Bake maps for another renderer
+
+**Export → Maps** holds the current sea state and temporarily pauses the main preview. Play or scrub the small preview, select the images and save a ZIP. Closing Maps restores the previous playback state. A still uses the moment shown on the scrubber. A loop starts at the held settings and fits each wave's frequency to a whole number of cycles. Use a longer loop to preserve more slow motion.
+
+- **World patch** keeps the local wet area, banks and directed flow. Use **Fit** for the painted area or specify a square by centre X, centre Z and side length in metres. Half a sample lies on either side of each pixel centre.
+- **Seamless tile** repeats in X and Z. The wave directions and wavelengths adjust to the chosen size. Use a side of at least 48 metres for open sea, or try 96 metres for long swells. Local terrain and zones are deliberately omitted. The preview shows two repeats along each axis.
+- **Filter fine detail** fades waves too small to resolve in the exported image. Turn it off to sample the unfiltered base waves. Large files use a smaller, labelled preview capped at 128 pixels. The export uses the chosen resolution. An EXR sequence costs roughly twice the raw memory of a PNG sequence.
+- **Matching GLB grid** adds a flat square at the correct centre, with UVs spanning the patch and up to 128 segments per side. Apply the displacement once. An animated GLB from the separate GLB tab already contains moving geometry.
+
+Start with **Island channel**, world patch, 128 pixels, still, EXR, all four maps and a grid. For a repeating asset try **Storm passage**, seamless tile, 48 m, 128 pixels, 4 seconds, 12 fps and PNG. Load images as **Non-Color** or linear data. Use `manifest.json` for the units, sample coordinates, frame timing and channel conversion. For 16-bit PNG read each normalized RGB channel as `sample * scale + bias`. EXR contains the values directly. glTF uses +Y up, U increases with X and the top row is the lowest Z. When converting the model to another coordinate system also transform its displacement vectors.
+
+| Image | R | G | B |
+| --- | --- | --- | --- |
+| displacement | X offset, m | Y offset, m | Z offset, m |
+| normal | X | Z | Y, up |
+| masks | Foam potential | Optical depth, m | Wet coverage |
+| flow | Local X velocity, m/s | Local Z velocity, m/s | Roughness multiplier |
+
+The masks contain physical inputs for another material. Your shader supplies lighting, reflections, fine foam and moving object interactions. A sequence freezes weather, keyframed parameters and local masks at the start and advances the wave phases. There is one flow image per patch. The loop samples the interval from zero to just before its duration, with no duplicate end frame.
+
+```js
+import { waterMaps, mapInfo, encodeWaterMap, mapGrid } from 'undavell/bake'
+
+const plan = waterMaps(sea.settings, {
+  time: sea.time, x: 0, z: 0, resolution: 128, size: 48, tile: true, loop: 4
+})
+const frame = plan.frame(1 / 12)
+const image = await encodeWaterMap(plan.metadata, frame, 'normal', 'png')
+const { scale, bias } = mapInfo(plan.metadata, 'normal', 'png')
+const flatGLB = mapGrid(plan.metadata)
+```
+
+Import `undavell-bake.js` directly in a browser module if you are using the portable files. Both methods keep the encoders separate from the runtime library.
+
+## Choose a performance budget
+
+Under **Surface**, start with Automatic and watch the FPS readout while moving. These standalone budgets assume 100% render resolution.
+
+| Quality | Canvas budget | FFT grid per layer when active |
+| --- | ---: | ---: |
+| Low | 0.65 MP | 32 × 32 |
+| Balanced | 1.35 MP | 64 × 64 |
+| High | 2.50 MP | 128 × 128 |
+| Ultra | 8.29 MP | 128 × 128 |
+
+Automatic starts at Balanced and can reduce canvas detail under load. Ultra increases mesh and image detail over High while keeping the same FFT size. **Render resolution** (`renderScale`, 50–150%) and **Frame rate** (`frameRate`, `'auto'`, `'30'`, `'60'` or `'native'`) apply to standalone playback. Three.js owns its drawing buffer and render loop.
+
+Both renderers support **Mirror resolution** (`reflectionScale`, 25–150%). Lower it first for expensive reflections. Try Standard waves if FFT takes too much CPU time. The standalone canvas caps at 8.29 MP and the mirror at 4.19 MP, subject to device limits. Actual frame rates depend on hardware and scene complexity.

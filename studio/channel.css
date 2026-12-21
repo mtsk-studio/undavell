@@ -1,0 +1,87 @@
+#fields .zone-editor .open-channel,#fields .depth-brush .open-channel{border:1px solid #77e6dd66;color:#b9fff3;background:#21434e88;font-weight:600;min-height:36px}
+#fields .zone-editor .open-channel:hover,#fields .depth-brush .open-channel:hover{background:#23636a}
+.zone-inspector details .zone-slider{margin-top:8px}
+.zone-inspector details>button{margin-top:10px;width:100%}
+#channelEditor{background:#081e2c;color:#edfaff;padding:0;border-radius:20px;border:1px solid #badceb3b;box-shadow:0 24px 94px #00101bbd;max-width:none;max-height:none;width:min(1130px,95vw);height:min(770px,92dvh);font-size:13px;font-variant-numeric:tabular-nums;overflow:hidden}
+#channelEditor[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#channelEditor :is(button,select){min-height:35px;min-width:0;padding:6px 12px;border-radius:9px;border:1px solid #a3d3e338;font-size:13px;background:#132f3e;color:#e8fcff;white-space:nowrap}
+#channelEditor select{font-family:inherit;max-width:100%;cursor:pointer}
+#channelEditor button:hover:not(:disabled){background:#214b5a}
+#channelEditor button:disabled{opacity:.4;cursor:default}
+#channelEditor button[aria-pressed=true]{background:#175155;border-color:#5be2d28c;color:#b1fff0}
+#channelEditor #applyChannel{background:#86f1da;border-color:#a3ffe5;color:#042433;font-weight:700}
+#channelEditor #applyChannel:hover{background:#afffec}
+.course-head,.course-actions,.course-bar,.course-number,.course-buttons,.course-info,.course-files{display:flex;align-items:center;gap:8px}
+.course-head,.course-actions{padding:14px 20px}
+.course-head{border-bottom:1px solid #bbede426}
+.course-head h2{margin:0 auto 0 0;font-size:20px;font-weight:600;letter-spacing:-.5px}
+.course-body{display:grid;grid-template-columns:minmax(0,1fr) 336px;min-height:0}
+.course-space{min-height:0;min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#041724}
+.course-bar,.course-info{padding:10px 14px}
+.course-bar button:nth-child(4){margin-left:auto}
+.course-canvas{position:relative;min-height:0;min-width:0;margin:0 14px;border-radius:12px;box-shadow:inset 0 0 0 1px #c1fafa1a;background:radial-gradient(#294c5799 1px,transparent 1.3px) 0 0 / 18px 18px,#091e2c}
+.course-canvas canvas{position:absolute;inset:0;width:100%;height:100%;display:block;border-radius:inherit}
+.course-water{background:linear-gradient(140deg,#58666c,#253d49)}
+.course-guide{touch-action:none;cursor:crosshair}
+.course-guide:active{cursor:grabbing}
+.course-info{justify-content:space-between;color:#b5d5de;font-size:12px}
+.course-options{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:14px 16px 20px;border-left:1px solid #bbede426;scrollbar-color:#7aa2af77 transparent;display:flex;flex-direction:column;gap:12px}
+.course-options>*{flex:none}
+.course-options .course-number select{flex:1}
+.course-number button{flex:none}
+.course-xy{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.course-field{display:grid;grid-template-columns:minmax(0,1fr) 74px 24px;align-items:center;gap:3px 6px;line-height:1.15;min-width:0}
+.course-field>span{font-size:11px;color:#93bcca}
+.course-xy .course-field{grid-template-columns:auto minmax(0,1fr) 12px}
+.course-xy .course-field:has(label[for^=course-map]){grid-template-columns:minmax(0,1fr) 12px}
+.course-xy .course-field label[for^=course-map]{grid-column:1/-1}
+#channelEditor input[type=number]{border:1px solid #bfdde73b;border-radius:7px;background:#041a27;color:#edffff;width:100%;min-width:0;padding:6px;text-align:right;font:inherit;appearance:textfield}
+#channelEditor input[type=number]::-webkit-inner-spin-button,#channelEditor input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
+#channelEditor input[type=range]{grid-column:1/-1;width:100%;min-width:0;margin:0}
+.course-profile{border-top:1px solid #c1fafa25;display:grid;gap:11px;padding-top:12px}
+.course-profile strong{color:#a4eee1}
+.course-flags{display:grid;gap:3px}
+.course-flags label{display:flex;align-items:center;justify-content:flex-start;gap:9px;cursor:pointer;min-height:30px}
+.course-flags input{accent-color:var(--aqua);margin:0;width:16px;height:16px}
+.course-options summary{cursor:pointer;color:#b1eae6;line-height:2.4}
+.course-options details{border-block:1px solid #c1fafa25;padding:3px 0}
+.course-options details select{width:100%;margin-block:10px}
+.course-options small{display:block;font-size:12px;color:#a9c8d3;line-height:1.5;margin-bottom:9px}
+.course-files{flex-wrap:wrap;gap:6px}
+#channelEditor .course-files :is(button,select){font-size:12px;flex:1;padding-inline:7px}
+#channelEditor .course-files select{min-width:96px}
+.course-actions{border-top:1px solid #bbede426;justify-content:space-between}
+.course-actions>span{font-size:12px;color:#bdd7df;line-height:1.4}
+.course-actions .course-error{color:#ffc695}
+@media(max-width:780px) and (min-height:511px){
+  #channelEditor{width:100vw;height:100dvh;border:0;border-radius:0;padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom)}
+  .course-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,50%) minmax(0,50%)}
+  .course-options{border-left:0;border-top:1px solid #bbede426}
+  .course-canvas{margin-inline:9px}
+  .course-info,.course-bar{padding:7px 10px}
+  .course-info{font-size:11px}
+  .course-head,.course-actions{padding:9px 12px}
+  .course-actions{display:grid;gap:6px}
+  .course-buttons{display:flex;justify-content:flex-end}
+  .course-head h2{font-size:16px}
+  #channelEditor :is(button,select){min-height:36px;padding:5px 9px;font-size:12px}
+  #channelEditor input[type=number]{min-height:36px;font-size:16px}
+}
+@media(max-height:510px){
+  #channelEditor{width:100vw;height:100dvh;border-radius:0;border:0;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
+  .course-body{grid-template-columns:minmax(0,1fr) min(44vw,300px)}
+  .course-head,.course-actions{padding:5px 10px}
+  .course-head h2{font-size:16px}
+  .course-actions>span{font-size:11px}
+  .course-options{padding:9px;gap:8px}
+  #channelEditor :is(button,select){padding:5px 8px;min-height:31px;font-size:12px}
+  .course-bar,.course-info{font-size:11px;padding:5px 9px}
+  .course-canvas{margin-inline:8px}
+}
+@media(max-width:380px){
+  .course-head,.course-bar,.course-number{gap:4px}
+  #channelEditor :is(button,select){padding-inline:6px}
+  .course-head h2{font-size:15px}
+  .course-options{padding-inline:10px}
+  .course-actions>span{font-size:11px}
+}

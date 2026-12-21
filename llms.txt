@@ -1,0 +1,25 @@
+# Undavell Water Studio
+
+> A WebGL 2 water editor and JavaScript runtime for independent canvases and existing Three.js scenes. Settings are portable JSON.
+
+## Integration
+
+- [Studio](https://mtsk-studio.github.io/undavell/): Design water, save JSON and export code.
+- [Integration guide](https://github.com/mtsk-studio/undavell/blob/main/INTEGRATION.md): Examples, transfer scopes, lighting, performance and cleanup.
+- [Usage and credit terms](https://github.com/mtsk-studio/undavell/blob/main/LICENSE): Retain notices and check the terms for redistribution and commercial use.
+- [Settings schema](https://mtsk-studio.github.io/undavell/undavell.schema.json): Numeric ranges and enum values.
+- [Runtime types](https://github.com/mtsk-studio/undavell/blob/main/src/index.d.ts): WaterOptions, WaterSettings, CanvasWater and ThreeWater.
+- [Baking types](https://github.com/mtsk-studio/undavell/blob/main/src/bake.d.ts): Textures, channels and sections.
+
+## Browser ES modules
+
+- [Full runtime](https://mtsk-studio.github.io/undavell/undavell.js): Use water(canvas, settings).controls() for a standalone canvas. It owns animation and resizing.
+- [Smaller runtime](https://mtsk-studio.github.io/undavell/undavell-water.js): Same API with fewer trawler fittings. For a host world, call addWater(THREE, scene, recipe('ocean', 'natural', 'day', {mode:'inherit', boat:false, land:false})). Update once per frame with sea.update(renderer, camera, deltaSeconds) before renderer.render(scene, camera). Use the host WebGLRenderer and perspective camera. Mean water is at Y=0 in metres. Call sea.dispose() on teardown.
+- [Baking module](https://mtsk-studio.github.io/undavell/undavell-bake.js): Use waterMaps, encodeWaterMap, waterChannel and waterSection offline. The runtime exports oceanGLB for geometry.
+
+## Editing rules
+
+- Choose recipe(scene, style, condition, overrides). Scenes are ocean, cove, falls, swamp, oasis and tank. Styles are natural, cinematic (stored as fantasy), game and anime. Use day for a neutral starting condition. Set hour and weather separately.
+- Keep the host camera, lights and controls intact. Use inspectScene for optional bounds before creating water. Use mode 'current' to retain Studio reflections or 'inherit' for the host environment.
+- Apply partial settings with sea.set(patch). Supplying preset resets omitted settings. For a saved look or Studio project, use sea.set(waterPatch(json, 'water')) to transfer finish and motion. Use scope 'scene' only to replace the full configuration.
+- Use sea.settings for user configuration and sea.conditions for live values. Query choices, ranges and timelineKeys before generating controls or tracks. For an optional editing panel use mountControls(sea), refresh it after external edits and dispose it on teardown.

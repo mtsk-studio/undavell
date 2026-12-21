@@ -1,0 +1,52 @@
+/* No blank sidebar remains when the inspector closes. A paint session
+   temporarily borrows the full viewport, including the area under the dock. */
+#dockEditor[aria-pressed=true]{color:#9df7df;background:#85ffe511}
+#panel .panel-head button[aria-label]{margin:0}
+#panel .panel-head #closeTune{margin-right:-4px}
+body:has(#paintViewport[open]) #ocean{width:100vw!important;height:100dvh!important}
+#panelGuide{position:fixed;top:0;height:100dvh;width:1px;background:#88f5df;color:transparent;z-index:21;pointer-events:none}
+#panelGuide::after{content:attr(data-size);position:absolute;top:46%;right:8px;background:#092739;border:1px solid #7cc4c5;padding:6px 12px;white-space:nowrap;color:#d6fff6;font-size:13px;border-radius:9px}
+#panelResize{position:absolute;inset:0 auto 0 0;z-index:2;width:11px;cursor:ew-resize;touch-action:none}
+#panelResize::after{content:"";position:absolute;top:47%;left:3px;border-radius:4px;width:3px;height:44px;background:#c2f7ff55}
+#panelResize:is(:hover,:focus-visible)::after{background:#84efdd}
+#panelResize:focus-visible{outline-offset:-2px;border-radius:6px}
+#panel #compactSection optgroup{color:#b0cddd;background:#092331}
+#panel #compactSection option{color:#f0ffff;background:#092331}
+body.panel-docked:has(#panel:not([hidden])):not(:has(#paintViewport[open])){
+  --rail:var(--editor-width);
+  --work-width:calc(100vw - var(--rail));
+  --pad:clamp(20px,2.2vw,44px);
+}
+body.panel-docked #panel{inset:0 0 0 auto;width:var(--editor-width);height:100dvh;max-height:none;padding:18px 20px 14px 22px;gap:12px;
+  border:0;border-left:1px solid #b8f4ff30;border-radius:0;backdrop-filter:none;
+  background:linear-gradient(160deg,#0c2b3b,#061e2c 64%,#061a27);box-shadow:-4px 0 22px #00172225;overflow:hidden}
+body.panel-docked #panel #fields,body.panel-docked #panel #toolMatches{flex:1;min-height:0}
+body.panel-docked #panel #tabs{padding:4px;background:#0318258c;border-radius:14px}
+body.panel-docked #panel #tabs button{font-size:12px;min-height:32px}
+body.panel-docked #panel .foot{border-top:1px solid #c8f6ff20}
+body.panel-docked #panel .panel-head{gap:5px}
+body.panel-docked #panel .panel-head button[aria-label]{width:36px;min-height:36px;height:36px}
+body.panel-docked #panel .parameter input[type=range]{height:21px}
+body.panel-docked :is(#ocean,.shade){width:var(--work-width,100%)}
+body.panel-docked header{right:calc(var(--pad) + var(--rail,0px))}
+body.panel-docked #day{right:calc(var(--pad) + var(--rail,0px))}
+body.panel-docked #cameras{right:calc(var(--pad) + var(--rail,0px) + 110px)}
+body.panel-docked:has(#panel:not([hidden])) .hint{display:none}
+body.panel-docked:has(#panel:not([hidden])) #swim{top:auto;bottom:var(--pad);left:auto;right:calc(var(--pad) + var(--rail,0px));transform:none}
+body.panel-docked:has(#panel:not([hidden])) .picker h1{font-size:clamp(30px,3.1vw,52px)}
+body.panel-docked.narrow-preview:has(#panel:not([hidden])) .brand span{display:none}
+body.panel-docked.narrow-preview:has(#panel:not([hidden])) .brand svg{width:32px}
+body.panel-docked.narrow-preview:has(#panel:not([hidden])) nav{gap:8px}
+body.panel-docked.narrow-preview:has(#panel:not([hidden])) nav>.pill{padding-inline:13px;height:42px;font-size:13px}
+body.panel-docked.narrow-preview:has(#panel:not([hidden])) nav .group button{width:35px;min-height:36px}
+body.panel-docked.narrow-preview:has(#panel:not([hidden])) #swim{bottom:calc(var(--pad) + 62px)}
+@media(max-height:780px){
+  body.panel-docked #panel{padding-block:13px 10px;gap:8px}
+  body.panel-docked #panel #tabs button{min-height:28px}
+}
+@media(max-height:700px){
+  body.panel-docked #panel #tabs,body.panel-docked #panel h2{display:none}
+  body.panel-docked #compactSection{display:block;flex:1;min-width:0;max-width:none;border:1px solid #9cf5e55e;border-radius:10px;
+    background:#b5f6ed;color:#073b42;font:600 14px "Segoe UI",sans-serif;height:37px;padding:3px 8px;cursor:pointer}
+  body.panel-docked #panel .foot{padding-top:3px}
+}

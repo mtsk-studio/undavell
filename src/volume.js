@@ -1,0 +1,214 @@
+import {rampGLSL} from './ramp.js'
+import {view,waveSurface} from './optics.js'
+import {mediumGLSL} from './passage.js'
+
+// The edge samples match the surface grid, including the last point of each row.
+// Faces share the displacement function with the top to keep the waterline sealed.
+export function shell(cols,rows){
+  const vertices=[],indices=[]
+  function pair(a,b,normal,i){
+    const k=vertices.length/6
+    vertices.push(...a,...normal,...b,...normal)
+    if(i)indices.push(k-2,k-1,k,k,k-1,k+1)
+  }
+  for(const sign of [-1,1]){
+    for(let i=0;i<=cols;i++){
+      const x=i/cols-.5
+      pair([x,0,sign*.5],[x,1,sign*.5],[0,0,sign],i)
+    }
+    for(let i=0;i<=rows;i++){
+      const z=i/rows-.5
+      pair([sign*.5,0,z],[sign*.5,1,z],[sign,0,0],i)
+    }
+  }
+  for(let i=0;i<2;i++)pair([i-.5,0,-.5],[i-.5,0,.5],[0,-1,0],i)
+  return {vertices:new Float32Array(vertices),indices:new Uint32Array(indices)}
+}
+
+export const wallVertex=waveSurface+`
+layout(location=0) in vec3 pos;
+layout(location=1) in vec3 attr;
+uniform float bedDepth;
+out vec3 world,face;
+out float surfaceY;
+void main(){
+  vec2 uv=pos.xz*vec2(width,areaLength)+vec2(centerX,centerZ);
+  vec3 p,tx,tz;
+  float compression;
+  displace(uv,p,tx,tz,compression);
+  surfaceY=p.y;
+  world=vec3(uv.x,mix(-bedDepth,p.y,pos.y),uv.y);
+  face=attr;
+  gl_Position=project(world);
+}
+`
+
+export const wallFragment=view+rampGLSL+`
+uniform float reflection;
+`+mediumGLSL+`
+in vec3 world,face;
+in float surfaceY;
+uniform vec3 waterTint,shoal,deep,foamTint;
+uniform bool tankLife;
+uniform float bedDepth,width,areaLength,centerX,centerZ,transmission,bubbles,shafts,caustics,clarity;
+uniform float foam,brushScale,brushFlow,paintBreaks,detail;
+out vec4 color;
+float dust(vec2 point,float seed){
+  vec2 cell=point*vec2(4.,2.8);
+  float lane=hash(vec2(floor(cell.x),seed));
+  cell.y-=t*(.29+lane*.8);
+  vec2 id=floor(cell);
+  float q=hash(id+seed);
+  vec2 local=fract(cell)-.5;
+  local.x+=.18*sin(q*310.+t*.97)+.21*(lane-.5);
+  local.y=local.y*1.4+.3*(q-.5);
+  float r=.017+.049*pow(q,4.);
+  float aa=clamp(fwidth(local.y)*.4,.008,.08);
+  float d=length(local);
+  float line=1.-smoothstep(.0,aa+.22*r,abs(d-r));
+  float shine=1.-smoothstep(.0,aa+.65*r,length(local-vec2(-.36,.47)*r));
+  return step(.37,q)*(.42*line+.8*shine)*(.47+q*.53);
+}
+
+// A few near bubbles, in wall-local metres. Give each rising column a
+// different velocity and keep the outline inside its moving grid cell.
+float pearls(vec2 p){
+  float lane=hash(vec2(floor(p.x),26.));
+  p.y-=t*(.17+.24*lane)+lane*7.;
+  float q=hash(floor(p)+12.);
+  vec2 v=fract(p)-.5;
+  v.x+=.14*sin(24.*q+t*1.24)+.37*(lane-.5);
+  v.y+=.37*(q-.5);
+  float size=.036+.087*lane*lane;
+  float aa=clamp(max(fwidth(p.x),fwidth(p.y))*.6,.002,.12);
+  float edge=1.-smoothstep(.12*size,.23*size+aa,abs(length(v)-size));
+  float glint=1.-smoothstep(.21*size,.37*size+aa,length(v-vec2(-.41,.46)*size));
+  float fade=1.-smoothstep(.5*size,1.62*size,aa);
+  return step(.64,q)*fade*max(glint,edge*clamp(.53+.37*v.y/size,.23,.88));
+}
+void main(){
+  vec3 ray=normalize(world-eye);
+  if(dot(face,ray)>=0.)discard;
+  vec3 local=world-vec3(centerX,-bedDepth*.5,centerZ);
+  vec3 halfSize=.5*vec3(width,bedDepth,areaLength);
+  vec3 dir=refract(ray,face,ior==1.333?.751:1./ior);
+  vec3 exit=(halfSize-sign(dir)*local)/max(vec3(.0001),abs(dir));
+  float path=max(.0,min(exit.x,min(exit.y,exit.z)));
+  vec3 through=local+dir*path;
+  float below=max(.0,surfaceY-world.y);
+  waterPigment(below,surfaceY,face,-ray);
+  float h=clamp(below/max(.001,bedDepth+surfaceY),0.,1.);
+  float floorY=max(.0,bedDepth+world.y);
+  float side=abs(face.x);
+  float u=mix(local.x,local.z,side);
+  float span=mix(width,areaLength,side);
+  vec2 uv=vec2(u,world.y);
+  float slope=dot(light.xz,mix(vec2(1.,0.),vec2(0.,1.),side));
+  float shade=.85+.15*dot(face,light)-.085*side;
+  float attenuation=exp(-(.73*below+.21*path)/max(.5,clarity));
+  vec3 body=mix(deep*.74,mix(waterTint,shoal,.49),attenuation);
+  body=dyeWater(mix(body,deep,.66*pow(h,1.34)));
+  vec2 beam=vec2(u+.42*slope*below,.17*below);
+  float noise=grain(vec2(.072,.1)*beam+vec2(.015*t,.31));
+  float rayA=grain(beam*vec2(.48,.04)-vec2(.026*t,0.));
+  float rayB=grain(beam*vec2(.134,.087)+vec2(.019*t,.66));
+  float rays=pow(max(0.,.64*rayA+.75*rayB+.54*noise-.42),3.);
+  body+=vec3(.31,.59,.63)*rays*shafts*exp(-below*.39);
+  vec2 lookup=through.xz*.129;
+  vec2 shift=texture(field,uv*.04+t*.014).rg-.5;
+  float net=texture(field,lookup+shift*.06+.013*t).b+texture(field,lookup.yx*1.3-shift*.04-.018*t).b;
+  float bed=1.-smoothstep(.0,.035,max(.0,through.y+halfSize.y));
+  float focus=(tankLife?.22:.84)*bed+.35*exp(-floorY*1.9);
+  body+=mix(waterTint,vec3(1.),.57)*net*net*caustics*focus*.58;
+  body+=.19*waterTint*bed;
+  float edge=abs(span*.5-abs(u));
+  float inner=min(halfSize.x-abs(through.x),halfSize.z-abs(through.z));
+  if(!tankLife)body+=vec3(.24,.44,.45)*exp(-abs(inner)*18.)*bed;
+  float ribbon=exp(-below*10.);
+  float crest=exp(-below*64.);
+  float ripple=texture(field,vec2(u*.26,below*1.6)+shift*.143-.044*t).b;
+  body+=vec3(.44,.69,.67)*glintTint*limitGlint(ribbon*(.24+.87*ripple)+.82*crest);
+  body*=shade*(1.-.36*storm)*(1.-.73*night)*irradiance;
+  float seam=.82*exp(-edge*41.)+.59*exp(-floorY*39.);
+  body+=vec3(.40,.76,.74)*seam;
+  if(styleId==2.)body+=glow*emission*(.24*attenuation+.32*ribbon+.12*net);
+  if(gameFinish>0.)body+=gameFinish*vec3(.09,.21,.22)*(ribbon+net*net*.24)*attenuation*(1.-night);
+  if(gameStyle>0.){
+    vec3 bright=dyeWater(mix(deep,shoal,.19+.8*attenuation))+.42*net*caustics*focus;
+    bright+=foamTint*(.65*bubbleEdge(ribbon)*foamCover+.31*seam);
+    body=mix(body,bright*shade*(1.-.68*night)*(1.-.41*storm)*irradiance,.72*gameStyle);
+  }
+  float accents=0.;
+  if(ink>0.){
+    // Break up the colour planes with waves from the actual top edge.
+    // Different optical paths across the short and long faces keep the
+    // cutaway legible even when looking nearly square-on to a wall.
+    float depth=clamp(h*.78+(1.-attenuation)*.34+(noise-.45)*.24+(rayB-.45)*.13,0.,1.);
+    float level=depth*steps;
+    float soft=clamp(fwidth(level)*.66,.034,.5);
+    float band=(floor(level)+smoothstep(.5-soft,.5+soft,fract(level)))/steps;
+    float plane=mix(depth,band,.76);
+    vec3 paint=mix(shoal,waterTint,smoothstep(.0,.53,plane));
+    paint=dyeWater(mix(paint,deep,smoothstep(.35,1.,plane)));
+    paint*=clamp(.58+.48*shade-.14*side,.62,1.1);
+
+    // Staggered, tapering light shafts and a broken bright caustic on
+    // the refracted bed. Use the normal wall pass's existing samples.
+    float beamField=.48*noise+.35*rayB+.17*rayA-.09*h;
+    float aa=clamp(fwidth(beamField)*.63,.008,.14);
+    float sunRay=smoothstep(.483-aa,.483+aa,beamField)+.63*smoothstep(.565-aa,.565+aa,beamField);
+    float network=texture(field,lookup*.44+shift*.007+.008*t).b;
+    float caustic=smoothstep(.19,.57,network+.18*net)*caustics*focus;
+    paint+=mix(shoal,foamTint,.38)*(.24*sunRay*shafts*attenuation+.33*caustic);
+
+    // Distances are metres. A small pixel footprint keeps the waterline
+    // and rim readable in the picker without growing on close views.
+    float pixel=clamp(fwidth(below)*.66,.003,.14);
+    float sidePixel=clamp(fwidth(u)*.68,.003,.14);
+    float rim=.009+.022*inkWeight;
+    float vertical=1.-smoothstep(rim,rim+sidePixel*1.6,edge);
+    float base=1.-smoothstep(rim,rim+pixel*1.6,floorY);
+    float frame=max(vertical,base);
+    float stroke=noise;
+    if(detail>.5){
+      vec2 pathUv=(world.xz-vec2(centerX,centerZ)-.52*t*wind*brushFlow)*(.13/brushScale);
+      stroke=grain(pathUv/foamScale);
+    }
+    float froth=smoothstep(.21+.31*paintBreaks,.34+.31*paintBreaks,stroke);
+    float tip=smoothstep(-.08,.24,surfaceY);
+    float thickness=.04+.045*inkWeight+foam*froth*(.071+.18*tip);
+    float fringe=1.-smoothstep(thickness,thickness+pixel,below);
+    float outline=1.-smoothstep(.012,.021+pixel,abs(below-thickness-.034));
+    float threads=1.-smoothstep(.012,.026+pixel,abs(below-.12-thickness-.11*stroke));
+    float foamLine=min(1.,bubbleEdge(max(fringe,threads*froth*foam))*foamCover);
+    vec3 pale=mix(shoal,foamTint,.4+.6*froth);
+    paint=mix(paint,deep*.54,inkWeight*(.67*outline+.19*frame));
+    paint=mix(paint,pale,max(frame*.66,foamLine));
+    float bubblesNear=0.;
+    if(bubbles>0.&&detail>.5)bubblesNear=pearls(uv)*bubbles*smoothstep(.07,.33,below);
+    paint=mix(paint,foamTint*glintTint,clamp(limitGlint(bubblesNear*1.56),0.,1.));
+    vec3 tint=mix(vec3(1.),vec3(1.,.78,.73),.57*dusk());
+    tint=mix(tint,vec3(.36,.5,.8),night)*(1.-.24*storm)*irradiance;
+    body=mix(body,paint*tint,ink);
+    accents=ink*max(frame*.42,max(foamLine*.91,bubblesNear*.75));
+  }
+  // Use the ray distance to the exit face. Keep foreground air bubbles
+  // and the illustrated rim brighter than the submerged pigment.
+  Medium medium=columnMedium(path,(.24+.59*shade)*(.53+.47*attenuation));
+  body=mix(filterBody(body,medium),body,clamp(max(accents,ribbon),0.,1.));
+  float specks=0.;
+  if(bubbles>0.){
+    specks=(dust(uv,4.)+.59*dust(uv*1.63+shift*.095,19.))*bubbles*smoothstep(.0,.14,below);
+    specks*=1.-ink*.68;
+    body+=vec3(.78,.94,1.)*glintTint*limitGlint(specks);
+  }
+  float clear=transmission*exp(-.53*path/clarity)*(.8+.20*attenuation);
+  // The wall tint attenuates the actual interior instead of hiding the fish
+  // behind an independently shaded water slab.
+  if(tankLife)clear=mix(clear,(1.-pow(1.-transmission,1.6))*(.87+.11*attenuation),.83);
+  clear*=medium.clear;
+  float alpha=opacity*min(1.,1.-clear+max(accents,.36*ribbon+.24*seam)+specks*.47);
+  float facing=clamp(dot(face,-ray),0.,1.);
+  color=vec4(surfaceFinish(body,facing,waterFresnel(facing,1.),noise,0.),alpha);
+}
+`

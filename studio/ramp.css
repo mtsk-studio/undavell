@@ -1,0 +1,38 @@
+#fields .ramp-editor{display:grid;gap:10px;font-variant-numeric:tabular-nums;padding:12px;flex:none;border-radius:13px;background:#05182491;border:1px solid #729db734;min-width:0}
+#fields .ramp-editor>div{min-width:0}
+#fields .ramp-editor :is(button,select,input[type=number],input[type=text]){border-radius:8px;background:#123140;font:inherit;font-size:12px;min-width:0;border:1px solid #addeed40;padding:6px 8px;color:#edffff;height:33px;min-height:0}
+#fields .ramp-editor :is(button,select):hover{background:#224e5d}
+#fields .ramp-editor :disabled{opacity:.45;cursor:default}
+#fields .ramp-editor select{width:100%;max-width:none}
+#fields .ramp-editor input[type=number]{text-align:right;appearance:textfield;width:100%}
+#fields .ramp-editor input[type=number]::-webkit-inner-spin-button,#fields .ramp-editor input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
+#fields .ramp-editor label{display:grid;grid-template-columns:auto minmax(0,1fr);font-size:12px;gap:6px;align-items:center;min-width:0;color:#c4e4ed}
+.ramp-editor .ramp-head,.ramp-editor .ramp-scale{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+#fields .ramp-head select{width:auto;max-width:58%}
+.ramp-editor .ramp-preview{position:relative;margin:3px 7px 0;height:45px}
+.ramp-strip{height:27px;box-shadow:inset 0 0 0 1px #e6ffff40;border-radius:6px;cursor:crosshair}
+.ramp-handles{position:absolute;top:17px;height:22px;width:100%;pointer-events:none}
+#fields .ramp-editor .ramp-handles .ramp-point{position:absolute;padding:0;width:22px;height:29px;top:0;background:transparent;border:none;pointer-events:auto;touch-action:none;transform:translateX(-50%);cursor:grab}
+#fields .ramp-handles .ramp-point:active{cursor:grabbing}
+.ramp-point:after{content:"";width:13px;height:16px;clip-path:polygon(50% 0,100% 33%,100% 100%,0 100%,0 33%);background:var(--dye)}
+.ramp-point:before{content:"";position:absolute;width:17px;height:21px;background:#e1fbff;clip-path:polygon(50% 0,100% 33%,100% 100%,0 100%,0 33%)}
+.ramp-point[aria-pressed=true],.ramp-point:focus-visible{z-index:1}
+.ramp-point[aria-pressed=true]:before{background:#8dffcd;outline:2px solid #083448;width:21px;height:26px}
+.ramp-point[aria-pressed=true]:after{width:15px;height:19px}
+.ramp-editor .ramp-scale{font-size:11px;color:#a9c9d5;margin-top:-6px}
+#fields .ramp-editor .ramp-scale select{width:auto;max-width:65%;padding:2px 4px;font-size:12px;background:#0e2c38;height:28px}
+#fields .ramp-editor .ramp-scale span{white-space:nowrap}
+.ramp-pair,.ramp-actions,.ramp-edit{display:grid;gap:8px;align-items:center;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ramp-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ramp-edit{grid-template-columns:38px 84px minmax(0,1fr)}
+#fields .ramp-edit input[type=color]{width:38px;height:33px;min-width:0}
+#fields .ramp-edit input[type=text]{cursor:text;font-family:Consolas,monospace}
+#fields .ramp-editor small{line-height:1.5;color:#aacbd8;font-size:12px}
+#fields .ramp-editor .ramp-warning{color:#ffcb9b}
+@media(pointer:coarse),(max-width:480px){
+  #fields .ramp-editor :is(select,button,input[type=number],input[type=text]){height:37px;padding-inline:5px}
+  #fields .ramp-editor :is(input[type=number],input[type=text]){font-size:15px}
+  #fields .ramp-editor{padding:10px}
+  #fields .ramp-edit{grid-template-columns:34px minmax(76px,87px) minmax(0,1fr)}
+  .ramp-pair,.ramp-actions,.ramp-edit{gap:5px}
+}

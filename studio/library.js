@@ -1,0 +1,485 @@
+import {waterMaterials,waterTools,activeWaveModel,conditionKey,stylePatch,weatherPatch,timePatch,dayTimes} from './undavell.js'
+import {manualChannels} from '../src/timeline.js'
+import {water,scenes,waterTypes,conditions,recipe,oceanLooks,gameLooks,gamePatch,gameLookKey,defaultView,choices} from './undavell.js'
+
+function displayTime(hour){
+  const minutes=Math.round(hour*60)%1440
+  return hour<0?'Manual':[Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join(':')
+}
+// A direct clock edit takes ownership of that channel. Keep the animation
+// data and all unrelated tracks, including the other half of the sky.
+export function clockPriority(cfg,patch){
+  return manualChannels(cfg,patch)
+}
+export function sceneView(scene){
+  return {...defaultView,...({
+    falls:{pitch:-3.5,altitude:3.1,fov:57},swamp:{pitch:2.65,altitude:1.34,fov:61,yaw:5},
+    oasis:{pitch:7.6,altitude:3.35,fov:59,yaw:9},ocean:{altitude:5.7,pitch:5.7,fov:53}
+  }[scene]||{})}
+}
+export function library(sea,api){
+  const {make,$,on,refresh,update,loadLook,enablePlay,createPreview=water}=api
+  const query=new URLSearchParams(location.search)
+  const lib=$('gallery'),tiles=$('tiles'),variants=$('variants')
+  let stage=0,palette='day',generation=0,preview,canvas
+  // Store the last few completed stills, never a live renderer per tile.
+  // At 280 x 160, 18 RGBA previews need about 3.1 MiB of pixel data.
+  const stills=new Map()
+  let activeLook,outdoor
+  // A closed aquarium has its own light. Pause the outdoor clock while
+  // viewing it and resume the same sky when returning to open water.
+  const tankLight={weather:'clear',hour:12,cycle:0,weatherCycle:false,cloudType:'cumulus'}
+  function skyState(){
+    const {hour}=sea.conditions
+    const {weather,cloudType,weatherCycle,cycle,sun,storm,rain,clouds,haze}=sea.settings
+    return {weather,cloudType,cycle,weatherCycle,hour:Math.min(23.99,hour),
+      ...(hour<0?{sun}:{}),...(weather==='manual'?{storm,rain,clouds,haze}:{})}
+  }
+  function changeArea(tank){
+    if(tank&&sea.settings.area!=='tank')outdoor={...skyState(),mode:sea.settings.mode}
+    return tank?{...tankLight,mode:'reflection-only'}:outdoor||{mode:'complete'}
+  }
+  const initial=query.get('scene')
+  const requested=query.get('type')==='cinematic'?'fantasy':query.get('type')
+  const preset=query.get('preset')
+  const timing=query.get('condition')
+  const gameNames={lagoon:'Lagoon',paradise:'Sunlit reef',bubble:'Bubble reef',facets:'Faceted surf',pixel:'Pixel tide'}
+  const gameMenu=$('gameLook')
+  make('option',gameMenu,'Custom').disabled=true
+  gameMenu.options[0].value=''
+  for(const [id,label] of Object.entries(gameNames))make('option',gameMenu,label).value=id
+  function applyGame(id){
+    if(sea.settings.style!=='game'||!Object.hasOwn(gameLooks,id))return
+    activeLook=undefined
+    sea.set(gamePatch(sea.settings,id))
+    update()
+    refresh()
+    title()
+  }
+  gameMenu.onchange=()=>applyGame(gameMenu.value)
+  const extraNames={atlantic:'Atlantic daylight',passage:'Silver passage',swell:'Ocean swell',toon:'Toon surf'}
+  const names=['Water type','Scene','Weather']
+  const builtins=$('builtins')
+  make('option',builtins,'Choose a preset…').disabled=true
+  for(const [id,label] of Object.entries(extraNames))make('option',builtins,label).value=id
+  for(const [label,...keys] of Object.values(scenes)){
+    const group=make('optgroup',builtins)
+    group.label=label
+    for(const key of keys)make('option',group,key.split('-').map(k=>k.charAt(0).toUpperCase()+k.slice(1)).join(' ')).value=key
+  }
+  builtins.selectedIndex=0
+  builtins.onchange=()=>{
+    const id=builtins.value
+    if(Object.hasOwn(oceanLooks,id))chooseType(oceanLooks[id].style,id)
+    else if(loadLook(id)){activeLook=undefined;palette=conditionKey(sea.settings)||'day';title()}
+    builtins.selectedIndex=0
+    $('looks').close()
+  }
+  const weatherLabels={clear:'Clear',breeze:'Breeze',windy:'Windy',overcast:'Overcast',rain:'Rain',storm:'Storm',manual:'Manual'}
+  const weatherNotes={clear:'Open sky and calm air',breeze:'Light wind and small ripples',windy:'Stronger wind and crossing chop',
+    overcast:'Cloud cover and softer light',rain:'Rainfall without lightning',storm:'Heavy clouds, rain and swells'}
+  const lightMode=s=>s.mode==='plain'||s.mode==='inherit'||s.mode==='current'&&!s.studioLight
+  function nightNote(){
+    const s=sea.settings
+    $('nightNote').hidden=!(sea.environmentEnabled&&s.style==='natural'&&s.scene==='ocean'&&!lightMode(s)&&sea.conditions.sun<0&&s.nightLift>.01&&sea.view.altitude>=0)
+  }
+  function title(){
+    const s=sea.settings
+    $('name').textContent=scenes[s.scene][0]
+    $('waterKind').textContent=waterTypes[s.style][1]
+    gameMenu.hidden=s.style!=='game'
+    if(!gameMenu.hidden)gameMenu.value=gameLookKey(s)||''
+    clockRefresh()
+  }
+  function apply(scene,style,key,move=true,look,overrides={}){
+    activeLook=look
+    palette=key
+    // A named look owns its tuned surface and lighting. A scene transfer
+    // still supplies the live clock, weather, wave model and quality.
+    const config=recipe(scene,style,key,{quality:sea.settings.quality,...overrides,...oceanLooks[activeLook],...(scene==='tank'?changeArea(true):{})})
+    sea.set(config)
+    if(move&&scene!=='tank')sea.look(sceneView(scene))
+    if(scene==='tank')sea.frame()
+    $('drone').value=0
+    $('heightText').textContent=sea.view.altitude.toFixed(1)+' m'
+    update()
+    refresh()
+    title()
+  }
+  const locked=()=>$('keepMotion').checked
+  const previewStyle=(style,look)=>stylePatch(sea.settings,style,{condition:palette,keepMotion:locked(),fromLook:activeLook,look})
+  function styleChange(style,look){
+    const patch=previewStyle(style,look)
+    activeLook=look
+    return patch
+  }
+  $('keepMotion').onchange=()=>{
+    const control=$('fields').querySelector('[name=keepMotion]')
+    if(control)control.checked=locked()
+    show(stage)
+    $('keepMotion').focus()
+  }
+  function studioLight(s){
+    return lightMode(s)?{mode:s.area==='tank'?'reflection-only':'included'}:{}
+  }
+  // An explicit setting can equal the previous palette's default. Keep it
+  // through weather and time changes, including a weather-only URL, while
+  // allowing the condition to stage the strait and its boat route.
+  function keepLook(change){
+    if(activeLook)for(const key of Object.keys(oceanLooks[activeLook]))delete change.patch[key]
+    return change
+  }
+  function setWeather(key,enableLight=true){
+    const change=keepLook(weatherPatch(sea.settings,palette,key,locked(),sea.conditions))
+    palette=change.palette
+    applyClock(change.patch,enableLight)
+  }
+  // Reuse the current sky in a new setting, including a running clock or a
+  // manually positioned sun. A scene's depth, terrain and hull stay local.
+  function sceneOptions(style){
+    const cfg=sea.settings
+    const {mode,...sky}=cfg.area==='tank'&&outdoor?outdoor:skyState()
+    const keep={frameRate:cfg.frameRate,renderScale:cfg.renderScale,reflectionScale:cfg.reflectionScale,weatherTrack:cfg.weatherTrack,
+      waveModel:cfg.waveModel,fftEnergy:cfg.fftEnergy,fftSpread:cfg.fftSpread,skylight:cfg.skylight,
+      rainImpact:cfg.rainImpact,rainStreaks:cfg.rainStreaks,lightning:cfg.lightning,flash:cfg.flash,...sky}
+    // Transfer hand-edited finish settings without overwriting the distinct
+    // default artwork of each scene with the current scene's preset.
+    if(style===cfg.style){
+      const initial=recipe(cfg.scene,style,palette,oceanLooks[activeLook])
+      const swatch=gameLookKey(cfg)
+      if(swatch&&swatch!=='lagoon')Object.assign(keep,gameLooks[swatch])
+      for(const key of [...Object.keys(waterTools),...Object.keys(gameLooks.lagoon),'ink','steps','inkWeight','brushScale','brushFlow','paintBreaks','skyBands','cloudInk','foamTint','sunPeak']){
+        if(cfg[key]!==initial[key])keep[key]=cfg[key]
+      }
+    }
+    return keep
+  }
+  function chooseType(style,look){
+    const current=sea.settings
+    if(look&&(current.scene!=='ocean'||current.area==='tank')){
+      apply('ocean',style,palette,true,look,sceneOptions(style))
+    }else if(current.style!==style||look||activeLook){
+      sea.set(styleChange(style,look))
+      update()
+      refresh()
+      title()
+    }
+    if(look){if(lib.open)lib.close()}
+    else show(1)
+  }
+  $('stages').onkeydown=event=>{
+    const count=$('stages').children.length
+    const next={ArrowLeft:(stage+count-1)%count,ArrowRight:(stage+1)%count,Home:0,End:count-1}
+    if(!Object.hasOwn(next,event.key))return
+    event.preventDefault()
+    show(next[event.key])
+  }
+  function show(which){
+    const current=sea.settings
+    const tank=current.area==='tank'
+    if(tank&&which===2)which=1
+    stage=which
+    const live=sea.conditions
+    const openSea=current.scene==='ocean'&&current.area!=='tank'
+    const jobs=[]
+    const token=++generation
+    tiles.replaceChildren()
+    variants.replaceChildren()
+    variants.hidden=which!==1||current.style!=='game'
+    if(!variants.hidden){
+      const key=gameLookKey(current)
+      for(const [id,label] of Object.entries(gameNames)){
+        const b=make('button',variants,label)
+        b.setAttribute('aria-pressed',String(key===id))
+        b.style.setProperty('--deep',gameLooks[id].deep)
+        b.style.setProperty('--shoal',gameLooks[id].shoal)
+        b.onclick=()=>{applyGame(id);show(1)}
+      }
+    }
+    $('stages').replaceChildren()
+    names.slice(0,tank?2:3).forEach((name,i)=>{
+      const b=make('button',$('stages'),(i+1)+'  '+name)
+      b.setAttribute('aria-pressed',String(i===which))
+      b.onclick=()=>show(i)
+    })
+    function card(label,note,active,config,choose){
+      const b=make('button',tiles)
+      b.setAttribute('aria-label',label)
+      b.setAttribute('aria-pressed',String(active))
+      const frame=make('canvas',b)
+      if(config.area==='tank'&&config.style==='anime')frame.style.background='radial-gradient(ellipse at 50% 46%,#497aab,#213b68 50%,#101934)'
+      frame.width=280
+      frame.height=160
+      make('span',b,label)
+      if(note)make('small',b,note)
+      b.onclick=choose
+      const enabled=config.area==='tank'||sea.environmentEnabled
+      const hour=tank?config.hour:Math.min(23.99,live.hour)
+      const settings={...config,hour,...(config.area==='tank'?tankLight:{}),cycle:0,weatherCycle:false,
+        waveModel:activeWaveModel(config),quality:'low',object:'none'}
+      // A dynamic map would make the cache both large and short-lived.
+      const key=settings.depthPaint?null:JSON.stringify([enabled,settings])
+      const cached=stills.get(key)
+      if(cached){
+        frame.getContext('2d').drawImage(cached,0,0)
+        stills.delete(key)
+        stills.set(key,cached)
+      }else jobs.push({settings,frame,key,enabled})
+    }
+    if(which===0){
+      // A common frame makes the types comparable from any starting scene.
+      for(const [id,[,label,hint]] of Object.entries(waterTypes)){
+        const config=openSea&&current.area==='infinite'
+          ?id===current.style&&!activeLook?current:{...current,...previewStyle(id)}
+          :recipe('ocean',id,palette,sceneOptions(id))
+        card(label,hint,id===current.style,config,()=>chooseType(id))
+      }
+    }else if(which===1){
+      const style=current.style,options=sceneOptions(style)
+      for(const [id,[label]] of Object.entries(scenes)){
+        const selected=id===current.scene
+        const config=selected?current:recipe(id,style,palette,options)
+        card(label,'',selected,config,()=>{
+          if(!selected)apply(id,style,palette,true,undefined,sceneOptions(style))
+          if(id==='tank')lib.close()
+          else show(2)
+        })
+      }
+    }else{
+      for(const id of choices.weather){
+        if(id==='manual')continue
+        const {patch}=keepLook(weatherPatch(current,palette,id,locked(),live))
+        const config={...current,...patch,...studioLight(current)}
+        const thunder=config.scene==='ocean'&&config.style==='fantasy'&&id==='storm'&&config.land
+        card(weatherLabels[id],thunder?'Thunder Strait · strong swells':weatherNotes[id],id===live.weather,config,()=>{
+          setWeather(id)
+          lib.close()
+        })
+      }
+    }
+    $('holdMotion').hidden=which!==0||!openSea
+    tiles.dataset.stage=which
+    if(!lib.open)lib.showModal()
+    lib.scrollTop=0
+    $('stages').children[which].focus({preventScroll:true})
+    // One thumbnail per frame. A detached, paused renderer keeps the working scene untouched.
+    function paint(){
+      if(!lib.open||generation!==token||!jobs.length)return
+      if(!preview){
+        canvas=document.createElement('canvas')
+        canvas.width=280
+        canvas.height=160
+        preview=createPreview(canvas,{quality:'low'})
+        preview.pause()
+      }
+      const {settings,frame,key,enabled}=jobs.shift()
+      preview.setEnvironmentEnabled(enabled)
+      preview.set(settings)
+      if(settings.area==='tank')preview.frame()
+      else preview.look(sceneView(settings.scene))
+      preview.render()
+      frame.getContext('2d').drawImage(canvas,0,0)
+      // Keep the snapshot independent of the button and its event closures.
+      const copy=document.createElement('canvas')
+      copy.width=frame.width
+      copy.height=frame.height
+      copy.getContext('2d').drawImage(frame,0,0)
+      if(key){
+        if(stills.size>=18)stills.delete(stills.keys().next().value)
+        stills.set(key,copy)
+      }
+      if(jobs.length)requestAnimationFrame(paint)
+    }
+    if(jobs.length)requestAnimationFrame(paint)
+  }
+  on('catalog',()=>show(0))
+  on('waterKind',()=>show(0))
+  on('name',()=>show(1))
+  on('conditionsBtn',()=>show(2))
+  on('closeGallery',()=>lib.close())
+  lib.onclose=()=>{generation++}
+  const slider=$('hour'),editor=$('hourText'),shortcut=$('timePreset')
+  let scrubFrame=0,finishScrub=false,timeEdited=false
+  for(const w of choices.weather)make('option',$('skyWeather'),weatherLabels[w]).value=w
+  function matchingTime(hour){
+    return hour<0?'':Object.keys(dayTimes).find(k=>Math.round(dayTimes[k][1]*60)===Math.round(hour*60)%1440)||''
+  }
+  function timeOptions(select,enableLight=true){
+    make('option',select,'Custom').disabled=true
+    select.options[0].value=''
+    for(const [key,[label,hour]] of Object.entries(dayTimes)){
+      make('option',select,label+' · '+displayTime(hour)).value=key
+    }
+    select.value=matchingTime(sea.conditions.hour)
+    select.onchange=()=>{
+      const change=keepLook(timePatch(sea.settings,palette,select.value,locked()))
+      palette=change.palette
+      applyClock(change.patch,enableLight)
+    }
+  }
+  timeOptions(shortcut)
+  function showTime(hour){
+    const text=displayTime(hour)
+    $('clock').querySelector('span').textContent=text
+    if(document.activeElement!==editor)editor.value=hour<0?'':text
+    if(document.activeElement!==shortcut)shortcut.value=matchingTime(hour)
+    slider.setAttribute('aria-valuetext',text)
+  }
+  function clockRefresh(){
+    const cfg=sea.settings,live=sea.conditions
+    nightNote()
+    const keyed=cfg.timeline?.enabled&&cfg.timeline.tracks.filter(t=>!t.muted).map(t=>t.key)
+    const keyedWeather=keyed&&['storm','rain','haze','clouds'].some(k=>keyed.includes(k))
+    $('conditionsBtn').textContent=keyedWeather?'Animated':weatherLabels[live.weather]
+    if(!scrubFrame)showTime(live.hour)
+    if($('day').hidden)return
+    if(!scrubFrame)slider.value=live.hour<0?720:Math.round(live.hour*60)%1440
+    if(document.activeElement!==$('skyWeather'))$('skyWeather').value=live.weather
+    $('autoSky').checked=cfg.weatherCycle
+    $('runDay').textContent=cfg.cycle?'Stop day cycle':'Play full day'
+    $('clockNote').textContent=editor.getAttribute('aria-invalid')==='true'?'Enter a time between 00:00 and 23:59.':
+      keyedWeather||keyed&&keyed.includes('hour')?'Editing time or weather mutes its matching animation tracks. Unmute them in Timeline.':
+      lightMode(cfg)?'Changing time or weather enables Studio lighting.':
+      cfg.weatherCycle?'Weather changes every three simulated hours.':''
+    $('clockNote').hidden=!$('clockNote').textContent
+  }
+  function toggleDay(open){
+    $('day').hidden=!open
+    $('clock').setAttribute('aria-expanded',String(open))
+    clockRefresh()
+  }
+  on('clock',()=>toggleDay($('day').hidden))
+  on('closeDay',()=>toggleDay(false))
+  document.addEventListener('pointerdown',e=>{if(!e.target.closest('#day,#clock'))toggleDay(false)})
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')toggleDay(false)})
+  function applyClock(patch,enableLight=true){
+    cancelAnimationFrame(scrubFrame)
+    scrubFrame=0
+    finishScrub=false
+    if(patch.hour!==undefined)patch.hour=Math.min(23.99,patch.hour)
+    sea.set(clockPriority(sea.settings,{...patch,...(enableLight?studioLight(sea.settings):{})}))
+    update(false)
+    title()
+    refresh()
+  }
+  // Pointer events can outpace rendering. Keep the thumb and clock immediate,
+  // batch the simulation update, and rebuild Customize only on release.
+  function scrub(){
+    scrubFrame=0
+    const hour=slider.valueAsNumber/60
+    if(sea.settings.hour!==hour||sea.settings.cycle||sea.settings.timeline?.enabled){
+      sea.set(clockPriority(sea.settings,{cycle:0,hour,...studioLight(sea.settings)}))
+    }
+    if(finishScrub){
+      finishScrub=false
+      update(false)
+      refresh()
+    }
+    clockRefresh()
+  }
+  slider.oninput=()=>{
+    showTime(slider.valueAsNumber/60)
+    if(!scrubFrame)scrubFrame=requestAnimationFrame(scrub)
+  }
+  slider.onchange=()=>{
+    finishScrub=true
+    if(!scrubFrame)scrubFrame=requestAnimationFrame(scrub)
+  }
+  editor.onfocus=()=>{timeEdited=false;editor.select()}
+  editor.oninput=()=>{timeEdited=true;editor.removeAttribute('aria-invalid')}
+  function commitTime(){
+    const parts=/^([01]?\d|2[0-3]):?([0-5]\d)$/.exec(editor.value.trim())
+    if(!parts){
+      editor.setAttribute('aria-invalid','true')
+      clockRefresh()
+      return false
+    }
+    editor.removeAttribute('aria-invalid')
+    timeEdited=false
+    const hour=Number(parts[1])+Number(parts[2])/60
+    editor.value=displayTime(hour)
+    applyClock({hour,cycle:0})
+    return true
+  }
+  editor.onkeydown=e=>{
+    if(e.key==='Enter'){
+      e.preventDefault()
+      if(commitTime())editor.blur()
+    }else if(e.key==='Escape'){
+      e.stopPropagation()
+      timeEdited=false
+      editor.value=displayTime(sea.conditions.hour)
+      editor.blur()
+    }
+  }
+  editor.onblur=()=>{
+    if(timeEdited)commitTime()
+    editor.removeAttribute('aria-invalid')
+    clockRefresh()
+  }
+  $('skyWeather').onchange=()=>setWeather($('skyWeather').value)
+  $('autoSky').onchange=()=>applyClock({weatherCycle:$('autoSky').checked,weather:sea.conditions.weather})
+  $('daySpeed').onchange=()=>{if(sea.settings.cycle)applyClock({hour:sea.conditions.hour,cycle:Number($('daySpeed').value)})}
+  on('runDay',()=>{
+    const s=sea.settings
+    applyClock({cycle:s.cycle?0:Number($('daySpeed').value),hour:sea.conditions.hour<0?6:Math.min(23.99,sea.conditions.hour)})
+    enablePlay()
+  })
+  setInterval(()=>{if(!document.hidden&&(sea.settings.cycle||sea.settings.timeline?.enabled||!$('day').hidden))clockRefresh()},240)
+  if(preset&&loadLook(preset)){palette=conditionKey(sea.settings)||'day'}
+  else if((!initial||initial==='ocean')&&Object.hasOwn(oceanLooks,query.get('look'))){
+    const look=query.get('look')
+    apply('ocean',oceanLooks[look].style,Object.hasOwn(conditions,timing)?timing:'day',true,look)
+  }else if(initial==='ocean'&&(requested==='fft'||query.get('waveModel')==='fft')&&Object.hasOwn(waterTypes,query.get('fftBase'))){
+    const vessel=query.get('vessel'),speed={still:0,fast:6,off:0}
+    palette=Object.hasOwn(conditions,timing)?timing:'day'
+    const config=recipe('ocean',query.get('fftBase'),palette,{quality:sea.settings.quality})
+    sea.set({...config,waveModel:'fft',followBoat:true,...(vessel==='off'?{boat:false,land:false}:{}),
+      ...(Object.hasOwn(speed,vessel)?{shipSpeed:speed[vessel]}:{})})
+    sea.look(sceneView('ocean'))
+    update()
+    refresh()
+  }else{
+    const scene=Object.hasOwn(scenes,initial)?initial:requested==='fft'?'ocean':'cove'
+    const valid=Object.hasOwn(waterTypes,requested)
+    apply(scene,valid?requested:'natural',Object.hasOwn(conditions,timing)?timing:'day')
+  }
+  const weather=query.get('weather'),hour=Number(query.get('hour')),patch={}
+  if(requested==='fft')patch.waveModel='fft'
+  else if(choices.waveModel.includes(query.get('waveModel')))patch.waveModel=query.get('waveModel')
+  if(sea.settings.style==='game'&&Object.hasOwn(gameLooks,query.get('game')))Object.assign(patch,gamePatch(sea.settings,query.get('game')))
+  if(sea.settings.area==='tank'&&query.get('aquarium')==='1')Object.assign(patch,{tankLife:true})
+  if(sea.settings.area!=='tank'&&choices.weather.includes(weather)&&weather!==sea.settings.weather){
+    const change=keepLook(weatherPatch(sea.settings,palette,weather,false,sea.conditions))
+    palette=change.palette
+    Object.assign(patch,change.patch)
+  }
+  if(sea.settings.area!=='tank'&&query.get('hour')&&hour>=0&&hour<=23.99)Object.assign(patch,{hour,cycle:0})
+  const material=query.get('material')
+  if(Object.hasOwn(waterMaterials,material))Object.assign(patch,waterMaterials[material])
+  if(Object.keys(patch).length)applyClock(patch)
+  if(query.get('shelf')==='1'&&sea.settings.scene==='ocean'){
+    sea.set({shelf:true,followBoat:false})
+    sea.look({altitude:10,pitch:25,fov:54})
+    update()
+    refresh()
+  }
+  if(query.get('sail')==='1'&&sea.vessel){
+    sea.set({shipSpeed:5.8,followBoat:true})
+    sea.look({...sceneView('ocean'),altitude:4.65,pitch:3.1})
+    refresh()
+    update()
+  }
+  if(!initial&&!preset&&!activeLook&&requested!=='fft'&&!api.openingProject)
+    show(Object.hasOwn(waterTypes,requested)?1:0)
+  title()
+  return {nightNote,title,show,timeOptions,setWeather,
+    styleChange,applyGame,gameNames,changeArea,
+    restore(){
+      activeLook=undefined
+      palette=conditionKey(sea.settings)||(sea.settings.weather==='storm'?'storm':'day')
+      title()
+    },
+    close:()=>toggleDay(false)}
+
+}

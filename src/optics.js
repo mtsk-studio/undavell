@@ -1,0 +1,1323 @@
+import {rampGLSL,rampTableGLSL} from './ramp.js'
+import {depthGLSL} from './bathymetry.js'
+import * as passage from './passage.js'
+import {waveCount} from './surface.js'
+
+// Shared by both rendering adapters. A spatially fixed rain grid gives
+// the same rain contacts at every quality, with a smaller radius on Low.
+export function rainSide(quality){
+  return quality==='low'?48:quality==='high'||quality==='ultra'?74:62
+}
+export function stormPulse(settings,time,offshore){
+  const {flash,lightning,storm,filmGrade,facetResponse}=settings
+  if(!flash||!lightning||storm<=.62)return 0
+  // Use absolute time so pausing, recording, and reflection renders agree.
+  // Each storm cell can discharge twice, at slightly irregular intervals.
+  const slot=Math.floor(time/10.87)
+  const variation=Math.sin(12.89*slot)*1.53+Math.sin(3.37*slot)*.88
+  const age=time-10.87*slot-5.1-variation
+  if(age<-.26||age>1.08)return 0
+  const second=age-.21-.05*Math.sin(slot*7.12)
+  const strike=Math.exp(-Math.abs(age)*(age<0?43:12))
+  const echo=(.31+.14*Math.cos(slot*5.4))*Math.exp(-Math.abs(second)*24)
+  const energy=Math.min(1,(storm-.62)/.28)
+  return (strike+echo)*energy*lightning*.78*(1-(offshore?.39*filmGrade*facetResponse:0))
+}
+// Pack the angular and vertical factors once per frame. The same opening
+// illuminates the world, the water, its mirror and the cloud projection.
+// A host scene supplies its own light, without any Studio weather filters.
+const defaultFront=Object.freeze([.186,1,0,1])
+export function frontShape(s,enabled){
+  if(!enabled)return defaultFront
+  const {storm,stormLift=0,stormWindow=1,stormTint=0,mistHeight=1}=s
+  if(mistHeight===1&&(!storm||(!stormLift&&stormWindow===1&&!stormTint)))return defaultFront
+  const slope=stormLift?Math.tan(Math.atan(.186)+stormLift*Math.PI/180):.186
+  const radius=1+storm*(stormWindow-1)
+  return [slope,1/(radius*radius),storm*stormTint,1/mistHeight]
+}
+
+export function skyFill(settings,isolated){
+  if(isolated)return [1,1,1]
+  const fill=.72+.28*settings.skylight
+  const wet=settings.rain*(1-.68*settings.storm)
+  return [fill*(1-.28*wet),fill*(1-.18*wet),fill*(1-.09*wet)]
+}
+
+export const view = `#version 300 es
+precision highp float;
+uniform vec3 rightAxis,upAxis,forward,eye,light;
+uniform vec2 lens;
+uniform float flip,t,clouds,haze;
+uniform sampler2D field;
+uniform float storm,rain,bolt,night,stars,cloudSpeed,cloudScale,cloudShadow,cloudKind;
+uniform float skylight;
+uniform float ink,inkWeight,skyBands,cloudInk,filmGrade,nightLift,gameFinish,gameStyle;
+uniform float halo,sunSize,intensity,styleId,emission,steps,opacity;
+uniform vec3 sunColor,skyTop,glow;
+uniform bool inheritSky,plain,externalLight;
+uniform vec3 irradiance;
+uniform vec3 hostColor;
+uniform vec2 wind;
+vec3 viewDir(vec3 v){return vec3(dot(v,rightAxis)/lens.x,dot(v,upAxis)/lens.y,dot(v,forward));}
+vec4 project(vec3 p){
+  p.y*=flip;
+  vec3 q=viewDir(p-eye);
+  return vec4(q.xy,q.z-.14,q.z);
+}
+
+// Project into a stable local light-space square. The RG depth channel has
+// enough precision for inclined sand and very narrow foliage to cast shadows.
+uniform sampler2D shadeMap;
+uniform float shadeSize;
+uniform vec3 shadeDir;
+vec3 solarSpace(vec3 p){
+  vec3 right=normalize(vec3(shadeDir.z,0.,-shadeDir.x)+vec3(.00001,0.,0.));
+  vec3 up=cross(shadeDir,right);
+  p-=vec3(0.,4.,14.);
+  return vec3(dot(p,right)/44.,dot(p,up)/44.,-dot(p,shadeDir)/98.);
+}
+float compareShade(ivec2 texel,float z){
+  vec2 rg=texelFetch(shadeMap,texel,0).rg;
+  return smoothstep(-.00041,.00031,dot(rg,vec2(1.,1./255.))-z);
+}
+float sunlightAt(vec3 p,float bias){
+  if(shadeSize<1.)return 1.;
+  vec3 q=solarSpace(p);
+  float outside=max(abs(q.x),abs(q.y));
+  if(outside>.98)return 1.;
+  vec2 uv=shadeSize*(q.xy*.5+.5)-.5;
+  ivec2 k=ivec2(floor(uv));
+  vec2 f=fract(uv);
+  float z=.5+.5*q.z-bias;
+  float s=mix(mix(compareShade(k,z),compareShade(k+ivec2(1,0),z),f.x),
+              mix(compareShade(k+ivec2(0,1),z),compareShade(k+ivec2(1,1),z),f.x),f.y);
+  return mix(s,1.,smoothstep(.72,.98,outside));
+}
+float rainCover(){return externalLight?0.:rain*smoothstep(.15,.78,clouds);}
+float weather(){return max(max(storm,.74*rainCover()),smoothstep(.52,1.12,clouds)*.73);}
+float dischargeOffset(){
+  float pulse=floor(t/10.87);
+  return .24*sin(2.34*pulse+.33)+.13*sin(8.73*pulse-.4);
+}
+float dusk(){return externalLight?0.:(1.-smoothstep(.07,.39,light.y))*(1.-night);}
+vec3 sunTint(){return sunColor*mix(vec3(1.),vec3(1.,.59,.27),dusk())*mix(vec3(1.),vec3(.45,.67,1.),night);}
+vec3 horizon(float sun){
+  vec3 day=mix(vec3(.74,.877,.95),vec3(.97,.99,1.),sun);
+  vec3 evening=mix(vec3(.93,.516,.412),vec3(1.,.82,.475),sun);
+  if(externalLight)return hostColor;
+  vec3 air=mix(mix(day,evening,dusk()),mix(vec3(.36,.46,.51),vec3(.63,.685,.665),sun),weather());
+  return mix(air,vec3(.102,.155,.26)+skyTop*.12,night)*sqrt(skylight)+bolt*.28;
+}
+float grain(vec2 p){return texture(field,p).a;}
+float hash(vec2 p){return fract(sin(dot(mod(p,512.),vec2(13.751,37.53)))*6431.241);}
+`
+const oceanView=view+passage.lighting
+export const skyVertex=view+`
+out vec2 screen;
+void main(){
+  screen=vec2(gl_VertexID==2?3.:-1.,gl_VertexID==1?3.:-1.);
+  gl_Position=vec4(screen,1.,1.);
+}
+`
+
+export const skyFragment=oceanView+passage.vault+`
+in vec2 screen;
+// Distant precipitation lives on the dome. A pair of sheared layers
+// moves with the cloud bank and is seen from the same angle in the mirror.
+vec3 rainVeil(vec3 lightField,vec3 ray,vec3 air){
+  float wet=rainCover();
+  if(wet<=.001)return lightField;
+  float y=max(.0,ray.y);
+  vec2 q=ray.xz+wind*y*(.062+.38*storm);
+  vec2 flow=wind*t*cloudSpeed*(.007+.021*storm);
+  float bank=grain(q*1.31-flow);
+  float streak=grain(q*4.37+bank*.14-flow*2.43);
+  float cover=smoothstep(.36,.73,.63*bank+.37*streak);
+  float slant=mix(cover,smoothstep(.36,.64,cover),ink*.73);
+  float opacity=wet*(.08+.59*slant)*exp(-y*5.71);
+  vec3 veil=air*mix(.72,1.07,streak);
+  return mix(lightField,veil,opacity);
+}
+out vec4 color;
+void main(){
+  vec3 ray=normalize(forward+rightAxis*screen.x*lens.x+upAxis*screen.y*lens.y);
+  ray.y*=flip;
+  if(offshore||ink>0.||gameStyle>0.){
+    vec3 cloudLight=seaSky(ray);
+    if(rain>.001)cloudLight=rainVeil(cloudLight,ray,mistLight(max(.0,dot(ray,underFront()))));
+    color=outgoing(cloudLight*skylight,1.);
+    if(!reflectionPass)color.rgb+=(hash(gl_FragCoord.xy)-.5)/255.;
+    return;
+  }
+  float y=max(0.,ray.y), s=max(0.,dot(ray,light)), gold=dusk(), storm=weather();
+  float corona=pow(s,9.);
+  vec3 air=horizon(corona);
+  vec3 blue=mix(skyTop,vec3(.145,.12,.32)+skyTop*.11,gold);
+  blue=mix(blue,skyTop*.086,night);
+  blue=mix(blue,vec3(.068,.115,.183),storm);
+  vec3 sky=mix(air,blue,1.-exp(-y*(4.7-haze)));
+  sky+=vec3(.12,.095,.035)*corona*(1.-storm)*intensity*(1.-night);
+  if(night>.0){
+    vec2 q=ray.xz/(ray.y+1.2)*510.;
+    float seed=hash(floor(q));
+    float star=smoothstep(.986,1.,seed)*(1.-smoothstep(.02,.37,length(fract(q)-.5)));
+    sky+=stars*star*night*(.73+.26*sin(t*1.7+seed*871.))*(1.-rainCover());
+    if(styleId==2.){
+      float band=.26+.1*sin(3.7*ray.x+ray.z+t*.08)+.19*grain(ray.xz*.64);
+      sky+=night*glow*emission*.42*exp(-abs(y-band)*12.)*(.44+grain(vec2(ray.x*6.,t*.016)));
+    }
+  }
+  // Perspective projection through a moving bank of broken clouds.
+  vec2 uv=ray.xz/(y+.072)*.092;
+  uv/=cloudScale;
+  if(cloudKind==1.)uv.y*=3.5;
+  uv+=wind*t*cloudSpeed*(.0017+.007*storm);
+  vec2 shift=vec2(grain(uv*.64),grain(uv*.81+1.35))-.5;
+  uv+=shift*.14;
+  float cirrus=grain(uv*vec2(.57,2.8)+shift*.18+t*.0007*cloudSpeed);
+  sky+=.18*clouds*smoothstep(.49,.76,cirrus)*(1.-night)*(1.-storm)*smoothstep(.09,.32,y);
+  float density=grain(uv)+.28*grain(uv*2.8+shift*.14)+.081*grain(uv*6.9)+.07*(grain(uv*14.)-.5);
+  float thickness=density-(.849-.48*clouds-.05*float(cloudKind==2.));
+  float coverage=smoothstep(-.045,.105,thickness)*smoothstep(.0,.112,y)*smoothstep(0.,.12,clouds);
+  if(styleId>=3.)coverage=smoothstep(.36,.54,coverage);
+  vec3 shadow=mix(vec3(.635,.749,.857),vec3(.395,.245,.356),gold);
+  shadow=mix(shadow,vec3(.092,.135,.173),storm);
+  float edge=grain(uv-light.xz*.024);
+  vec3 lit=mix(vec3(1.),vec3(1.,.71,.462),gold);
+  lit=mix(lit,vec3(.685,.708,.695),storm);
+  vec3 cloud=mix(lit,shadow,smoothstep(.393,.80,edge*.79+thickness*.95+storm*.115));
+  cloud+=corona*.17*(1.-storm);
+  float rim=smoothstep(.38,.7,density)*(1.-smoothstep(.01,.128,thickness));
+  cloud+=sunTint()*rim*corona*.26*intensity;
+  cloud*=mix(vec3(1.),vec3(.105,.155,.274),night);
+  sky=mix(sky,cloud,coverage);
+  sky+=bolt*(.26+.68*corona)*vec3(.75,.87,1.);
+  sky=mix(sky,air,(1.-smoothstep(.0,.16,y))*haze*.56);
+  if(bolt>.015){
+    vec2 flashDir=normalize(light.xz+vec2(.0001,.0));
+    float h=ray.y;
+    float horizontal=dot(ray.xz,vec2(flashDir.y,-flashDir.x));
+    float pathX=dischargeOffset()+.26*h+.063*(grain(vec2(h*3.9,4.2))-.5)+.022*(grain(vec2(h*23.,0.))-.5);
+    float branch=abs(horizontal-pathX-max(0.,.145-h)*.87);
+    float dist=min(abs(horizontal-pathX),branch+.0008);
+    float flash=exp(-dist*980.)+.14*exp(-dist*72.);
+    sky+=vec3(.76,.84,1.)*bolt*flash*(1.-smoothstep(.135,.27,h))*smoothstep(.012,.07,h)*max(.0,dot(ray.xz,flashDir));
+  }
+  float angle=length(ray-light);
+  float power=intensity*(1.-.89*storm)*(1.-coverage*.82);
+  vec3 glare=halo*sunTint()*(.24*exp(-angle*6.)+.55*exp(-angle*40.));
+  sky+=power*(glare+vec3(1.2,1.4,1.6)*sunColor*(1.-smoothstep(.011*sunSize,.011*sunSize+.002,angle)));
+  if(gameFinish>0.){
+    float amount=gameFinish*(1.-night)*(1.-storm);
+    sky+=sunTint()*corona*amount*.18*intensity;
+    sky=mix(sky,sky*vec3(.8,1.04,1.11),amount*.57*(1.-gold));
+  }
+  sky=rainVeil(sky,ray,air);
+  color=vec4(sky*sqrt(skylight)+(hash(gl_FragCoord.xy)-.5)/255.,1.);
+}
+`
+export const objectVertex=view+`
+layout(location=0) in vec3 pos;
+layout(location=1) in vec3 attr;
+uniform bool boat;
+uniform vec3 origin;
+uniform mat3 basis;
+uniform float turnRate;
+out vec3 world,vary;
+void main(){
+  vec3 p=pos;
+  if(boat&&abs(pos.x)<.39&&abs(pos.y-6.57)<.394&&abs(pos.z-6.31)<.06){
+    float a=clamp(turnRate*7.,-1.12,1.12);
+    p.xy=vec2(0.,6.57)+mat2(cos(a),-sin(a),sin(a),cos(a))*(pos.xy-vec2(0.,6.57));
+  }
+  world=boat ? origin+basis*p : p;
+  vary=attr;
+  gl_Position=project(world);
+}
+`
+export const objectFragment=oceanView+`
+in vec3 world,vary;
+uniform bool boat;
+uniform vec3 origin;
+uniform mat3 basis;
+out vec4 color;
+uniform vec4 waves[${waveCount}];
+uniform vec2 phases[${waveCount}];
+uniform float shipSpeed,sprayAmount,wakeFoam,shoreFoam,foam;
+${passage.rocks}
+void main(){
+  if(world.y<-.07 && (flip<0. || (!boat&&(!offshore||facetResponse<=0.)))) discard;
+  vec3 ray=normalize(world-eye);
+  if(offshore){color=outgoing(maritime(ray),0.);return;}
+  float sun=pow(max(0.,dot(light,ray)),9.);
+  float gold=dusk(),storm=weather();
+  vec3 fog=horizon(sun);
+  if(boat){
+    vec3 cloth=vary*mix(vec3(1.115,1.124,1.15),vec3(.82,.572,.31),gold);
+    cloth*=mix(1.,.22,night)*(.72+.28*intensity)*(1.-.48*storm)+.44*bolt;
+    if(ink>0.){
+      vec3 local=(world-origin)*basis;
+      float clothTone=dot(vary,vec3(.2,.65,.15));
+      vec3 enamel=mix(vec3(.03,.11,.29),vec3(1.,.97,.78),smoothstep(.32,.59,clothTone));
+      enamel=mix(enamel,vec3(1.,.25,.12),smoothstep(.21,.56,vary.r-vary.b));
+      float seam=1.-smoothstep(.01,.026+fwidth(local.y),abs(fract(local.y*.29+local.x*.071)-.5));
+      float sunSide=smoothstep(-.07,.13,local.x+local.z*.27);
+      enamel*=mix(vec3(.65,.83,1.),vec3(1.,.95,.84),sunSide)*(1.-.4*seam*inkWeight);
+      cloth=mix(cloth,enamel*(1.-.73*night)*(1.-.37*storm),ink);
+    }
+    cloth=cloth*irradiance+ink*bolt*vec3(.16,.22,.32);
+    color=vec4(mix(cloth,fog,.048+haze*.1),1.);
+    return;
+  }
+  vec3 n=normalize(cross(dFdx(world),dFdy(world)));
+  if(n.y<0.) n=-n;
+  float d=length(world-eye);
+  vec2 stone=world.xz*.047+vec2(.021,.039)*world.y;
+  float crack=grain(stone)+.42*grain(stone*3.6)+.18*grain(stone*11.);
+  float diffuse=clamp(dot(n,normalize(light+vec3(.12,.46,-.15))),.0,1.);
+  float bush=smoothstep(.37,.66,n.y+crack*.38-.27)*smoothstep(1.,6.,world.y);
+  vec3 rock=mix(vec3(.163,.17,.17),vec3(.917,.842,.708),smoothstep(.385,1.18,crack));
+  vec3 leaves=mix(vec3(.033,.129,.037),vec3(.387,.505,.097),smoothstep(.61,1.09,crack));
+  vec3 albedo=mix(rock,leaves,bush);
+  albedo=mix(vec3(.896,.823,.678),albedo,smoothstep(.3,1.2,world.y+crack*.55));
+  vec3 base=albedo*(.32+vec3(.035,.11,.18)+.81*diffuse*sunTint());
+  base*=(1.-.58*gold-.3*storm)*(.18+.82*(1.-night))*(.61+.39*intensity)+bolt*.47;
+  float mist=1.-exp(-d*(.00182+haze*.00268));
+  vec3 air=mix(vec3(.224,.473,.648),fog,smoothstep(70.,1080.,d));
+  air=mix(air,fog*.75,max(gold,storm));
+  air=mix(air,fog,night);
+  vec3 result=mix(base,air,mist);
+  if(ink>0.){
+    float sunFace=smoothstep(.15,.21,diffuse);
+    float ridge=smoothstep(.74,.80,crack+.11*n.y);
+    float ground=smoothstep(.37,.48,n.y+.19*(crack-.48))*smoothstep(1.,4.,world.y);
+    vec3 cliff=mix(vec3(.16,.24,.45),vec3(.84,.69,.48),sunFace);
+    float tips=smoothstep(.84,.91,crack+.09*n.y+.19*diffuse);
+    vec3 forest=mix(vec3(.02,.27,.34),vec3(.29,.69,.29),sunFace);
+    forest=mix(forest,mix(vec3(.04,.51,.48),vec3(.61,.86,.30),sunFace),tips*.84);
+    vec3 bank=mix(cliff,forest,ground)*(.72+.28*ridge);
+    bank=mix(vec3(1.,.83,.53),bank,smoothstep(.71,1.05,world.y+.71*crack));
+    bank*=mix(vec3(1.),vec3(1.,.58,.46),gold)*(1.-.72*night)*(1.-.48*storm);
+    bank*=1.-inkWeight*.61*(1.-smoothstep(.025,.21,abs(dot(ray,n))));
+    result=mix(result,mix(bank,air,min(.95,mist*1.19)),ink);
+  }else if(gameFinish>0.)result=mix(result,result*vec3(.97,1.13,1.06)+.035*sunTint()*diffuse*(1.-night),gameFinish);
+  if(gameStyle>0.){
+    vec3 sand=mix(vec3(.53,.44,.54),vec3(1.,.79,.51),smoothstep(.05,.52,diffuse+.27*n.y));
+    vec3 canopy=mix(vec3(.11,.43,.35),vec3(.63,.81,.26),clamp(.21*n.y+.73*diffuse,0.,1.));
+    vec3 surface=mix(sand,canopy,smoothstep(.51,.74,n.y+.13*crack)*smoothstep(1.,4.,world.y));
+    surface=mix(vec3(.98,.83,.56),surface,smoothstep(.52,1.34,world.y));
+    surface*=mix(vec3(1.),vec3(1.,.61,.48),gold)*(1.-.78*night)*(1.-.47*storm);
+    result=mix(result,mix(surface,air,mist),gameStyle*.86);
+  }
+  result*=irradiance;
+  result+=max(gameStyle,ink)*bolt*vec3(.13,.18,.24)*(.56+.44*diffuse);
+  color=vec4(result,1.);
+}
+`
+// The two heightfields share one texture. Interpolate each wrapped
+// square independently to avoid a seam between the stacked cascades.
+// Explicit texels also work on devices without float linear filtering.
+export const spectralSurface=`
+uniform highp sampler2D fftGrid;
+uniform vec2 fftLengths;
+vec4 fftTile(vec2 world,float period,int tile){
+  int n=textureSize(fftGrid,0).x;
+  vec2 uv=fract(world/period)*float(n);
+  // A tiny negative coordinate can round fract() to 1 near the seam.
+  ivec2 p=ivec2(floor(uv))&ivec2(n-1),q=(p+ivec2(1))&ivec2(n-1);
+  vec2 delta=fract(uv);
+  p.y+=tile*n;
+  q.y+=tile*n;
+  vec4 a=mix(texelFetch(fftGrid,p,0),texelFetch(fftGrid,ivec2(q.x,p.y),0),delta.x);
+  vec4 b=mix(texelFetch(fftGrid,ivec2(p.x,q.y),0),texelFetch(fftGrid,q,0),delta.x);
+  return mix(a,b,delta.y);
+}
+vec4 fftAt(vec2 world,float metres){
+  float span=metres/fftLengths.x;
+  if(span>=4.)return vec4(0.);
+  vec4 swell=fftTile(world,fftLengths.x,0)*(1.-smoothstep(1.24,4.,span));
+  if(span<1.55)swell+=fftTile(world,fftLengths.y,1)*(1.-smoothstep(.36,1.55,span));
+  return swell;
+}
+`
+export const waveSurface=view+spectralSurface+`
+uniform float depth,shoreDamping,shoreRange;
+${depthGLSL}
+uniform float areaId,width,areaLength,centerX,centerZ,crestShape,habitat,fallsHeight,gravity,flow;
+uniform vec4 waves[${waveCount}];
+uniform vec2 phases[${waveCount}];
+uniform float drift;
+uniform vec2 lag[${waveCount}];
+uniform bool offshore;
+uniform float foamLife,shipSpeed,wakeScale,turnRate,wakeStrength;
+uniform vec4 wakeFrame;
+vec3 trail;
+uniform vec4 impacts[8];
+void displace(vec2 u,out vec3 pos,out vec3 tangentX,out vec3 tangentZ,out float compression){
+  pos=vec3(u.x,0.,u.y);
+  tangentX=vec3(1.,0.,0.);
+  tangentZ=vec3(0.,0.,1.);
+  float dist=length(u-eye.xz);
+  trail=vec3(0.);
+  for(int i=0;i<${waveCount};i++){
+    if(i==16&&(!offshore||areaId==3.))break;
+    vec4 wave=waves[i];
+    vec2 dir=wave.xy;
+    float k=wave.z;
+    // Offshore frequencies increase monotonically. Outside the mesh
+    // bandwidth the remaining contribution is evaluated in shading.
+    if(offshore&&areaId!=3.&&dist*k>=151.)break;
+    // Reduce undersampling on the expanding grid. Offshore, the matching
+    // slope passes into the fragment calculation as displacement fades.
+    float fade=offshore?smoothstep(69.,151.,dist*k):smoothstep(85.,275.,dist*k);
+    float a=wave.w*(1.-fade);
+    float th=dot(dir,u)*k+phases[i].y-t*phases[i].x;
+    float sinTheta=sin(th),c=a*cos(th),s=a*sinTheta;
+    if(offshore&&foamLife>0.&&i<20){
+      // Trace of the displacement gradient approximates compression at
+      // earlier times. No history buffer, texture feedback or extra sin/cos.
+      vec2 r=lag[i];
+      float prev=s*r.x+c*r.y;
+      float middle=2.*r.x*prev-s;
+      float oldest=2.*r.x*middle-prev;
+      trail+=vec3(prev,middle,oldest)*(.24+2.18*k*drift);
+    }
+    float harmonic=drift==0.?crestShape:min(.14,crestShape*k*a);
+    float elevation=s+harmonic*a*(2.*sinTheta*sinTheta-1.);
+    pos+=vec3(dir.x*c*drift,elevation,dir.y*c*drift);
+    vec3 delta=k*vec3(-dir.x*s*drift,c*(1.+4.*harmonic*sinTheta),-dir.y*s*drift);
+    tangentX+=delta*dir.x;
+    tangentZ+=delta*dir.y;
+  }
+  for(int j=0;j<8;j++){
+    float age=t-impacts[j].z;
+    if(age<0.||age>4.)continue;
+    vec2 delta=u-impacts[j].xy;
+    float radius=length(delta);
+    float ring=radius-age*1.9*sqrt(gravity/9.81);
+    float env=impacts[j].w*exp(-ring*ring*2.-age*1.26)*smoothstep(0.,.12,age);
+    float splash=impacts[j].w*exp(-radius*radius*6.-age*6.)*sin(17.*age);
+    pos.y+=env*.105*sin(9.*ring)-.38*splash;
+    float derivative=env*.105*(9.*cos(9.*ring)-4.*ring*sin(9.*ring))+4.56*radius*splash;
+    vec2 tilt=derivative*delta/max(radius,.001);
+    tangentX.y+=tilt.x;
+    tangentZ.y+=tilt.y;
+  }
+  if(habitat==3.){
+    float run=min(9.,2.47*flow*(1.+.42*storm)*sqrt(2.*fallsHeight/gravity));
+    vec2 offset=u-vec2(0.,26.-run);
+    offset.x-=clamp(offset.x,-4.6,4.6);
+    vec2 side=u-vec2(-8.52,23.6-run);
+    if(length(side)<length(offset))offset=side;
+    float d=length(offset);
+    float pulse=d*4.7-t*6.2+.71*sin(u.x*2.1-t);
+    float energy=min(1.4,flow)*.127*exp(-d*.34);
+    pos.y+=energy*(sin(pulse)+.33*cos(8.6*d-t*9.7));
+    float radial=4.7*cos(pulse)-2.838*sin(8.6*d-t*9.7)-.34*(sin(pulse)+.33*cos(8.6*d-t*9.7));
+    vec2 grad=energy*offset/max(d,.03)*radial;
+    grad.x+=energy*1.491*cos(2.1*u.x-t)*cos(pulse);
+    tangentX.y+=grad.x;
+    tangentZ.y+=grad.y;
+  }
+  if(offshore&&shipSpeed>0.){
+    vec2 rel=(u-wakeFrame.xy)/wakeScale;
+    vec2 along=wakeFrame.zw,beam=vec2(along.y,-along.x);
+    float across=dot(beam,rel),aft=-dot(along,rel)-8.;
+    float ahead=-aft-8.;
+    if(ahead>2.&&ahead<18.){
+      float side=length(vec2(across,.35));
+      float d=side-2.6+.39*(ahead-11.);
+      float theta=.19634954*(ahead-2.);
+      float gate=sin(theta);
+      float factor=min(.38,.062*shipSpeed*shipSpeed/(gravity*wakeScale))*exp(-.47*d*d);
+      float shoulder=1.-.7*d*d;
+      float pressure=wakeStrength*factor*gate*gate;
+      float grad=pressure*d*(-1.4-.94*shoulder);
+      float axial=.39*grad+wakeStrength*factor*shoulder*gate*cos(theta)*.39269908;
+      vec2 tilt=beam*(grad*across/side)+along*axial;
+      pos.y+=wakeScale*pressure*shoulder;
+      tangentX.y+=tilt.x;
+      tangentZ.y+=tilt.y;
+    }
+    if(aft>0.&&aft<60.){
+      float bend=clamp(turnRate*wakeScale/max(shipSpeed,2.),-.042,.042);
+      float arc=bend*aft/(1.+abs(bend)*aft);
+      across-=.5*arc*aft;
+      float side=length(vec2(across,.35));
+      float r=side-3.45-.32*aft;
+      float e=wakeStrength*min(1.,shipSpeed*.19)*exp(-.145*r*r-.013*aft);
+      float q=2.15*r+.18*aft,b=1.47*r-.225*aft+.71,m=aft*.052359878;
+      float packet=.092*sin(q)+.057*sin(b);
+      float ea=e*sin(m),h=ea*packet,k=.092*ea*cos(q),l=.057*ea*cos(b);
+      float radial=2.15*k+1.47*l-.29*r*h;
+      float du=radial*across/side;
+      float dv=e*cos(m)*.052359878*packet-.013*h+.18*k-.225*l-.32*radial-du*arc*(1.-.5*abs(arc));
+      pos.y+=h*wakeScale;
+      vec2 tilt=beam*du-along*dv;
+      tangentX.y+=tilt.x;
+      tangentZ.y+=tilt.y;
+    }
+  }
+  compression=1.-tangentX.x*tangentZ.z+tangentX.z*tangentZ.x;
+  if(fftLengths.x>0.){
+    // Tank walls and top use a regular grid at every distance.
+    vec4 sea=fftAt(u,areaId==3.?0.:dist);
+    pos.y+=sea.x;
+    tangentX.y+=sea.y;
+    tangentZ.y+=sea.z;
+    compression+=sea.w;
+  }
+  if(shoreDamping>0.&&areaId!=3.&&(hasDepthMap||shelf)){
+    vec2 grad;
+    float f=clamp(waterColumn(pos.xz,grad)/shoreRange,0.,1.);
+    float amplitude=1.-shoreDamping*(1.-f*f*(3.-2.*f));
+    grad*=pos.y*6.*shoreDamping*f*(1.-f)/shoreRange;
+    tangentX.y=tangentX.y*amplitude+dot(tangentX.xz,grad);
+    tangentZ.y=tangentZ.y*amplitude+dot(tangentZ.xz,grad);
+    pos.y*=amplitude;
+    compression*=amplitude;
+    trail*=amplitude;
+  }
+}
+`
+// Keep the original mesh shader free of cloud sampling on older GPUs.
+const shadowSource=passage.seaSource+passage.cloudDeck+`
+out float skyShadow;
+uniform float cloudDepth;
+float shadeWater(vec3 point){
+  if(!offshore||cloudHeight<=0.||externalLight||clouds<=0.||cloudDepth<=0.||cloudShadow<=0.)return 0.;
+  vec3 source=underFront();
+  vec2 uv=deckUV(source,point);
+  vec2 drift=deckDrift();
+  float g=dusk(),high=veilNoise(uv,drift);
+  float h=vaporMap(cloudCoordinate(uv-drift,g));
+  float m=deckDensity(h,high,1.,g,filmGrade,rainCover()*(1.-storm),cloudDepth);
+  float penumbra=deckCover(m,source.y,cloudDepth)*(1.-.47*exp(-max(.0,m)*13.));
+  return penumbra*smoothstep(.005,.08,source.y);
+}
+`
+const waterGrid=`
+layout(location=0) in vec2 grid;
+out vec3 pos;
+out vec3 tangentX,tangentZ;
+out vec3 previousCrests;
+out vec2 parcel;
+out float compression;
+void main(){
+  vec2 heading=normalize(forward.xz);
+  // Exponential fan, dense at the eye, stretching toward the horizon.
+  float back=eye.y*max(0.,-forward.y*lens.y-upAxis.y+.12);
+  float z=.20*(exp(grid.y*9.98)-1.)-.94-back*1.72;
+  float fanWidth=3.7+(max(z,0.)+eye.y)*lens.x*1.37;
+  vec2 u=eye.xz+heading*z+rightAxis.xz*grid.x*fanWidth;
+  if(areaId==3.)u=vec2(centerX,centerZ)+vec2(grid.x*.5,grid.y-.5)*vec2(width,areaLength);
+  parcel=u;
+  displace(u,pos,tangentX,tangentZ,compression);
+  previousCrests=trail;
+#ifdef UNDAVELL_DECK
+  skyShadow=shadeWater(pos);
+#endif
+  gl_Position=project(pos);
+}
+`
+// Two independent program bits. Stay on the ripple path through zero
+// for animated tracks, so a looping curve never forces a new compile.
+export function surfaceFeatures(s){
+  if(s.scene!=='ocean'||s.area==='tank')return 0
+  const ripples=s.crossRipples>0||s.timeline?.tracks.some(k=>k.key==='crossRipples'&&!k.muted)
+  const deck=s.cloudHeight>0&&s.mode!=='plain'&&s.mode!=='inherit'&&(s.mode!=='current'||s.studioLight)
+  return (ripples?1:0)+(deck?2:0)
+}
+export const waterVertex=waveSurface+waterGrid
+const deckVertex=waveSurface+'\n#define UNDAVELL_DECK\n'+shadowSource+waterGrid
+export function surfaceVertex(features){
+  return features&2?deckVertex:waterVertex
+}
+// One schedule for visible drops and their water contacts. Coordinates
+// are metres on the mean water plane. The deterministic cell seed is
+// independent of camera motion, and each hit gets its own offset.
+const rainfall=`
+const float rainSpacing=.61;
+const float rainColumn=13.;
+vec3 shower(vec2 tile){
+  vec2 q=mod(tile,512.);
+  vec3 seed=fract(vec3(q.x*.41914+q.y*.37931,q.y*.51163-q.x*.31753,q.x*.91271+q.y*.21827)+vec3(.4,.2,.7));
+  seed=fract(seed*(17.+seed.yzx));
+  return fract(seed*(seed.zxy+13.));
+}
+vec2 landing(vec3 seed,float cycle){
+  vec2 wobble=fract(seed.xy*vec2(7.1,9.7)+cycle*vec2(.4142,.7549));
+  return .5+.404*(wobble-.5);
+}
+float dropAmount(float seed,float hit){
+  // A light shower should skip different cells on subsequent beats.
+  float chance=fract(seed+hit*.38197);
+  return (1.-smoothstep(.91*rain,1.03*rain+.005,chance))*smoothstep(.0,.36,rain);
+}
+vec2 rainDrift(){return wind*(.045+.36*storm);}
+`
+export const waterFragment=oceanView+rainfall+`
+uniform float rainImpact;
+uniform sampler2D trailTexture;
+uniform vec4 trailBox; // World x/z, inverse width in metres and takeover of live wash.
+uniform float wakeTrail;
+in vec3 pos,tangentX,tangentZ;
+in vec3 previousCrests;
+#ifdef UNDAVELL_DECK
+in float skyShadow;
+uniform float cloudHeight;
+#endif
+in vec2 parcel;
+uniform vec4 waves[${waveCount}];
+uniform vec2 phases[${waveCount}];
+in float compression;
+uniform vec3 deep,shoal,origin;
+uniform float depth,clarity,reflection,glitter,ripples,foam,shimmer,habitat,gravity,fallsHeight,flow;
+uniform sampler2D mirror;
+uniform vec4 impacts[8];
+uniform float caustics,areaId,width,areaLength,centerX,centerZ,transmission;
+uniform bool hasMap;
+uniform sampler2D envMap;
+uniform bool boat;
+out vec4 color;
+vec2 micro(vec2 p){return texture(field,p).rg-.5;}
+${depthGLSL}
+${rampGLSL}
+${passage.surfaces}
+void main(){
+  vec3 toEye=eye-pos;
+  float distanceToEye=length(toEye);
+  vec3 v=toEye/distanceToEye;
+  vec2 p=pos.xz;
+  vec2 edge=abs(p-vec2(centerX,centerZ))*2./vec2(width,areaLength);
+  if((areaId==1.&&max(edge.x,edge.y)>1.)||(areaId==2.&&dot(edge,edge)>1.))discard;
+  float column=waterDepth(p);
+  if(column<=0.)discard;
+  vec2 breeze=t*wind;
+  // Track the same parcels that the vertex pass displaced. A wave
+  // carries its fine structure forward as it rises and back as it falls.
+  vec2 surfaceFlow=p+vec2(tangentX.y,tangentZ.y)*.22;
+  vec2 travel=breeze;
+  if(offshore){
+    surfaceFlow=(parcel-surfaceAdvection())/grainScale;
+    travel*=rippleSpeed*sqrt(gravity/(9.81*grainScale));
+  }
+  vec2 a=micro(surfaceFlow*.149-travel*(offshore?.127:.061));
+  vec2 b=micro(surfaceFlow.yx*.302+travel.yx*(offshore?-.185:.081)).yx;
+  #ifdef UNDAVELL_OPEN_SEA
+  const bool windSea=true;
+  #else
+  const bool windSea=false;
+  #endif
+  vec2 c=windSea?vec2(0.):micro((surfaceFlow+.22*a)*.674-travel*(offshore?.247:.128));
+  vec2 slope=windSea?(a*.18+b*.126)*ripples:(a*.345+b*.205+c*.106)*ripples;
+  bool fine=styleId==0.||styleId==2.;
+  float bankDist=50.;
+  if(habitat==5.){
+    vec2 q=p-vec2(0.,8.);
+    bankDist=17.8-length(q*vec2(1.,.89))-1.42*sin(.31*q.x+.14*q.y)-.67*cos(.43*q.y-.19*q.x)-.26*sin(.62*q.x-.49*q.y);
+  }
+  if(habitat==4.)bankDist=8.6-abs(p.x-3.6*sin(p.y*.073))+1.3*cos(.39*p.y+sign(p.x))+.73*sin(.8*p.y);
+  if(habitat==3.)bankDist=13.4-abs(p.x)+1.4*cos(p.y*.31+sign(p.x));
+  if(fine&&!windSea){
+    float patchiness=grain(p*.035-breeze*.009);
+    float windStrength=mix(.48,1.27,smoothstep(.21,.68,patchiness));
+    vec2 capillary=micro(surfaceFlow*.91+.27*b+(offshore?-.29:.23)*travel);
+    slope=(windStrength*slope+.061*ripples*capillary)*(1.-.36*smoothstep(18.,116.,distanceToEye));
+    if(habitat==4.)slope+=.025*micro(p*.062+vec2(0.,t*.011));
+    if(habitat==3.)slope+=.4*micro(p*.49+t*.076)*smoothstep(13.,22.,p.y);
+  }
+#ifdef UNDAVELL_ZONES
+  painted=sampleZones(p);
+  // Leave raindrops and impact ripples intact in a sheltered patch.
+  if(!windSea)slope=painted.textureGain*(slope+painted.ripple*ripples);
+#endif
+  float rings=0.;
+  // The trail records the path on the water plane. A little horizontal
+  // wave motion and shear break up the edges without moving them with the hull.
+  vec4 residue=vec4(0.);
+  if(trailBox.z>0.){
+    vec2 uv=(p-trailBox.xy+.34*(parcel-p)+(.37*a+.16*b)*min(1.,.036/trailBox.z))*trailBox.z;
+    if(all(lessThan(abs(uv-.5),vec2(.5)))){
+      residue=textureLod(trailTexture,uv,0.)*wakeTrail*wakeFoam*wash;
+      slope+=min(1.,residue.b+.6*residue.a)*(.18*b-.11*a);
+    }
+  }
+  for(int j=0;j<8;j++){
+    float age=t-impacts[j].z;
+    if(age<0.||age>4.) continue;
+    vec2 offset=p-impacts[j].xy;
+    float r=length(offset);
+    float f=r-age*1.9*sqrt(gravity/9.81);
+    float wave=impacts[j].w*exp(-f*f*3.3-age*.81)*smoothstep(.0,.15,r);
+    slope+=offset/max(r,.01)*sin(19.*f)*wave*.245;
+    rings+=wave*(.45+.45*cos(f*19.));
+  }
+  if(rain>0.&&rainImpact>0.){
+    // Solve the time a falling drop crosses the local crest rather than
+    // placing every ring on y=0. Wind changes this contact point too.
+    vec2 wetPoint=(p+pos.y*rainDrift())/rainSpacing;
+    float pixelM=rainSpacing*max(length(dFdx(wetPoint)),length(dFdy(wetPoint)));
+    float fade=(1.-smoothstep(.06,.29,pixelM))*(1.-smoothstep(13.,32.,distanceToEye));
+    if(fade>0.){
+      vec3 seed=shower(floor(wetPoint));
+      float rate=.66+.37*seed.x;
+      float cycle=t*rate+seed.y+pos.y/rainColumn;
+      float age=fract(cycle)/rate;
+      float life=clamp(age*2.41,0.,1.);
+      vec2 offset=(fract(wetPoint)-landing(seed,floor(cycle)))*rainSpacing;
+      float r=length(offset),radius=.183*sqrt(life);
+      float w=.009+.008*life;
+      float softness=max(w,.34*pixelM);
+      float phase=(r-radius)/softness;
+      float front=exp(-phase*phase);
+      float trail=detail<.5?0.:exp(-pow(abs(phase+2.6),2.));
+      float weight=fade*dropAmount(seed.z,floor(cycle))*rainImpact*(w/softness)*(1.-life)*(offshore?.47:.66);
+      float lip=front-.39*trail;
+      slope+=offset/max(.006,r)*weight*(.17*phase*front-.035*trail);
+      rings+=weight*(.84*front+.31*trail+.15*max(.0,lip));
+    }
+  }
+#ifdef UNDAVELL_OPEN_SEA
+  color=openSea(p,v,distanceToEye,slope,a,b,rings,column,residue);
+#else
+  if(styleId==1.)slope*=.68;
+  if(styleId>=3.)slope*=mix(.67,.39,ink);
+  vec3 normal=normalize(cross(tangentZ,tangentX)+vec3(slope.x,0.,slope.y));
+  float facing=clamp(dot(normal,v),0.,1.);
+  vec3 r=reflect(-v,normal);
+  float storm=weather(),gold=dusk();
+  float fresnel=waterFresnel(mix(facing,max(.0,v.y),.17),.984);
+  float sun=sunlightAt(pos,.0009);
+  float wet=1.-smoothstep(-.65,2.3,bankDist+pos.y*3.);
+  float churning=1.-smoothstep(-.36,1.02,bankDist+pos.y*4.);
+  // A facet looking into an adjacent trough cannot see the unobstructed sky.
+  float visibility=mix(.185,1.,smoothstep(-.27,.075,r.y));
+  fresnel*=visibility;
+  // Look up the part of the reflected world intercepted by this facet.
+  vec3 reflectedRay=mirrorRay(v,normal);
+  vec3 specRay=mix(vec3(-v.x,v.y,-v.z),reflectedRay,fine?.69:.57);
+  specRay.y=.5*(specRay.y+sqrt(specRay.y*specRay.y+.0018))+.011;
+  vec3 mv=viewDir(vec3(specRay.x,-specRay.y,specRay.z));
+  vec2 st=mv.xy/max(.02,mv.z)*.5+.5;
+  vec3 sky=plain?mix(deep,shoal,.76)+vec3(.19,.16,.14):texture(mirror,clamp(st,.003,.997)).rgb;
+  if(inheritSky){
+    sky=hostColor*(.89+.22*clamp(specRay.y,.0,1.));
+    if(hasMap)sky=texture(envMap,vec2(.5+atan(reflectedRay.x,reflectedRay.z)/6.283185,.5-asin(clamp(reflectedRay.y,-1.,1.))/3.14159)).rgb;
+  }
+  sky*=mirrorTint;
+  vec3 farColor=horizon(pow(max(dot(-v,light),0.),8.));
+  float path=length(r-light);
+  // Shallow bed uses a refracted lookup in world coordinates, with moving
+  // caustics driven by a pair of differently oriented wave fields.
+  float bottom=depth+(areaId==3.?0.:max(0.,length(p)-3.)*.24)+pos.y;
+  if(habitat==5.)bottom=.14+max(0.,bankDist+.42)*.226*depth+pos.y;
+  if(habitat==4.)bottom=depth*clamp(.22+bankDist*.16,.12,1.33)+pos.y;
+  if(habitat==3.)bottom=depth*clamp(.22+bankDist*.14,.22,1.97)+pos.y;
+  if(shelf||hasDepthMap)bottom=column+pos.y;
+  waterPigment(areaId==3.?.0:max(.0,bottom-pos.y),pos.y,normal,v);
+  vec3 transmittedRay=refract(-v,normal,ior==1.333?.7502:1./ior);
+  float optical=max(.05,bottom)/max(.35,-transmittedRay.y);
+  Medium medium=columnMedium(optical,(.28+.55*max(.0,dot(normal,light))+.17*max(.0,dot(-v,light)))*(.44+.56*sun));
+  vec2 floorPos=p+optical*transmittedRay.xz;
+  float shoals=grain(floorPos*.022);
+  optical*=.48+shoals*1.24;
+  float clear=exp(-optical/clarity);
+  float sunlit=max(dot(normal,light),.0)*sun;
+  vec3 water=dyeWater(mix(deep,shoal,clear));
+  if(clear>.018){
+    vec2 bed=floorPos*.104;
+    float caustic=texture(field,bed+a*.022+.009*t).b;
+    caustic+=texture(field,bed.yx*1.125+b*.027-.014*t).b;
+    float sand=grain(floorPos*.27);
+    float reef=habitat==5.?.26+.08*sin(floorPos.x*8.+floorPos.y*12.+5.*sand):smoothstep(.46,.75,shoals+.34*(sand-.46));
+    water*=1.12-.57*reef+.17*(sand-.5);
+    float web=pow(clamp(caustic*.66,0.,1.),2.4);
+    water+=vec3(.37,.49,.29)*clear*web*(1.-storm)*caustics*intensity*sun;
+    if(habitat==5.)water=mix(water,vec3(.77,.76,.53)*(.76+.38*sand+.48*web*caustics),wet*clear*.86);
+    water+=vec3(.28,.15,.115)*clear*clear;
+  }
+  water*=.67+.53*sunlit+.12*normal.y+.46*pos.y;
+  water*=mix(vec3(1.),vec3(.51,.389,.35),gold);
+  water*=1.-storm*.36;
+  // Thick wave faces let a little light through at their tips.
+  water+=vec3(.018,.23,.205)*max(.0,pos.y+.04)*(.41+sunlit)*(1.-gold);
+  if(boat){
+    vec2 q=p-origin.xz;
+    water*=1.-.57*exp(-.115*q.x*q.x-.55*q.y*q.y);
+  }
+  if(areaId==3.){
+    float rim=min((1.-edge.x)*width,(1.-edge.y)*areaLength);
+    water+=vec3(.37,.58,.55)*exp(-max(0.,rim)*27.);
+    water+=vec3(.22,.47,.62)*max(0.,.10-normal.x*.76-normal.z*.41);
+    if(plain)water*=.87;
+  }
+  if(fine){
+    vec3 tau=exp(-optical*vec3(1.8,1.,.78)/clarity);
+    water=mix(water,dyeWater(mix(deep,shoal,tau)),.17);
+    water*=mix(vec3(.72,.79,.87),vec3(1.),sun);
+    water*=1.-.23*wet;
+    if(habitat==4.)water*=.89;
+    if(habitat==5.)water*=vec3(.87,.96,1.);
+  }
+  water=filterBody(water,medium)*irradiance;
+  float lightSlope=smoothstep(-.16,.235,dot(normal.xz,light.xz));
+  water*=.82+lightSlope*.31;
+  float reflectance=clamp(reflection*(fresnel*.83+.043),.0,.982);
+  if(habitat==3.&&fine)reflectance=min(.96,reflectance+.071*reflection);
+  if(habitat==4.&&fine)reflectance=min(.973,reflectance+.13*reflection);
+  vec3 result=mix(water,sky,reflectance);
+  float lobe=dot(normal,normalize(light+v));
+  float spec=max(0.,lobe);
+  float glint=pow(spec,1900./sunSize)*2.5+pow(spec,310./sunSize)*.29;
+  glint+=.059*exp(-path*5.);
+  if(styleId==1.)glint+=pow(spec,720.)*2.46+pow(spec,82.)*.18;
+  if(fine){
+    float spread=pow(spec,128.)*.22+pow(spec,26.)*.038;
+    float rough=pow(spec,5560.)*3.45+pow(spec,1560.)*.7;
+    float glitterPatch=smoothstep(.38,.67,grain(p*.38+.024*breeze+normal.xz*.08));
+    glint+=shimmer*(rough*(.62+glitterPatch)+spread);
+    glint*=sun;
+  }
+  float cloudShade=smoothstep(.46,.69,grain(p*.002+wind*t*.002*cloudSpeed))*.54*cloudShadow*clouds;
+  if(plain)glint=0.;
+  glint*=intensity*glitter*(1.-.96*storm)*(1.-cloudShade);
+  glint=limitGlint(glint);
+  result*=mix(vec3(1.),vec3(.28,.38,.63),night)*(.84+.16*intensity)*(1.-cloudShade*.49);
+  result+=bolt*vec3(.28,.41,.58)*(.6+normal.y*.4);
+  result+=sunTint()*glintTint*glint;
+  if(fine&&rings>.0)result+=vec3(.49,.92,.95)*pow(rings,1.6)*.33;
+  result+=.164*sky*reflection*smoothstep(.02,.24,-dot(normal.xz,v.xz))*visibility*(1.-.65*storm);
+  result+=vec3(.73,.89,1.)*rings*.18;
+  float crest=clamp(compression*2.1+pos.y*(areaId==3.?1.34:.37),0.,1.2);
+  vec2 driftUv=(p-wind*t*.34)/foamScale;
+  vec2 patchUv=driftUv+.14*b+.09*a;
+  float bubbles=texture(field,patchUv*.305).b;
+  float flakes=grain(patchUv*.46);
+  float spume=grain(patchUv*.142)*.81+flakes*.65+.26*bubbles+.12*c.x;
+  float breaking=.68*crest+.42*foam+spume+.36*breakBias;
+  if(fine)breaking+=.71*churning+.38*rings;
+  float white=smoothstep(1.415,1.77,breaking)*smoothstep(0.,.69,foam);
+  white*=.39+.42*bubbles+.46*smoothstep(.30,.74,flakes);
+  float churnTrail=(residue.r+.76*residue.b+.21*residue.g)*(.16+.87*flakes+.42*bubbles);
+  white+=churnTrail;
+  result=mix(result,mix(vec3(.95,1.,1.)*sunTint(),farColor,.49),min(bubbleEdge(white)*foamCover,.95));
+  if(styleId==2.){
+    vec2 uv=(p+.17*a+wind*t*.19)*2.26;
+    float pulse=hash(floor(uv));
+    vec2 star=abs(fract(uv)-.5);
+    float glimmer=pow(max(.0,cos(3.2*t+61.*pulse)),7.)*step(.76,pulse);
+    float flares=exp(-39.*length(star))+.43*exp(-58.*min(star.x,star.y)-7.*max(star.x,star.y));
+    float veil=grain(p*.077+wind*t*.019)+grain(p*.038-wind*t*.026);
+    float veins=exp(-abs(veil-1.+normal.z*.35)*22.);
+    float luminous=smoothstep(.73,1.24,veil+.26*crest+.37*wet);
+    float depthGlow=exp(-.13*optical);
+    vec3 hue=mix(glow,vec3(.58,.36,1.),smoothstep(.28,.83,grain(p*.041+normal.xz*.38)));
+    float starSize=1.-smoothstep(17.,49.,distanceToEye);
+    float fairy=flares*glimmer*shimmer*starSize;
+    float fieldLight=plain?0.:pow(max(0.,dot(r,normalize(light+vec3(-.16,.3,.14)))),64.);
+    result+=emission*(hue*(.21*veins+.14*luminous*depthGlow+.23*fieldLight+.15*wet)+
+      mix(vec3(1.,.83,.54),glow,pulse)*fairy*4.);
+    result+=glow*emission*glimmer*.18*exp(-6.*length(star))*shimmer*starSize;
+    float phosphor=pow(max(0.,crest*.92+spume*.34-.22),2.);
+    float tide=grain(p*.047-t*.012*wind)+.23*sin(p.x*.67+.48*p.y+t*.42+a.x);
+    float trail=smoothstep(.5,.9,tide+normal.z*1.1);
+    result+=glow*emission*(.029+.64*phosphor+rings*1.08+.33*white+night*trail*.17);
+    result+=emission*mix(vec3(.114,.067,.36),glow*.41,trail)*night*(.26+veins*.32);
+  }
+  if(gameFinish>0.){
+    float skyLight=sun*(1.-night)*(1.-storm)*intensity;
+    float ledge=smoothstep(.12,.46,crest+.21*normal.z+.15*flakes);
+    float sparks=pow(spec,137./glintSize)*smoothstep(.32,.83,flakes+.27*bubbles);
+    vec3 glints=sunTint()*glintTint*glitter*shimmer*limitGlint(sparks)*.59;
+    vec3 bankFoam=foamTint*wet*foam*brushEdge(spume+crest*.39,1.10-.18*breakBias);
+    result+=gameFinish*skyLight*(.074*shoal*ledge+.49*bankFoam*foamCover+glints);
+    result=mix(result,result/(1.+.43*max(vec3(0.),result-.84)),gameFinish);
+  }
+  if(gameStyle>0.){
+    // A shallow sand slope intersects the moving water farther inland
+    // than the zero contour of the analytic basin.
+    float rim=0.;
+    if(shelf||hasDepthMap)rim=shoreFoam*(1.-smoothstep(.035,.58,bottom));
+    else if(!externalLight){
+      float margin=bankDist+.25*pos.y;
+      if(habitat==5.){
+        // Match the slope and the three shoreline undulations of ground().
+        float rise=smoothstep(0.,4.,-bankDist)*(.15*cos(p.x*.88+p.y*.7)
+                  +.28*sin(p.x*.57+p.y*.39)+.44*cos(p.y*.37-p.x*.21));
+        margin=bankDist+(.13+pos.y-rise)/.142;
+      }
+      float widthM=clamp(fwidth(margin),.1,.72);
+      rim=1.-smoothstep(.12,.68+widthM,margin);
+      if(habitat==5.)rim*=1.-smoothstep(.22,.87,-margin);
+    }
+    float foamHit=white+.86*rings;
+    if(boat){
+      vec2 d=p-origin.xz;
+      foamHit+=foam*(1.-smoothstep(.03,.28,abs(length(d*vec2(.29,.89))-1.)));
+    }
+    result=gameSurface(result,parcel,v,normal,distanceToEye,clear,bottom,rim,foamHit,reflectance,glint,sun,medium);
+  }
+  if(ink>0.){
+    // Paint follows the same material coordinates as the displaced wave.
+    // Break a contour into highlights only along its sun-facing edge.
+    vec2 sheet=(parcel+.19*normal.xz-.077*t*brushFlow*wind)/brushScale;
+    vec2 pen=texture(field,sheet*.071+.029*a).ag;
+    float detailFade=1.-smoothstep(.087,.71,length(fwidth(sheet)));
+    float face=dot(light.xz,normal.xz)+.19*normal.x-.23*normal.z;
+    float wash=clamp(.13+.61*clear+.39*compression+.52*pos.y+.86*face+.185*(pen.x-.5),.0,1.);
+    float count=printBand(wash,steps);
+    vec3 hue=dyeWater(mix(deep,shoal,count));
+    vec3 tone=mix(vec3(1.),vec3(1.,.64,.53),gold);
+    tone=mix(tone,vec3(.34,.49,.75),night)*(1.-.34*storm)*(.63+.37*sun);
+    vec3 printColor=filterBody(hue*tone,medium)*irradiance;
+    float lightBand=brushEdge(crest+.85*face+.13*pen.y,.29);
+    float slice=abs(fract(wash*steps+.5)-.5);
+    float line=(1.-smoothstep(.014,.084+.074*inkWeight,slice))*detailFade;
+    float broken=brushEdge(pen.x+.42*pen.y+.18*flakes,.46+.36*paintBreaks);
+    float sideLight=line*broken*(.32+.68*lightBand);
+    float foamLine=brushEdge(.77*crest+.42*wet+.39*spume,.98-.34*foam-.23*breakBias);
+    float sparkle=smoothstep(.21,.45,glint);
+    float fringe=clamp(foamCover*bubbleEdge(foam*foamLine*broken*1.67+rings+brushEdge(churnTrail,.27))+sparkle,0.,1.);
+    float rim=brushEdge(crest+.81*face,.19)-brushEdge(crest+.81*face,.26);
+    float loose=detailFade*broken*rim*(.21+.43*inkWeight);
+    float strokeLevel=face+.22*(pen.y-.5)+.32*pos.y;
+    float flick=brushEdge(strokeLevel,.065)-brushEdge(strokeLevel,.1);
+    float dash=detailFade*flick*broken*(.15+.61*inkWeight);
+    float mirrorWeight=mix(.19,.83,smoothstep(.06,.85,reflectance));
+    vec3 paint=mix(printColor,result,mirrorWeight);
+    paint+=tone*glintTint*limitGlint(sideLight*.51+loose+dash)*mix(shoal,foamTint,.65);
+    paint=mix(paint,foamTint*tone*mix(vec3(1.),glintTint,sparkle),fringe);
+    if(areaId==3.){
+      // Carry the illustrated side panel over the moving surface.
+      float edgeM=.5*min((1.-edge.x)*width,(1.-edge.y)*areaLength);
+      float crestTurn=dot(vec2(tangentX.y,tangentZ.y),vec2(-.61,.79));
+      float band=printBand(clamp(.56+.68*pos.y+.45*crestTurn+.2*pen.x,0.,1.),steps);
+      vec3 enamel=filterBody(dyeWater(mix(deep,shoal,band))*tone,medium)*irradiance;
+      float inkRim=1.-smoothstep(.026,.052+fwidth(edgeM),edgeM);
+      float hook=brushEdge(crestTurn+.39*pos.y,.107)-brushEdge(crestTurn+.39*pos.y,.17);
+      float froth=max(inkRim,max(bubbleEdge(hook*detailFade*broken)*foamCover,fringe*max(foam,brushEdge(churnTrail,.27))));
+      paint=mix(enamel,paint,.18+.28*reflectance);
+      paint=mix(paint,foamTint*tone,clamp(froth,0.,1.));
+    }
+    if(habitat==3.){
+      float ripple=face+.23*pos.y+.18*(pen.y-.5);
+      float slash=brushEdge(ripple,.051)-brushEdge(ripple,.081);
+      float pool=clamp(.56+.82*pos.y+.68*face+.34*(pen.x-.5),0.,1.);
+      vec3 lake=filterBody(dyeWater(mix(deep,shoal,printBand(pool,steps)))*tone,medium)*irradiance;
+      paint=mix(paint,lake,.34*(1.-.69*reflectance));
+      paint=mix(paint,foamTint*tone,slash*broken*detailFade*.64);
+    }
+    result=mix(result,paint,ink);
+  }
+  if(habitat==3.){
+    float run=min(9.,2.47*flow*(1.+.42*storm)*sqrt(2.*fallsHeight/gravity));
+    vec2 off=p-vec2(0.,26.-run);
+    off.x-=clamp(off.x,-4.6,4.6);
+    float dist=min(length(off),length(p-vec2(-8.52,23.6-run))*1.54);
+    float phase=dist-.9*t;
+    vec2 sprayUv=vec2(p.x+.3*sin(p.y*.71+t),dist);
+    float froth=grain(sprayUv*.23-vec2(.0,t*.19))+.24*flakes+.15*sin(phase*4.7);
+    float spray=1.-smoothstep(.3,3.2+flow*1.25,dist-froth*1.5);
+    float lace=texture(field,.22*sprayUv-vec2(0.,t*.19)+.06*b).b;
+    float wash=smoothstep(.31,.82,froth+lace*.58-dist*.046);
+    float churn=1.-smoothstep(.3,1.6,dist-.73*flakes);
+    vec3 milk=mix(vec3(.49,.76,.74),vec3(.96,.99,1.),wash);
+    milk*=.79+.16*sun+.16*flakes;
+    if(ink>0.){
+      float curl=sin(phase*4.7+flakes*1.5+.32*lace);
+      float arc=brushEdge(curl,.67)*smoothstep(.26,.65,lace+.31*flakes);
+      float rim=arc*(1.-smoothstep(2.,7.,dist));
+      wash=mix(wash,brushEdge(wash+.31*arc,.51),ink);
+      milk=mix(milk,mix(shoal,foamTint,max(wash,rim)),ink);
+      spray=max(spray,ink*rim);
+      float echo=sin(phase*3.3+1.6*flakes+.47*lace);
+      float brokenArc=brushEdge(echo,.78)*brushEdge(lace+.48*flakes,.41);
+      float foamTrail=brokenArc*(1.-smoothstep(1.7,9.5,dist))*ink*foam;
+      result=mix(result,foamTint*mix(vec3(.86,1.,1.),vec3(.23,.41,.66),night),min(1.,foamTrail*foamCover));
+    }
+    if(styleId==2.)milk+=glow*emission*.42;
+    float churnMask=bubbleEdge(spray*(.12+.93*wash)+churn*.64);
+    result=mix(result,milk*mix(vec3(1.),vec3(.19,.37,.56),night),clamp(churnMask*foamCover,0.,1.));
+  }
+  float fog=1.-exp(-distanceToEye*(.00056+.0025*haze+.0013*storm));
+  if(habitat==4.&&shadeSize>0.){
+    fog+=.45*smoothstep(6.,64.,distanceToEye);
+    result+=vec3(.021,.037,.029)*(.56+.67*sun)*(1.-.58*night);
+  }
+  if(!plain&&habitat==3.&&fine){
+    float reflecting=exp(-.036*p.x*p.x-.006*(p.y-16.)*(p.y-16.));
+    result+=reflecting*vec3(.028,.05,.049)*(1.-.41*night);
+    if(styleId==2.)result+=glow*emission*reflecting*(.12+.24*flakes);
+  }
+  if(fine){
+    float surf=wet*smoothstep(.42,.74,flakes+.51*bubbles+.12*sin(bankDist*9.+t*2.8));
+    result+=vec3(.69,.88,.84)*surf*(.061+.26*foam+.22*storm)*(1.-night*.88)*foamCover;
+    result=result/(1.+.34*max(vec3(.0),result-.84));
+  }
+  if(!plain)result=mix(result,farColor,min(.95,fog*.925));
+  result=surfaceFinish(result,facing,reflectance,.6*shoals+.4*flakes,plain?0.:min(.95,fog*.925));
+  float alpha=areaId==3.?opacity*(1.-transmission*.56*(1.-fresnel)):opacity;
+  if(shelf||hasDepthMap)alpha*=1.-shoreTransparency*clear*medium.clear*(1.-fresnel);
+  alpha=mix(alpha,opacity,clamp(churnTrail*foamCover,0.,1.));
+#ifdef UNDAVELL_ZONES
+  result=zoneFinish(result,sun,reflectance,plain?0.:fog);
+  alpha=mix(alpha,opacity,clamp(painted.bubbles*foamCover,0.,1.));
+#endif
+  color=vec4(result,alpha);
+#endif
+  // The zero contour of a bilinear map includes a one-cell fringe wherever
+  // even a single corner is wet. Weight coverage by the actual water column
+  // so those corners do not appear as hard, axis-aligned steps.
+  if(wetFeather>0.)color.a*=smoothstep(0.,wetFeather,column);
+}
+`
+// A separate program keeps the derivative-heavy glint filter out of
+// auto, low and balanced, including drivers that flatten uniform branches.
+export function waterShader(high,facets=false,zones=false,offshore=true,ramped=false,features=0){
+  // Specialize the natural endpoint so the compiler can remove the
+  // alternative artistic glint calculation when it cannot contribute.
+  const flags=(features&1?'\n#define UNDAVELL_CROSS_RIPPLES':'')+(features&2?'\n#define UNDAVELL_DECK':'')+
+    (high?'\n#define UNDAVELL_RESOLVE_GLINTS':'')+(facets?'\n#define UNDAVELL_FACET_LIGHT':'')+
+    (zones?'\n#define UNDAVELL_ZONES':'')+(offshore?'\n#define UNDAVELL_OPEN_SEA':'')
+  // Remove the palette code altogether for scenes using only shoal/deep.
+  // Avoid a recompile when changing the strength or animating a ramp.
+  const source=ramped===2?waterFragment.replace(rampGLSL,rampTableGLSL):ramped?waterFragment:waterFragment.replace(rampGLSL,
+    'void waterPigment(float d,float h,vec3 n,vec3 v){}\nvec3 dyeWater(vec3 base){return base;}\n')
+  return flags?source.replace('#version 300 es','#version 300 es'+flags):source
+}
+export const propFragment=view+`
+in vec3 world,vary;
+uniform vec3 objectColor,waterTint;
+uniform float visibility;
+out vec4 color;
+void main(){
+  vec3 n=normalize(cross(dFdx(world),dFdy(world)));
+  vec3 eyeDir=normalize(eye-world);
+  if(dot(n,eyeDir)<0.)n=-n;
+  vec3 paint=vary*objectColor;
+  float ndl=dot(n,normalize(vec3(.45,.77,-.45)));
+  paint*=.61+.32*ndl+.29*abs(n.z);
+  paint+=.24*pow(max(.0,dot(normalize(light+eyeDir),n)),15.);
+  paint+=vec3(.13,.22,.28)*pow(1.-abs(dot(eyeDir,n)),3.);
+  if(ink>0.){
+    float shade=.58+.53*smoothstep(.15,.2,dot(light,n));
+    float rim=1.-smoothstep(.06,.27,abs(dot(eyeDir,n)));
+    vec3 cel=vary*objectColor*shade*(1.-.81*inkWeight*rim);
+    cel+=vec3(.32,.42,.55)*smoothstep(.88,.92,dot(n,normalize(eyeDir+light)));
+    paint=mix(paint,cel*(1.-.62*night),ink);
+  }
+  if(eye.y<0.&&flip>0.)paint=mix(waterTint,paint,exp(-distance(eye,world)/visibility));
+  color=vec4(paint,1.);
+}
+`
+export const sprayVertex=view+rainfall+`
+uniform float gravity,bufferHeight,rainStreaks,rainSide;
+uniform vec4 impacts[8];
+out float alpha;
+out vec2 velocity;
+flat out vec3 spray;
+void main(){
+  spray=vec3(0.);
+  velocity=vec2(0.);
+  float id=float(gl_VertexID);
+  vec3 point;
+  if(gl_VertexID<800){
+    float a=hash(vec2(id,3.)),b=hash(vec2(id,138.)),c=hash(vec2(id,27.));
+    vec4 hit=impacts[gl_VertexID/100];
+    float dt=t-hit.z;
+    if(dt<0.||dt>1.32){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;alpha=0.;return;}
+    float force=hit.w;
+    vec2 dir=vec2(sin(a*6.283),cos(a*6.283));
+    vec2 pos=hit.xy+dir*(dt*(.5+b*2.2)*force+.12*force);
+    float h=dt*(1.75+3.1*c)*sqrt(force)-.5*gravity*dt*dt;
+    point=vec3(pos.x,h,pos.y);
+    alpha=.87*smoothstep(.0,.23,h);
+    gl_PointSize=clamp((3.+c*24.)/max(.01,distance(eye,point)),1.,8.);
+  }else{
+    float i=id-800.;
+    vec2 local=vec2(mod(i,rainSide),floor(i/rainSide))-.5*rainSide;
+    vec2 drift=rainDrift();
+    vec2 anchor=(eye.xz+drift*eye.y)/rainSpacing;
+    vec2 tile=floor(anchor)+local;
+    vec3 seed=shower(tile);
+    float rate=.66+.37*seed.x;
+    float cycle=t*rate+seed.y;
+    // Keep the bottom of the column below the surface for waterline,
+    // deck and trailing shots. Higher drone views carry the column up.
+    float roof=max(8.,eye.y+5.1);
+    float layer=floor(fract(cycle)+roof/rainColumn);
+    float y=(layer-fract(cycle))*rainColumn;
+    vec2 hit=tile+landing(seed,floor(cycle)+layer);
+    vec2 offset=hit*rainSpacing-drift*y;
+    point=vec3(offset.x,y,offset.y);
+    vec3 q=viewDir(point-eye);
+    float edge=length(hit-anchor)/rainSide;
+    float fade=(1.-smoothstep(.32,.485,edge))*smoothstep(.36,1.58,q.z);
+    float remaining=roof-y;
+    fade*=smoothstep(-1.1,-.1,y)*smoothstep(0.,1.28,remaining)*(1.-smoothstep(rainColumn-1.28,rainColumn,remaining));
+    alpha=dropAmount(seed.z,floor(cycle)+layer)*fade*rainStreaks*(.21+.19*seed.x)*(1.-filmGrade*(.18+.16*night));
+    if(alpha<.004){
+      gl_Position=vec4(2.,2.,2.,1.);
+      gl_PointSize=1.;
+      return;
+    }
+    // Project world velocity, including perspective foreshortening. A
+    // tilt or an orbit changes the streak direction and its screen length.
+    vec3 speed=viewDir(vec3(drift.x,-1.,drift.y)*rate*rainColumn);
+    vec2 pixel=(speed.xy-q.xy*(speed.z/q.z))*vec2(lens.x/lens.y,1.)*(.5*bufferHeight/q.z);
+    float span=length(pixel);
+    gl_PointSize=clamp(span*(.012+.008*seed.z),1.6,23.);
+    vec2 axis=span>.001?pixel/span:vec2(0.,-1.);
+    velocity=axis*max(1.,gl_PointSize/(1.36+.73*seed.x));
+    float forwardLight=max(0.,dot(light,normalize(point-eye)));
+    float radiance=forwardLight*forwardLight*intensity;
+    vec3 sky=mix(vec3(.87,.95,1.),vec3(.61,.73,.82),storm);
+    spray=mix(sky,vec3(.35,.49,.64),night)*(.76+.24*skylight);
+    spray+=.25*sunTint()*radiance+bolt*vec3(.32,.39,.51);
+  }
+  gl_Position=project(point);
+}
+`
+export const sprayFragment=`#version 300 es
+precision highp float;
+in float alpha;
+in vec2 velocity;
+flat in vec3 spray;
+uniform sampler2D field;
+uniform bool falling,offshore;
+uniform float storm,night,bolt;
+out vec4 color;
+void main(){
+  vec2 p=gl_PointCoord-.5;
+  float stretch=length(velocity);
+  if(stretch>.5){
+    vec2 axis=velocity/stretch;
+    p.y=-p.y;
+    vec2 mark=vec2(dot(p,axis),stretch*dot(p,vec2(-axis.y,axis.x)));
+    float r2=dot(mark,mark);
+    if(falling){
+      float coverage=1.-smoothstep(.009,.24,r2);
+      color=vec4(spray,alpha*coverage*(.89+.22*mark.x));
+      return;
+    }
+    // Thin droplets stretch along their velocity. Larger puffs break into
+    // water filaments carried by the particle rather than circular sprites.
+    float cover=1.-smoothstep(.009,.216,r2);
+    if(spray.z>.5){
+      vec2 uv=spray.xy+mark*vec2(.148,.079);
+      vec4 film=textureLod(field,uv,1.32);
+      float holes=textureLod(field,uv*3.11+.02*film.rg,.74).a;
+      float ragged=.68*film.a+.32*holes+.163*film.b+.078*film.r;
+      cover*=smoothstep(.47,.84,ragged-.76*r2);
+      if(spray.z>1.5)cover*=.44+.56*holes;
+    }
+    vec3 tint=mix(vec3(.89,.958,1.),vec3(.63,.762,.817),storm);
+    tint=mix(tint,vec3(.236,.341,.429),night)+vec3(.39,.44,.53)*bolt;
+    color=vec4(tint,clamp(alpha*cover,0.,.86));
+    return;
+  }
+  color=vec4(.87,.95,1.,alpha*(1.-smoothstep(.08,.5,length(p))));
+}
+`
+
+// Small depth-tested billboards anchored to the trawler's light fittings.
+// Their diameter follows focal length and clip distance, including mirror passes.
+export const lampVertex=view+`
+uniform mat3 basis;
+uniform vec3 origin;
+uniform float bloom,bufferHeight;
+out vec3 lampTint;
+out float power;
+void main(){
+  vec3 sockets[7]=vec3[7](vec3(0.,13.08,4.15),vec3(-2.34,7.66,-12.93),vec3(2.34,7.66,-12.93),
+    vec3(3.37,8.76,6.53),vec3(-3.37,8.76,6.53),vec3(0.,10.32,.19),vec3(0.,8.66,8.12));
+  int i=gl_VertexID;
+  vec3 p=origin+basis*sockets[i];
+  p+=normalize(eye-p)*.33;
+  gl_Position=project(p);
+  float radius=bufferHeight*1.24/max(.15,lens.y*gl_Position.w);
+  float dark=max(max(night,storm),dusk()*.67);
+  lampTint=i==3?vec3(1.,.084,.018):i==4?vec3(.09,1.,.55):vec3(1.,.87,.61);
+  if(i==0||i==5)lampTint=vec3(.82,.93,1.);
+  power=bloom*(.12+1.21*dark)*smoothstep(1.,8.,radius)*smoothstep(3.,7.,distance(eye,p));
+  gl_PointSize=clamp(radius,3.,62.);
+}
+`
+export const lampFragment=`#version 300 es
+precision highp float;
+in vec3 lampTint;
+in float power;
+out vec4 color;
+void main(){
+  vec2 p=gl_PointCoord-.5;
+  float r=length(p);
+  float halo=exp(-8.*r)*.49+exp(-610.*r*r)*2.2+.11*exp(-abs(p.y)*78.-abs(p.x)*6.);
+  color=vec4(lampTint,power*halo*(1.-smoothstep(.34,.5,r)));
+}
+`
+
+// A fixed lattice in world metres gives each breaking crest a few
+// launches. Reconstruct the compressed surface at birth so droplets
+// detach and fall on a ballistic arc without following the camera.
+export function crestCount(settings,slope,quality){
+  if(settings.scene!=='ocean'||settings.area==='tank'||settings.crestSpray<=0||
+     settings.foam<=0||slope<=.126||settings.physics==='off'||settings.opacity<=0||settings.neutralPreview||
+     settings.ripples+.35*settings.storm<=.045)return 0
+  return quality==='low'?1024:quality==='high'||quality==='ultra'?3072:2048
+}
+export const crestVertex=waveSurface+`
+uniform float crestSpray,rmsSlope,foam,bufferHeight,ripples,breakBias;
+out float alpha;
+out vec2 velocity;
+flat out vec3 spray;
+void main(){
+  gl_Position=vec4(2.,2.,2.,1.);
+  gl_PointSize=1.;
+  alpha=0.;
+  velocity=vec2(1.,0.);
+  spray=vec3(0.);
+  int id=gl_VertexID;
+  vec2 cell=floor(eye.xz/3.)+vec2(float(id%32),float((id/32)%32))-16.;
+  float layer=float(id/1024);
+  float tick=t*1.48+hash(cell+layer*13.31);
+  float age=fract(tick),dt=age/1.48;
+  vec2 key=cell+vec2(mod(floor(tick),127.),layer*4.17);
+  float a=hash(key+.17),b=hash(key+4.65);
+  vec2 site=(cell+vec2(a,b))*3.;
+  vec2 edge=abs(site-vec2(centerX,centerZ))*2./vec2(width,areaLength);
+  if((areaId==1.&&max(edge.x,edge.y)>1.)||(areaId==2.&&dot(edge,edge)>1.))return;
+  vec2 rel=site-eye.xz;
+  float range=length(rel);
+  if(range>=42.||dot(rel,forward.xz)<-4.)return;
+  float h=0.,squeeze=0.;
+  vec2 drag=vec2(0.);
+  for(int i=0;i<18;i++){
+    vec4 w=waves[i];
+    float th=dot(w.xy,site)*w.z+phases[i].y-(t-dt)*phases[i].x;
+    float s=sin(th);
+    h+=w.w*(s+min(.14,crestShape*w.z*w.w)*(2.*s*s-1.));
+    squeeze+=w.w*s*w.z*drift;
+    drag+=w.xy*w.w*cos(th)*drift;
+  }
+  if(fftLengths.x>0.){
+    vec4 crest=fftAt(site+wind*dt*3.6,range);
+    h+=crest.x;
+    squeeze+=crest.w;
+  }
+  float drive=smoothstep(.098,.217,rmsSlope)*smoothstep(.045,.56,ripples+.35*storm);
+  float onset=.642-.178*foam-.105*drive-.27*breakBias;
+  float breaking=smoothstep(onset,onset+.23,2.16*squeeze+.19*h)*smoothstep(.031,.137,squeeze);
+  if(breaking<=.0)return;
+  vec2 gust=wind*(.7+1.93*storm)*(.62+a)+vec2(-wind.y,wind.x)*(b-.5);
+  float up=(1.86+1.37*b)*sqrt(gravity/9.81);
+  float rise=dt*(up-.5*gravity*dt);
+  vec2 at=site+drag+gust*dt;
+  gl_Position=project(vec3(at.x,h+rise,at.y));
+  vec3 speed=vec3(gust.x,up-gravity*dt,gust.y);
+  vec2 screen=vec2(dot(speed,rightAxis),dot(speed,upAxis));
+  velocity=normalize(screen+vec2(.00001))*1.68;
+  spray=vec3(a,b,2.);
+  float span=(.42+.58*b+.59*dt)*bufferHeight/max(.1,2.*lens.y*gl_Position.w);
+  gl_PointSize=clamp(span,1.,44.);
+  alpha=crestSpray*opacity*foam*drive*breaking*(1.-smoothstep(26.,42.,range))*(1.-.72*night);
+  alpha*=smoothstep(.0,.092,rise)*(1.-smoothstep(.26,.94,age))*smoothstep(.64,2.,span);
+}
+`
+
+// Each bow shoulder emits a curling sheet, airborne drops and a slow veil.
+// Reconstruct the launch point at birth to avoid towing the spray along
+// with the moving ship. The seventh emitter on each side is the transom.
+export const bowVertex=waveSurface+`
+uniform float wash,sprayAmount,bufferHeight,detail;
+out float alpha;
+out vec2 velocity;
+flat out vec3 spray;
+void main(){
+  float id=float(gl_VertexID);
+  float side=mod(id,2.)*2.-1.;
+  float nozzle=mod(floor(id*.5),7.);
+  float row=floor(id/14.);
+  bool aft=nozzle>5.5;
+  float kind=mod(row,8.);
+  bool veil=kind>6.5;
+  bool fine=kind>3.5&&!veil;
+  float scale=wakeScale;
+  float root=sqrt(scale);
+  float cycle=t/(1.35*root)+fract(row*.618034+nozzle*.383+side*.164);
+  float age=fract(cycle);
+  float dt=age*1.35*root;
+  float seed=mod(floor(cycle),512.);
+  float a=hash(vec2(id,seed+11.)),b=hash(vec2(id,seed+45.)),c=hash(vec2(id,seed+67.));
+
+  vec2 dir=wakeFrame.zw,beam=vec2(dir.y,-dir.x);
+  float angle=turnRate*dt;
+  vec2 past=dir*cos(angle)-beam*sin(angle);
+  vec2 outwards=side*vec2(past.y,-past.x);
+  vec2 center=wakeFrame.xy-.5*shipSpeed*dt*(dir+past);
+  float z=aft?-14.22-.55*a:8.78+.86*nozzle+.96*(a-.5);
+  float fore=z-1.;
+  float x=aft?1.12+1.65*b:4.19-fore*fore*(.0157+.000175*fore)-smoothstep(12.9,14.32,z)+.21;
+  vec2 offset=scale*(past*z+outwards*x);
+  vec2 launch=center+offset;
+  vec2 travel=past*shipSpeed+turnRate*vec2(offset.y,-offset.x);
+
+  // Filter out the smallest ripples. A rising wave crossing a shoulder
+  // has positive encounter velocity, a passing trough contributes little.
+  float level=0.,encounter=0.;
+  vec2 horizontal=vec2(0.),slope=vec2(0.);
+  for(int i=0;i<15;i++){
+    vec4 w=waves[i];
+    float theta=dot(w.xy,launch)*w.z+phases[i].y-(t-dt)*phases[i].x;
+    float s=sin(theta),cosine=w.w*cos(theta);
+    float harmonic=min(.14,crestShape*w.z*w.w);
+    level+=w.w*(s+harmonic*(2.*s*s-1.));
+    horizontal+=w.xy*cosine*drift;
+    float gradient=cosine*(1.+4.*harmonic*s);
+    slope+=w.xy*w.z*gradient;
+    encounter+=gradient*(w.z*dot(w.xy,travel)-phases[i].x);
+  }
+  if(fftLengths.x>0.){
+    vec4 wave=fftAt(launch-horizontal+wind*dt*3.6,0.);
+    level+=wave.x;
+    encounter+=dot(wave.yz,travel-wind*3.6);
+  }
+  level-=dot(horizontal,slope);
+  float thrust=smoothstep(.22,7.8,shipSpeed);
+  float hit=smoothstep(.15,1.69,(encounter+.54*level)/root);
+  float energy=thrust*(.74+.28*storm)+hit*(.83+.31*thrust);
+  if(aft)energy=thrust*(.72+.38*hit);
+
+  // Larger drops stay low. The lightest fragments travel fastest and
+  // drift downwind. Flight times scale with the square root of hull size.
+  float breakup=fine?.31+.62*b:veil?.42:.21*b;
+  float loft=(1.82+1.34*breakup+1.69*hit+1.47*thrust)*(.78+.39*c);
+  if(aft)loft*=.79;
+  float upward=loft*root;
+  float outward=(1.36+1.71*breakup+1.94*thrust+1.04*hit)*(.86+.24*a);
+  vec2 jet=outwards*outward*root+past*shipSpeed*(aft?-.18:.14+.24*c);
+  vec2 driftWind=wind*(.38+1.66*storm)*breakup;
+  vec2 point=launch+dt*(jet+driftWind*dt);
+  float fall=gravity*(veil?.71:1.);
+  float leap=dt*(upward-.5*fall*dt);
+  float pressure=aft?.03:.22*thrust;
+  vec3 pos=vec3(point.x,level+leap+scale*pressure,point.y);
+  gl_Position=project(pos);
+
+  float pixel=bufferHeight/max(.1,2.*lens.y*gl_Position.w);
+  vec2 direction=jet+2.*dt*driftWind;
+  vec3 motion=vec3(direction.x,upward-fall*dt,direction.y);
+  vec2 screen=vec2(dot(motion,rightAxis),dot(motion,upAxis));
+  spray=vec3(a,c,veil?2.:fine?0.:1.);
+  float diameter=scale*(veil?.58+.62*c:fine?.016+.035*(1.-b):.14+.26*b);
+  float blur=min(diameter*(fine?2.6:1.41),length(screen)*.024);
+  float radius=(diameter+blur)*pixel;
+  gl_PointSize=clamp(radius,1.,veil?51.:fine?5.:29.);
+  velocity=normalize(screen+vec2(.0001,0.))*((fine?1.3:1.05)+blur/diameter);
+  float density=1.24/(.31+detail);
+  alpha=wash*sprayAmount*density*energy*(veil?.29:fine?.72:.54);
+  alpha*=smoothstep(.0,.075,leap/scale)*(1.-smoothstep(.48,.98,age));
+  alpha*=smoothstep(.19,.94,radius)*(1.-.48*night);
+  if(alpha<.002)gl_Position=vec4(2.,2.,2.,1.);
+}
+`

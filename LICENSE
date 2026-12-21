@@ -1,0 +1,74 @@
+Undavell Community License 1.0
+Copyright (c) 2026 MTSK Studio
+https://github.com/mtsk-studio/undavell
+
+1. Scope and permission
+
+"Undavell" means the water engine, Water Studio, its source and builds, and the
+accompanying material in this repository. "Water" means the water functionality
+and water outputs you use in your own project, including the runtime, adapter,
+shaders, settings, animation, renders, maps and exported geometry.
+
+Subject to these terms, MTSK Studio and the respective contributors grant you a
+worldwide, royalty-free, non-exclusive license to use, copy, run, study, modify
+and distribute Undavell. You may run the Studio privately, including at work,
+and use, adapt and distribute Water in your own projects. You keep your rights
+to your original project and content. These terms cover the Undavell portions
+and do not require you to release your own code.
+
+2. Free and commercial projects
+
+You may use Water for free in personal, educational and other noncommercial
+projects, including free open source projects. No public credit, link, logo
+or on-screen watermark is required for that use. Section 3 still applies to
+copies of Undavell code and the Studio.
+
+You may use Water in commercial work, including paid client work, games,
+websites, apps, visualizations and films. A project is commercial if it is
+sold, commissioned for payment, monetized or used to promote a paid product
+or service. A project can be commercial even if it is free to access.
+
+For commercial projects, give a readable credit identifying the water as
+created with Undavell by MTSK Studio and include the repository URL. Put it
+in the project's credits, About page, acknowledgments, accompanying
+documentation or another place reasonably accessible to the recipient or
+audience. An on-screen overlay is not required. This wording is sufficient:
+
+Water created with Undavell by MTSK Studio - https://github.com/mtsk-studio/undavell
+
+3. Preservation and authorship
+
+Keep this license with redistributions of the source tree, the Studio or
+modified versions of them. Preserve the existing copyright, authorship and
+license notices, branding and watermarks in the Undavell material you
+redistribute. For standalone runtime bundles or playable exports embedded in
+your project, retaining the supplied notice and license link is sufficient.
+Do not claim Undavell or its original water technology as your own or suggest
+that MTSK Studio endorses your work. If asked about its origin, identify
+Undavell by MTSK Studio honestly. Clearly mark modified distributions and forks
+as your own changes to Undavell.
+
+4. Forks and competing distributions
+
+You may clone, modify and share free forks under this license and contribute
+changes upstream. You may not sell, rent, sublicense for a fee or offer paid
+access to Undavell itself, a repackaged runtime, a fork or a derivative
+water-authoring tool, including as a hosted editor, library, plug-in or
+software service, without separate written permission from MTSK Studio.
+Attribution alone does not grant that permission. This restriction does not
+prevent selling your own projects that use Water as a feature, including
+in-project water controls, or being paid to integrate Water for a client.
+
+5. Contributions
+
+If you submit a contribution for inclusion, you retain your copyright and
+license the submitted contribution under these same terms. You must have
+the right to do so.
+
+6. Warranty and liability
+
+Undavell is provided "as is", without warranties of any kind, express or
+implied, including merchantability, fitness for a particular purpose and
+noninfringement. To the extent permitted by applicable law, the authors and
+contributors are not liable for any claim, damages or other liability arising
+out of the software or its use.

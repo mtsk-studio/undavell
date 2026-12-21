@@ -1,0 +1,42 @@
+// Release contract shared by local builds and Pages. No graphics device required.
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import * as source from 'undavell'
+import * as full from 'undavell/standalone'
+import * as water from 'undavell/water'
+import * as bake from 'undavell/bake'
+import * as packedBake from './dist/undavell-bake.js'
+
+const text = name => readFile(new URL('./dist/' + name, import.meta.url), 'utf8')
+const html = await text('Undavell.html')
+const schema = JSON.parse(await text('undavell.schema.json'))
+assert.ok(html.includes(await text('undavell.js')))
+assert.match(html, /id="mapJobSource"/)
+assert.doesNotMatch(html, /(?:src|href)="\/(?:studio|src)\//)
+for (const file of ['undavell.js', 'undavell-water.js', 'undavell-bake.js']) {
+  assert.match(await text(file), /^\/\*! Undavell by MTSK Studio/)
+}
+for (const [original, bundled] of [[source, full], [source, water], [bake, packedBake]]) {
+  assert.deepEqual(Object.keys(bundled), Object.keys(original))
+}
+assert.deepEqual(schema.properties.preset.enum, Object.keys(source.presets))
+let total = 0
+for (const scene of Object.keys(source.scenes)) {
+  for (const style of Object.keys(source.waterTypes)) {
+    for (const light of Object.keys(source.conditions)) {
+      const expected = source.recipe(scene, style, light)
+      for (const module of [water, full]) {
+        assert.deepEqual(module.recipe(scene, style, light), expected)
+        assert.equal(module.waterPatch(JSON.stringify(expected), 'scene').scene, scene)
+      }
+      total++
+    }
+  }
+}
+const options = water.recipe('ocean', 'cinematic', 'storm', { mode: 'inherit' })
+assert.equal(options.mode, 'inherit')
+assert.equal(options.style, 'fantasy')
+assert.equal(options.weather, 'storm')
+assert.equal(typeof water.addWater, 'function')
+assert.equal(typeof packedBake.waterMaps, 'function')
+console.log('Checked the standalone Studio, schema, exports and', total, 'recipes in both bundles')

@@ -1,0 +1,23 @@
+# Kestrel 28
+
+The offshore workboat in Undavell 0.9.0-alpha.1 is an original procedural model. The hull, wheelhouse, console, winch, gantry, mooring equipment, running lights and fittings are constructed in `src/trawler.js`. The code uses no mesh files, textures, decoders, loaders or model services. The full edition adds lettering, rigging, panel and machinery detail. The water edition keeps the same hull, navigation lights, helm and sightlines.
+
+Real-world, Cinematic, Game and Anime share the same Open Sea hull response, pressure wave and wake. Recipes choose different starting waves and speeds. Use **Customize → Finish** to change the appearance while holding motion fixed. Under **Boat**, adjust speed, heading, draft, stability, wake and spray. Set **Boat speed** to zero to hold position while riding the waves or disable physics to lock the boat. The **Environment** preview switch hides the boat while the simulation continues.
+
+## Coordinates and motion
+
+The boat faces local +Z with Y up. The nominal waterline is 1.05 m above the model origin. Its half widths at 14 stations are shared by the geometry and the strip response model. An encounter-frequency approximation filters heave, pitch and roll. A speed-dependent trim and bank response follow propulsion and steering. The model approximates a displacement vessel for visual simulation. The controls and instruments are for creative use.
+
+The bow raises a pressure wave, the propellers leave a turbulent trail and the divergent wake bends with yaw rate. The spray evaluates wave rise along the moving hull at the launch time of each droplet. Short-lived particles move under gravity and wind, with a separate fine spray and mist layer. The geometry sampler includes pressure and wake height. Reflected foam and particles are visual effects.
+
+## Piloting
+
+On an infinite Open Sea canvas in Complete scene mode with the built-in boat and physics enabled, call `sea.helm({view:'bridge',manual:true,throttle:.5,rudder:0})`. Send partial commands, for example `sea.helm({rudder:.4})`, then centre the rudder with `sea.helm({rudder:0})`. The throttle range is 0 to 1, and rudder range is −1 to 1. Use `manual:false` for cruise, or `sea.helm(null)` to exit and resume the preview route. Views are `chase`, `bow`, `deck`, `bridge` and `free`. Read `sea.navigation` and `sea.vessel` for status. The optional Three.js adapter leaves camera and input control with the host.
+
+The strait uses steering assistance near the banks and a stop at the end of its short course. Turn off Strait cliffs for unrestricted horizontal travel. A shelf or custom depth map changes the visible shallows. Your game must check clearance and handle grounding or collisions. Use `sea.sample(x,z).inside` to test the wet footprint and `sea.depthAt(x,z)` for the supplied optical depth. There is no terrain collision solver, reverse gear or calibrated ship handling. The radar, gauge markings and chart traces are decorative. GLB exports contain the water mesh only.
+
+## Turning and stopping
+
+The persistent part of the wake records where the stern passed. Bubbles, foam and surface roughness spread and fade while the boat travels on. The instantaneous pressure field still responds to the current hull pose. It does not push other boats around after the source has left.
+
+Choose **Customize → Physics → Wake trails**. To keep the previous instantaneous wash, set **Wake trail strength** to zero. Disabling physics clears the history. When driving manually, leaving the helm returns to the preview course and clears that temporary trail. Automatic playback snapshots include the visible foam history. [Try the helm](https://mtsk-studio.github.io/undavell/?scene=ocean&type=natural&sail=1) or [attach a trail to a moving object](README.md#wake-trails).

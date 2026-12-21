@@ -1,0 +1,57 @@
+{
+  "name": "undavell",
+  "version": "0.9.0-alpha.1",
+  "private": true,
+  "type": "module",
+  "description": "WebGL 2 oceans, transparent water volumes, buoyancy and a Three.js adapter by MTSK Studio",
+  "license": "SEE LICENSE IN LICENSE",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js",
+      "default": "./src/index.js"
+    },
+    "./schema": "./dist/undavell.schema.json",
+    "./bake": {
+      "types": "./src/bake.d.ts",
+      "default": "./src/bake.js"
+    },
+    "./standalone": {
+      "types": "./src/index.d.ts",
+      "default": "./dist/undavell.js"
+    },
+    "./water": {
+      "types": "./src/index.d.ts",
+      "default": "./dist/undavell-water.js"
+    }
+  },
+  "files": [
+    "src",
+    "BOAT.md",
+    "docs/AUTHORING.md",
+    "dist/undavell.js",
+    "dist/undavell-water.js",
+    "dist/undavell-bake.js",
+    "dist/undavell.schema.json",
+    "llms.txt",
+    "INTEGRATION.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node build.mjs && node site.mjs --serve",
+    "build": "node build.mjs",
+    "prepare": "node build.mjs",
+    "test": "node build.mjs && node check.mjs",
+    "pages": "node build.mjs && node site.mjs"
+  },
+  "types": "./src/index.d.ts",
+  "author": "MTSK Studio",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mtsk-studio/undavell.git"
+  },
+  "homepage": "https://mtsk-studio.github.io/undavell/",
+  "bugs": {
+    "url": "https://github.com/mtsk-studio/undavell/issues"
+  }
+}

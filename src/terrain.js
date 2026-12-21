@@ -1,0 +1,362 @@
+// A local, deterministic floodplain in metres. Each environment is one indexed
+// batch. The second vertex attribute carries either surface normal or leaf UVs.
+export function pool(x,z){
+  z-=8
+  return Math.hypot(x,z*.89)-17.8+1.42*Math.sin(.31*x+.14*z)+.67*Math.cos(.43*z-.19*x)+.26*Math.sin(.62*x-.49*z)
+}
+export function basinDepth(x,z,bedDepth){
+  const q=Math.min(1,Math.max(0,(.8-pool(x,z))/10.8))
+  return bedDepth*(.01+.99*q*q*(3-2*q))
+}
+const cached=new Map()
+export function terrain(scene,small=false){
+  const key=scene+(small?' low':' full')
+  if(cached.has(key))return cached.get(key)
+  const desert=scene==='oasis',marsh=scene==='swamp',fall=scene==='falls'
+  const {sin,cos,PI,pow,abs,max,min,hypot}=Math,tau=PI*2
+  let state=9438
+  function rand(){state=(Math.imul(1664525,state)+1013904223)>>>0;return state/4294967296}
+  const signed=()=>rand()*2-1
+  const v=[],ix=[]
+  function pt(x,y,z,a,b,c){
+    v.push(x,y,z,a,b,c)
+    return v.length/6-1
+  }
+  function quad(a,b,c,d){ix.push(a,b,c,a,c,d)}
+  const smooth=x=>{x=max(0,min(x,1));return x*x*(3-2*x)}
+  // An asymmetric wind profile, with a broad stoss and a short lee slope.
+  function dune(x,z){
+    const a=.052*x+.095*z+.75*sin(.071*x-.027*z)+.57*sin(.053*z+.041*x)
+    // Rounded windward flank and a narrow, curved crest along the slip face.
+    const phase=a-.48*cos(a+.5)+.16*sin(.145*x-.031*z)
+    const b=1.16-1.62*Math.sqrt(.507-.5*sin(phase))
+    const other=.4*cos(.124*x-.042*z)+.7*sin(.051*x+.07*z)
+    return 5.3+7.3*b+2.05*other+1.78*sin(x*.081-z*.136+.7*sin(x*.1))
+  }
+  function ground(x,z){
+    const d=pool(x,z)
+    return -.13+.142*d+smooth((d-2)/31)*(dune(x,z)-.14*d+13.7*(1-Math.exp(-.011*d)))+
+      smooth(d/4)*(.15*cos(x*.88+z*.7)+.28*sin(x*.57+z*.39)+.44*cos(z*.37-x*.21))
+  }
+  if(desert){
+    // Denser near the wet edge. Smooth normals come from the same height function.
+    const n=small?86:132
+    function step(i){const a=2*i/n-1;return a*(45+250*a**4)}
+    for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
+      const x=step(i),z=step(j)+8,h=ground(x,z)
+      const dx=ground(x-.19,z)-ground(x+.19,z),dz=ground(x,z-.19)-ground(x,z+.19)
+      const m=hypot(dx,.38,dz)
+      const k=pt(x,h,z,dx/m-8,.38/m,dz/m)
+      if(i&&j)quad(k-n-2,k-1,k,k-n-1)
+    }
+  }else{
+    const startSeed=state
+    for(const side of [-1,1]){
+      const n=small?115:195,m=small?17:32
+      for(let j=0;j<=n;j++){
+        const q=2*j/n-1,z=28+q*(96+236*q**4)
+        const mid=marsh?3.6*sin(z*.073):0
+        const edge=marsh?8.6+1.3*cos(.39*z+side)+.73*sin(.8*z):13.4+1.4*cos(.31*z+side)
+        for(let i=0;i<=m;i++){
+          const d=240*pow(i/m,2.65),x=mid+side*(edge+d-2.2)
+          const h=-.71+min(1,d/17)*(5.2+1.35*sin(z*.33+x*.28)+cos(.32*x-.046*z)+rand()*.58)
+          const k=pt(x,h,z,.135,.141,.083)
+          if(i&&j)quad(k-m-2,k-1,k,k-m-1)
+        }
+      }
+    }
+    // Use the same seed for tree placement across adaptive detail levels.
+    if(small){
+      state=startSeed
+      for(let i=0;i<2*196*33;i++)rand()
+    }
+  }
+  function stone(x,y,z,w,h,d,kind=.5,n=8){
+    const turn=rand()*tau,lean=signed()*.33
+    const profile=[.96,1.03,.91,.71,.21]
+    const st=rand()*.5
+    for(let j=0;j<5;j++){
+      const f=j*.25,id=v.length/6
+      for(let i=0;i<n;i++){
+        const a=i*tau/n+turn+f*.13
+        const rad=profile[j]*(1+.163*sin(3*a+turn)+signed()*.092)
+        const k=pt(x+w*(cos(a)*rad+lean*f),y+h*(f+.093*signed()+.093*sin(a*2)*rad),z+d*sin(a)*rad,
+          .21+kind*.34,.16+st,.16+f*.57)
+        if(j){const next=id+(i+1)%n;quad(k,k-n,next-n,next)}
+      }
+      if(j===4)for(let i=2;i<n;i++)ix.push(id,id+i-1,id+i)
+    }
+  }
+  // A tapered curved stem. Rings are perpendicular to the centreline.
+  function wood(path,radius,rings=8,steps=9){
+    const tint=rand()
+    for(let j=0;j<=steps;j++){
+      const f=j/steps,[x,y,z]=path(f),b=path(f+.001)
+      const dx=b[0]-x,dy=b[1]-y,dz=b[2]-z
+      const l=hypot(dx,dy,dz)||1,m=hypot(dy,dx)||1
+      const ux=dy/m,uy=-dx/m,vx=-uy*dz/l,vy=ux*dz/l,vz=-m/l
+      const start=v.length/6
+      for(let i=0;i<rings;i++){
+        const a=tau*i/rings,r=radius(f)*(1+.11*sin(5*a+tint*3)+.043*sin(11*j+i))
+        const u=r*cos(a),v=r*sin(a)
+        const k=pt(x+u*ux+v*vx,y+u*uy+v*vy,z+v*vz,6+tint,f,cos(a))
+        if(j){const next=start+(i+1)%rings;quad(k,k-rings,next-rings,next)}
+      }
+    }
+  }
+  // Model both sides of each bending frond, leaving fine leaflets to the shader.
+  function crown(x,y,z,r,count,kind=2){
+    const turn=rand()*tau
+    for(let i=0;i<count;i++){
+      const a=turn+i*2.39996+signed()*.21,c=cos(a),s=sin(a),f=i/count
+      const grass=kind===4
+      const length=r*(.66+.5*rand())
+      const lift=grass?.68+rand()*.67:.09+f*1.08+signed()*.2
+      const droop=grass?.23+.62*rand():.94-.49*f+rand()*.36
+      const bend=signed()*.29,shade=rand()*.46+.29+f*.32
+      if(small && (grass?i%3===0:i%3===2))continue
+      const pieces=grass?2:small?4:6
+      for(let j=0;j<=pieces;j++){
+        const u=j/pieces
+        const along=length*(.91-.52*f*f)*u*(grass?.79:1.)
+        const side=length*bend*u*u
+        const width=length*(grass?.043:.154)*(.03+pow(max(0,sin(PI*pow(u,.86))),.57))
+        const yy=y+length*(lift*u+.34*sin(2.84*u)-droop*u*u)
+        const xx=x+c*along-s*side,zz=z+s*along+c*side
+        const k=pt(xx+s*width,yy-width*(.31+.23*sin(a)),zz-c*width,kind+u,-1,shade)
+        pt(xx,yy,zz,kind+u,0,shade)
+        pt(xx-s*width,yy-width*(.31-.23*sin(a)),zz+c*width,kind+u,1,shade)
+        if(j){quad(k-3,k-2,k+1,k);quad(k-2,k-1,k+2,k+1)}
+      }
+    }
+  }
+  function palm(x,y,z,h,tilt=signed()*.38){
+    const lean=signed()*.23,r=.09+.021*h
+    const stem=f=>[x+h*tilt*sin(f*1.65),y+h*f,z+h*lean*(f+.23*sin(3*f))]
+    wood(stem,f=>r*(1.26-.55*f+.49*expBase(f)+.34*f**9),small?6:9,small?7:12)
+    crown(...stem(1),h*.335+1.33,21)
+  }
+  const expBase=f=>Math.exp(-f*15)
+  // Branching broadleaf canopy. Each cutout carries a cluster of leaves.
+  function canopy(x,y,z,r,n=8){
+    for(let j=0;j<n;j++){
+      const a=j*2.39996+rand(),d=r*(.33+rand()*.84)
+      const cx=x+cos(a)*d*.31,cz=z+sin(a)*d*.31,cy=y+signed()*r*.13
+      const sx=sin(a)*d*1.12,sz=cos(a)*d*1.12,tilt=signed()*d*.8
+      const shade=.55+rand()*.6
+      if(small&&j%2)continue
+      const k=pt(cx-sx,cy-d*.68,cz-sz,8,-1,shade)
+      pt(cx+sx,cy-d*.68,cz+sz,8,1,shade)
+      pt(cx+sx+tilt,cy+d*.76,cz+sz+tilt,9,1,shade)
+      pt(cx-sx+tilt,cy+d*.76,cz-sz+tilt,9,-1,shade)
+      quad(k,k+1,k+2,k+3)
+    }
+  }
+  function tree(x,y,z,h,near){
+    const lean=signed()*h*.26,side=signed()*h*.13
+    const stem=f=>[x+lean*f+.47*sin(f*4),y+h*f,z+side*f]
+    const r=.24+h*.024
+    wood(stem,f=>r*(.92-.68*f+1.36*expBase(f)),near?10:6,near?11:6)
+    if(near)for(let i=0;i<7;i++){
+      const a=tau*(i+rand()*.45)/7,dx=cos(a)*(1+rand()*1.98),dz=sin(a)*(1+rand()*1.98)
+      const root=stem(.14+.12*rand())
+      wood(f=>[root[0]+dx*sin(f*1.62),root[1]*(1-f)+f*(y-.66)+.34*sin(f*4),root[2]+dz*f],
+        f=>r*(.51-.33*f),5,4)
+    }
+    for(let j=0;j<(near?4:3);j++){
+      const a=j*2.4+x,z0=.42+.52*rand(),[ex,ey,ez]=stem(z0)
+      const len=(.18+rand()*.24)*h
+      const path=f=>[ex+len*cos(a)*f,ey+len*(.33*f+.49*f*f),ez+len*sin(a)*f]
+      wood(path,f=>r*(.54-.46*f),5,4)
+      canopy(...path(1),len*(.84+.45*rand()),near?6:4)
+      if(near&&j%2===1){
+        const [hx,hy,hz]=path(.73)
+        for(let k=0;k<11;k++){
+          const tx=hx+signed()*.94,tz=hz+signed()*.94,d=1.1+rand()*min(4,hy*.65)
+          if(small&&k%2)continue
+          const id=pt(tx-.09,hy+.4,tz,10,-1,.7)
+          pt(tx+.09,hy+.4,tz,10,1,.7)
+          pt(tx+.16,hy-d,tz,11,.37,.81)
+          pt(tx+.10,hy-d,tz,11,-.37,.81)
+          quad(id,id+1,id+2,id+3)
+        }
+      }
+    }
+  }
+  if(desert){
+    // Several palm groves leave a broken sight line to the high dune crests.
+    for(const [a,count] of [[.34,9],[1.1,6],[2.54,10],[3.19,5],[4.28,7],[5.71,6]]){
+      for(let i=0;i<count;i++){
+        const angle=a+signed()*.25,d=19.15+rand()*6.4
+        let x=d*cos(angle),z=8+1.12*d*sin(angle)
+        if(pool(x,z)<1){x+=1.5*cos(angle);z+=1.5*sin(angle)}
+        const y=ground(x,z)
+        palm(x,y-.36,z,(i===0?11:5.6)+rand()*5.7,-.28*cos(angle)+signed()*.19)
+        if(i%2===0)crown(x+.65,y-.24,z,2.4,12)
+        for(let j=0;j<6;j++){
+          const sx=x+signed()*2.55,sz=z+signed()*2.55
+          const sy=ground(sx,sz)
+          if(sy>0)canopy(sx,sy+.07,sz,.63+rand()*.72,3)
+        }
+      }
+    }
+    for(let i=0;i<(small?105:245);i++){
+      const a=rand()*tau,d=18.4+rand()*3.65
+      const x=d*cos(a),z=8+1.12*d*sin(a),y=ground(x,z)
+      if(y>-.01&&sin(a*4.2)+rand()>.31)crown(x,y-.13,z,.34+rand()*.95,6,4)
+    }
+  }else{
+    for(const sign of [-1,1]){
+      for(let i=0;i<(marsh?35:19);i++){
+        const z=rand()*107-19
+        const x=sign*(14+rand()*40)
+        tree(x,1,z,(fall?7:11)+rand()*(fall?10:15),false)
+      }
+      for(let i=0;i<(marsh?17:9);i++){
+        const z=i*4.91+signed()*1.81-14,mid=marsh?3.6*sin(.073*z):0
+        const edge=marsh?8.3+rand()*2.9:13.7+rand()*2.7
+        const x=mid+sign*edge
+        if(marsh||i%3===0)tree(x,-.73,z,8+rand()*8,i<11)
+        else palm(x,-.13,z,7+rand()*7,-sign*rand()*.25)
+        if(marsh&&i%2===0)tree(mid+sign*6.12,-1.13,z+1,10+rand()*5,true)
+      }
+      for(let i=0;i<123;i++){
+        const z=rand()*(marsh?84:44)-11,mid=marsh?3.6*sin(z*.073):0
+        const dx=marsh?8.3+1.22*cos(.39*z+sign):12.8+1.41*cos(.31*z+sign)
+        const x=mid+sign*(dx+rand()*3)
+        if(i%3===0)stone(x,-.78,z,.66+rand()*1.35,.85+rand()*(marsh?.61:2.22),1.44,.49)
+        if(i%2===0)canopy(x+sign*1.36,.95,z,.92+rand()*1.7,6)
+        crown(x,.015,z,.57+rand()*1.36,10,4)
+        if(i%4===0)crown(x,.21,z,1.0+rand(),9)
+        if(marsh){
+          if(i%3===0)canopy(x-sign*1.41,.48,z,.77+rand()*.42,3)
+          const px=mid+sign*(dx-rand()*3.3)
+          for(let j=0;j<3;j++){
+            const px2=px+signed()*.5,pz=z+signed()*.5,l=rand()*.23+.09
+            const a=rand()*tau
+            for(let k=0;k<=11;k++){
+              const b=a+k*.53
+              const id=pt(px2+cos(b)*l,.052+.016*sin(4*b),pz+sin(b)*l,12,.45,rand())
+              if(k>0)ix.push(k===1?id-2:id-1,id,id-k)
+              else pt(px2,.045,pz,12,.42,.5)
+            }
+          }
+        }
+      }
+    }
+  }
+  if(fall){
+    // Broken horizontal strata. Keep the full upstream channel clear.
+    for(let j=-13;j<=13;j++){
+      const x=j*2.75,slot=abs(x)<5.4,side=j===-3
+      const depth=slot?30.7:side?28.3:28.1+rand()*2.5
+      const h=slot||side?10.84:13.2+rand()*4.1
+      stone(x,-2,depth+2,3.35,h+1.74,4.56,.39,10)
+      for(let layer=0;layer<(slot||side?5:7);layer++){
+        const y=layer*2.18-1.48
+        const dz=slot?-.61:side?-.91:-1.64-rand()*1.48
+        stone(x+signed()*.74,y,depth+dz,1.88+rand()*1.31,2.55+rand()*.74,2.6,.49,10)
+        if(!slot&&!side){
+          crown(x,y+1.87,depth+dz-1.94,1.22+rand()*.89,9,4)
+          if(layer%2===1)canopy(x,y+1.5,depth+dz-2,1.36,5)
+        }
+      }
+      if(!slot&&!side){
+        if(j%2===0)tree(x,12,depth+1,6+rand()*7,false)
+        canopy(x,h-1,depth-3,3.91)
+      }
+    }
+    for(const sign of [-1,1])for(let j=0;j<15;j++){
+      const z=34+3.55*j,x=sign*(10+rand()*4)
+      stone(x,7,z,5.6,6+rand()*3,5.5,.41)
+      if(j%2===1)tree(x,10,z,10+rand()*6,false)
+    }
+    for(let j=0;j<17;j++)stone(signed()*49,6,85+rand()*18,12,11+rand()*24,12,.42)
+    for(const [x,z] of [[-8.1,21.3],[8.3,21.7],[-7,17.8],[9.5,14.5],[-10,11.2]]){
+      for(let k=0;k<7;k++){
+        const jx=x+signed()*1.7,jz=z+signed()*1.61,h=.41+rand()*1.72
+        stone(jx,-.66,jz,.85+rand()*.76,h+.52,1.21,.74)
+        if(k%2)crown(jx,h-.29,jz,1.24,8,4)
+      }
+    }
+    for(const [x,z,y,r] of [[-6.35,24,8.8,1.52],[5.76,26.63,5.6,1.34],[-9.9,24,4,1.89],[-3.1,25.7,8,.85],[7.32,23.87,1,2.47],[10.9,17,1.7,3.7],[-10.8,10,1.26,2.48]]){
+      stone(x,-1,z,r,y+1,r*.91,.52,11)
+      crown(x,y-.2,z,1.13,8,4)
+    }
+  }
+  if(fall){
+    // A shelf behind the lip connects the narrower tributary to the river.
+    for(const [x,z,h,w] of [[-7.92,26.16,10.7,2.3],[-6.83,24.21,11.9,1.73],[-10.89,25.33,11.45,1.16],
+                           [-3.32,26.15,10.96,1.42],[2.24,28.2,10.2,1.08],[5.54,25.86,11.67,1.53]]){
+      stone(x,-.45,z,w,h+.27,1.64,.62,11)
+      stone(x+.26,h-1.43,z-.47,w*.79,1.33,1.13,.53,9)
+      if(h>11.3)crown(x+.16,h-.38,z-.44,1.45,12,4)
+    }
+    // Break the shelf silhouette with ferns tucked between wet rocks.
+    for(const [x,y,z] of [[-6.36,6.9,24.43],[-6.5,3.7,25.12],[6.98,6,25.8],[8.23,1.4,21.6],[-11.3,8,24.2]]){
+      stone(x,y-1.6,z,1.56,1.42,1.62,.69)
+      canopy(x,y-.46,z-.69,1.44,8)
+      crown(x,y-.28,z-.84,1.56,8)
+    }
+    for(let i=0;i<28;i++){
+      const x=signed()*12,z=39+rand()*6
+      canopy(x,14+rand()*7,z,3.3,5)
+    }
+  }
+  const data={vertices:new Float32Array(v),indices:new Uint32Array(ix)}
+  cached.set(key,data)
+  return data
+}
+
+// A procedural leaf spray stored as premultiplied RGB + coverage. Generating
+// it once keeps the branch silhouettes consistent in color and shadow passes.
+let leafPixels
+export function fronds(){
+  if(leafPixels)return leafPixels
+  const data=new Uint8Array(512*512*4)
+  let seed=85671
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const {abs,cos,sin,ceil,floor,max,min}=Math
+  function blade(x,y,a,w,l,tone,stem=false){
+    const c=cos(a),s=sin(a),dx=abs(c)*l+abs(s)*w,dy=abs(s)*l+abs(c)*w
+    for(let j=max(0,floor(y-dy));j<=min(511,ceil(y+dy));j++){
+      for(let i=max(0,floor(x-dx));i<=min(511,ceil(x+dx));i++){
+        const u=((i-x)*c+(j-y)*s)/l,v=((j-y)*c-(i-x)*s)/w
+        if(abs(u)>1||abs(v)>(stem?1:1-u*u))continue
+        const k=(i+512*j)*4
+        const sun=stem?tone:tone*(.72+.13*u+.16*v+.14*(v>0)+.21*(abs(v)<.09))
+        data[k]=min(255,sun*(stem?89:114))
+        data[k+1]=min(255,sun*(stem?66:169))
+        data[k+2]=min(255,sun*(stem?39:65))
+        data[k+3]=255
+      }
+    }
+  }
+  function shoot(x,y,a,length,level){
+    const dx=cos(a)*length,dy=sin(a)*length
+    blade(x+dx*.5,y+dy*.5,a,.79+level*.73,length*.51,.61+random()*.35,true)
+    if(level===0){
+      for(let j=0;j<14;j++){
+        const f=.26+random()*.84,b=a+(j%2?1:-1)*(.16+random()*1.34)
+        const l=7+random()*9
+        blade(x+dx*f+l*cos(b)*.71,y+dy*f+l*sin(b)*.71,b,.32*l,l,.37+random()*.81+y*.00044)
+      }
+      return
+    }
+    for(let i=0;i<4;i++){
+      const p=.47+.17*i
+      shoot(x+dx*p,y+dy*p,a+(i%2?-1:1)*(.17+.97*random()),length*(.52+.31*random()),level-1)
+    }
+  }
+  for(let i=0;i<8;i++)shoot(256,8,Math.PI*(.166+.094*i),139+random()*63,3)
+  // Fray the edges of each crown. Raw sprays can extend beyond the atlas.
+  for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+    const k=(x+y*512)*4
+    if(!data[k+3])continue
+    const r=Math.hypot(x-256,(y-254)*.95)
+    const bunch=sin(x*.093+sin(y*.1))+cos(y*.082+sin(x*.09))
+    if(r>215+bunch*14+random()*19&&abs(x-256)>5)data.fill(0,k,k+4)
+  }
+  leafPixels=data
+  return data
+}

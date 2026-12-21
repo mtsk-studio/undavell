@@ -1,0 +1,76 @@
+.depth-brush{display:grid;grid-template-columns:minmax(0,1fr);gap:11px;font-size:13px;font-variant-numeric:tabular-nums}
+.depth-brush .brush-row{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.depth-brush strong{font-size:15px;font-weight:600}
+.depth-brush details>.brush-row{margin-bottom:9px}
+.depth-brush details>.brush-row button{flex:1}
+#fields .depth-brush .brush-units label{font-size:12px;gap:6px;min-height:29px}
+.brush-units input[type=number]{cursor:text;font-size:12px;width:66px;min-width:0;padding:5px;border:var(--border);border-radius:8px;background:#082031;color:white}
+.depth-brush details [role=status]{display:block;margin-top:6px;color:var(--aqua)}
+#fields .depth-brush .paint-in-place{background:#a6f7e7;color:#052735;font-weight:650}
+#fields .depth-brush .paint-in-place:hover{background:#ccfff4}
+body:has(#paintViewport[open])> :not(#ocean,#paintViewport){visibility:hidden}
+#paintViewport{position:fixed;inset:0;margin:0;border:none;padding:0;width:100%;height:100%;max-width:100%;max-height:100%;overflow:hidden;background:none;color:white;font-variant-numeric:tabular-nums}
+#paintViewport::backdrop{background:none;backdrop-filter:none}
+#paintViewport canvas:not(.vp-surface){width:256px;height:256px;position:absolute;left:0;top:0;pointer-events:none;transform-origin:0 0;opacity:.38}
+.vp-surface{position:absolute;inset:0;display:block;width:100%;height:100%;outline:0;touch-action:none;user-select:none}
+.vp-bar,.vp-panel,.vp-badge{position:absolute;background:#052234ef;box-shadow:0 4px 24px #04152128;border:var(--border);border-radius:17px;backdrop-filter:blur(10px)}
+.vp-bar{display:flex;top:22px;left:50%;padding:6px;transform:translateX(-50%);gap:5px;align-items:center;max-width:calc(100vw - 16px);white-space:nowrap}
+.vp-panel{width:min(342px,calc(100vw - 16px));bottom:24px;right:24px;padding:14px;overflow:auto;max-height:calc(100dvh - 115px)}
+.vp-panel small{display:block;color:#bbd3dd;font-size:12px;line-height:1.4;margin-top:12px}
+.vp-tools{display:flex;gap:4px;align-items:center;margin-bottom:11px}
+.vp-tools strong{margin-right:auto;font-size:14px}
+.vp-controls{display:grid;gap:11px}
+.vp-controls input[type=range]{height:22px}
+.vp-badge{border-radius:8px;font-size:12px;white-space:pre;pointer-events:none;padding:8px 11px;color:#c7fff4}
+#paintViewport button{padding:4px 9px;font-size:13px;border-radius:10px;border:1px solid #b1e9ec26;min-height:36px;background:#ffffff0b}
+#paintViewport button:hover{background:#ffffff24}
+#paintViewport button:disabled{opacity:.5;cursor:default}
+#paintViewport button[aria-pressed=true]{background:#aff6eb;color:#012132;font-weight:620}
+#paintViewport .vp-bar button:first-child{background:#f6fffe;color:#09283a;font-weight:650}
+#paintViewport .vp-tools button,#paintViewport .brush-tools button{font-size:12px;min-height:32px;padding-inline:7px}
+#paintViewport button[aria-label^=Zoom]{font-size:18px;min-width:36px}
+@media(max-width:760px),(max-height:540px){
+  .vp-bar{top:8px;flex-wrap:wrap;justify-content:center;gap:3px;width:max-content}
+  .vp-panel{bottom:8px;right:8px;padding:10px;max-height:calc(100dvh - 103px)}
+  .vp-panel small{display:none}
+  .vp-controls{gap:6px}
+  #paintViewport button{font-size:12px;padding-inline:7px;min-height:33px}
+  #paintViewport .brush-slider{grid-template-columns:93px minmax(28px,1fr) 64px;gap:6px}
+  #paintViewport .brush-tools button{font-size:11px}
+  .vp-tools{margin-bottom:7px}
+  .vp-tools strong{font-size:12px}
+}
+@media(max-width:560px){
+  .vp-bar{width:min(340px,calc(100vw - 16px))}
+  .vp-panel{bottom:8px;right:50%;transform:translateX(50%);max-height:42dvh}
+}
+.depth-brush select{flex:1;min-width:0;width:100%;padding:6px 3px;font-size:12px;min-height:34px}
+#fields .depth-brush button{padding:5px 8px;font-size:12px;min-height:34px;border-radius:9px}
+#fields .depth-brush button[aria-pressed=true]{background:#acffeb;color:#063644;border-color:#a4ffdd}
+#fields .depth-brush button:disabled{background:#ffffff06;opacity:.43;cursor:default}
+#fields .depth-brush button:disabled:active{transform:none}
+.depth-brush canvas{display:block;width:100%;aspect-ratio:3/2;cursor:crosshair;border-radius:12px;outline:1px solid #d3f3ff45;outline-offset:-1px;touch-action:none;user-select:none}
+.depth-brush canvas:focus-visible,.depth-brush summary:focus-visible{outline:2px solid var(--aqua);outline-offset:2px}
+.brush-legend,.brush-legend span{display:flex;gap:10px;align-items:center;font-size:11px;color:#d8edf7}
+.brush-legend span{gap:4px}
+.brush-legend span:before{content:"";width:9px;height:9px;border-radius:3px;box-shadow:inset 0 0 0 1px #ffffff42;background:#fac280}
+.brush-legend span:nth-child(2):before{background:#70eadf}
+.brush-legend span:nth-child(3):before{background:#0b3962}
+.brush-readout{font-size:12px;font-weight:600;color:#bdfff4;white-space:pre}
+.brush-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.brush-slider{display:grid;align-items:center;grid-template-columns:105px minmax(40px,1fr) 67px;gap:8px;font-size:13px}
+.brush-slider input[type=range]{grid-column:2;grid-row:1;width:100%;min-width:0}
+.brush-amount{grid-column:3;display:flex;align-items:center;gap:4px;color:#d1ebf2;font-size:12px}
+.brush-amount input{cursor:text;appearance:textfield;min-width:0;width:100%;font:inherit;text-align:right;padding:5px;border:1px solid #b8d9df40;background:#081e2e80;color:#dcfffc;border-radius:7px}
+.brush-amount input::-webkit-inner-spin-button,.brush-amount input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.depth-brush details{padding-top:7px;border-top:var(--border)}
+.depth-brush summary{cursor:pointer;color:#bde8e8;min-height:28px;line-height:28px}
+.brush-bounds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:8px 0 12px}
+.brush-bounds label{align-items:start;flex-direction:column;font-size:12px;color:#cee7f4}
+.brush-bounds input{cursor:text;border:1px solid #b8d9df40;background:#081e2e80;color:#dcfffc;padding:7px;border-radius:7px;width:100%;font:inherit}
+@media(max-width:380px){
+ #fields .depth-brush button{font-size:11px;padding-inline:5px}
+ .brush-slider{grid-template-columns:90px minmax(36px,1fr) 63px;gap:6px;font-size:11px}
+ .brush-legend{gap:6px}
+}
+@media(pointer:coarse){#fields .depth-brush button,.depth-brush select{min-height:39px}}

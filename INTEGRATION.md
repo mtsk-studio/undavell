@@ -1,0 +1,128 @@
+# Using Undavell in your project
+
+[Open Water Studio](https://mtsk-studio.github.io/undavell/) to design a look. For a web page that just needs water, use a standalone canvas. For a world with its own lights, camera and objects, use the Three.js adapter. Both use WebGL 2 and share the same settings.
+
+The hosted ES modules below follow the live Studio. To keep behavior fixed, serve local copies from the same release as your settings. Keep the notices with the files and see [LICENSE](LICENSE) for usage and credit terms.
+
+## Add water to a page
+
+Save this as an HTML page and serve it over HTTP or HTTPS.
+
+```html
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlantic daylight</title>
+<style>
+  body { margin: 0 }
+  canvas { display: block; width: 100%; height: 100dvh }
+</style>
+<canvas aria-label="Open sea in a light breeze"></canvas>
+<script type="module">
+  import { water, recipe, oceanLooks } from 'https://mtsk-studio.github.io/undavell/undavell.js'
+
+  const sea = water(document.querySelector('canvas'), recipe('ocean', 'natural', 'day', {
+    ...oceanLooks.atlantic,
+    hour: 14.5, weather: 'breeze', quality: 'balanced', boat: false, land: false
+  })).controls()
+</script>
+```
+
+`water()` handles animation and resizing. The optional `.controls()` adds drag, wheel and tap interactions. Omit it if your app handles gestures. Use `sea.pause()` and `sea.play()` to control playback. Call `sea.dispose()` when removing the canvas.
+
+## Add water to Three.js
+
+Use your project's Three.js namespace, scene, WebGLRenderer and perspective camera. One unit is one metre, Y is up and the mean surface is at Y = 0. Start with a camera above the water looking slightly down.
+
+```js
+import { addWater, recipe, mountControls } from 'https://mtsk-studio.github.io/undavell/undavell-water.js'
+
+const sea = addWater(THREE, scene, recipe('ocean', 'game', 'day', {
+  mode: 'inherit', boat: false, land: false, quality: 'balanced'
+}))
+const panel = mountControls(sea) // Optional live editor
+
+// In your existing frame loop, after updating your objects and camera
+sea.update(renderer, camera, deltaSeconds)
+renderer.render(scene, camera)
+```
+
+Create the water once. Call `update` once per frame with elapsed **seconds**, or omit the third argument to use the internal timer. On teardown, call `panel.dispose()` and `sea.dispose()`. Your app retains ownership of the scene, camera and renderer.
+
+The smaller `undavell-water.js` skips optional fittings on the built-in trawler. Use `undavell.js` for the full model. Both provide the same API.
+
+### Choose who lights the water
+
+In **Export → Include**, choose what travels with the water. Set `mode` explicitly when passing a recipe to Three.js because the recipe already includes a mode.
+
+| Export | Mode | What you see |
+| --- | --- | --- |
+| Complete scene | `complete` | Studio scenery, atmosphere and water |
+| Water + atmosphere | `included` | Water and the Studio sky, sunlight and weather |
+| Water only · Current scene | `current` | Studio lighting and reflections with the background hidden |
+| Water only · Your scene | `inherit` | Your scene reflected in the water, with its own lighting |
+
+In `inherit`, Three.js supplies the strongest visible directional light, ambient or hemisphere fill and a reflected view of the scene. If the highlights disappear, check the light's direction, intensity and camera layers. On a standalone canvas, supply lighting with `sea.bindEnvironment({ sun: 32, bearing: -20, sky: '#709dcc', intensity: 1 })`. The Studio **Environment** switch affects the preview only.
+
+## Bring your look across
+
+Use **My looks → Save JSON** for reusable settings. A Studio project also contains editor state. To apply only water settings from either file, pass the JSON text or parsed object to `waterPatch`.
+
+```js
+import { waterPatch } from 'https://mtsk-studio.github.io/undavell/undavell-water.js'
+
+const response = await fetch('./my-look.json')
+if (!response.ok) throw new Error('Could not load the water settings')
+const saved = await response.json()
+sea.set(waterPatch(saved, 'water'))
+panel.refresh()
+```
+
+The default `water` transfer brings finish and motion while preserving placement, clock and host lighting. To transfer a single part, use `finish`, `motion`, `timeline`, `zones` or `map`. Use `scene` for all settings, including the export mode. A patch containing `preset` resets omitted settings to that preset's defaults.
+
+## Animate and inspect settings
+
+`recipe(scene, style, condition, overrides)` returns a complete configuration. Choose a starting condition, then edit time and weather independently. Change only the fields you need with `sea.set()`. Read `sea.settings` for the saved configuration and `sea.conditions` for the live values.
+
+```js
+sea.set({
+  hour: 6 + 24 / 60, cycle: 0, weather: 'breeze', weatherCycle: false,
+  timeline: {
+    duration: 8, mode: 'pingpong',
+    tracks: [{ key: 'foam', points: [{ time: 0, value: 0.2 }, { time: 8, value: 0.65 }] }]
+  }
+})
+sea.playTimeline(true)
+```
+
+`sea.seekTimeline(4)` holds the track at four seconds while the waves continue. On a canvas, `sea.step(1 / 30)` pauses automatic playback, advances one frame at the configured speed and draws immediately. Call `sea.play()` to resume.
+
+For a two-minute day with automatic weather, use `sea.set({ cycle: 120, weatherCycle: true })`. In `inherit`, drive the host sun and sky separately. To switch the finish while keeping the Open Sea wave settings and boat course, import `stylePatch` and call `sea.set(stylePatch(sea.settings, 'anime', { keepMotion: true }))`.
+
+## Fit water to your world
+
+- **Bounds** — Before adding water, call `inspectScene(THREE, scene, camera, region)` with a populated mesh or group. Review the returned `options`, `boundsClamped`, `position` and `target`. Apply the suggested rectangle or camera only if it fits your scene.
+- **Shoreline** — Import `terrainDepth` from the runtime. Use `sea.set({ depthPaint: terrainDepth(THREE, ground, { resolution: 128 }), bedFollowsDepth: true })` for a static ground mesh. Zero depth marks dry land. `depthAt(x, z)` reports optical depth and `bedDepthAt(x, z)` reports the collision floor depth.
+- **Contact** — Check `sea.sample(x, z).inside` before using its height and normal. Use `sea.ripple(x, z, 0.7)` for an impact. To float a root-level Three.js object, call `const detach = sea.addBody(mesh, { shape: 'ball', radius: 0.4, density: 520 })`. Call `detach()` to stop.
+- **Boats** — For Open Sea with `boat: false`, parent a boat pivot directly to the scene, with its bow facing local +Z. Use `const detach = sea.attachBoat(pivot, { length: 8, beam: 2.5 })`. Steer X, Z and yaw before `update`. Undavell adjusts Y, pitch and roll and drives the wake. Detach before binding another hull.
+
+## Bake geometry or textures
+
+Use `oceanGLB` for a finite Open Sea mesh with optional morph animation. Use the separate baking module for textures, channels and cross sections. The example produces two byte arrays you can save as files.
+
+```js
+import { recipe, oceanGLB } from 'https://mtsk-studio.github.io/undavell/undavell.js'
+import { waterMaps, encodeWaterMap } from 'https://mtsk-studio.github.io/undavell/undavell-bake.js'
+
+const settings = recipe('ocean', 'natural', 'day')
+const glb = oceanGLB(settings, { size: 24, segments: 64, duration: 2, fps: 12 })
+const maps = waterMaps(settings, { size: 24, resolution: 128, loop: 4, tile: true })
+const png = await encodeWaterMap(maps.metadata, maps.frame(0), 'normal', 'png')
+```
+
+The GLB captures geometry. Reflections, foam shading and interactive wakes require the live renderer. Tiled maps omit local depth and zones. For a four-second loop, sample from zero up to but excluding four seconds. Use `mapInfo` for channel order, scale and bias.
+
+## Performance and API reference
+
+Start with `quality: 'balanced'` and `waveModel: 'auto'`. For a slower device try `quality: 'low'`, `waveModel: 'standard'` or `reflectionScale: 0.5`. In Three.js, `reflection: 0` skips the mirror pass. Measure in your actual scene, since a mirror pass also draws visible host objects. Canvas users can inspect `sea.stats`.
+
+Use [runtime types](src/index.d.ts), [baking types](src/bake.d.ts) and the [settings schema](https://mtsk-studio.github.io/undavell/undavell.schema.json) for exact fields. The runtime exports `ranges`, `choices` and `timelineKeys` for building your own controls.

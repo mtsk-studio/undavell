@@ -1,0 +1,279 @@
+import {presets,resolve} from './surface.js'
+import {artDirection} from './art-direction.js'
+
+export const scenes={
+  ocean:['Open Sea','blue-water','squall','polar-night'],
+  cove:['Tropical cove','tropical-cove','golden-hour','reef-shelf','living-light','violet-hour','cel-coast'],
+  falls:['Waterfall','river-falls'],
+  swamp:['Forest swamp','mangrove'],
+  oasis:['Palm oasis','jade-oasis'],
+  tank:['Glass tank','glass-tank','acid-bath','arctic-drift','cel-tank']
+}
+export const waterTypes={
+  natural:['Realistic','Real-world','Crossing gravity waves and fine ripples'],
+  fantasy:['Realistic','Cinematic','Filmic light and directional glints'],
+  game:['Game','Game','Turquoise gradients, flowing lines and bright foam'],
+  anime:['Animation','Anime','Painted skies, ink contours and light ribbons']
+}
+export const conditions={
+  dawn:['Sunrise',6.4,'breeze'],day:['Daylight',11.4,'clear'],wind:['Windy day',14,'breeze'],
+  storm:['Day storm',13,'storm'],gold:['Golden hour',17.55,'clear'],dusk:['Sunset',18.18,'overcast'],
+  night:['Moonlight',22,'clear'],tempest:['Midnight storm',0,'storm']
+}
+// The old combined condition keys stay available for saved links and recipes.
+// Studio chooses time and weather independently.
+export const dayTimes={
+  midnight:['Midnight',0],dawn:conditions.dawn.slice(0,2),day:conditions.day.slice(0,2),noon:['Noon',12],
+  gold:conditions.gold.slice(0,2),dusk:conditions.dusk.slice(0,2),night:conditions.night.slice(0,2)
+}
+// One material vocabulary for the offshore looks. Entries here are
+// ordinary Studio settings. A recipe can be stored or rebuilt as plain JSON.
+const oceanPaint={
+  natural:{
+    swellMix:1,facetResponse:1,height:.31,wind:32,scale:1,chop:.81,shortWaves:1.07,
+    crossSwell:1,swellBalance:1.31,grainScale:.91,microDetail:1.12,ripples:.81,
+    roughness:1.06,glintExposure:19,reflection:1,glitter:1,foam:.42,streaks:.56,
+    deep:'#06293a',shoal:'#317e82',crestLight:1.19,exposure:.96,wash:.92
+  },
+  fantasy:{
+    swellMix:1,facetResponse:1,height:.3,scale:1.17,chop:.82,wind:-39,
+    swellBalance:1.58,crossSwell:1.08,shortWaves:1.15,stormSwell:.95,ripples:.74,
+    grainScale:.82,microDetail:1.18,gustiness:1.18,roughness:.9,glintExposure:18,
+    reflection:1.05,glitter:1.18,glintSize:1.08,sunSpread:1.14,crestLight:1.05,
+    streaks:.56,foam:.29,foamLife:1.35,wash:.85,wakeFoam:.97,wakeSplit:.44,sprayAmount:1.04,crestSpray:.94,
+    deep:'#061b29',shoal:'#286b75',waterTint:'#15516a',surfaceFilter:.94,shafts:.62,waterContrast:1.05,
+    mist:.61,cloudDepth:1.16,bloom:.32,exposure:.88
+  },
+  game:{
+    swellMix:.94,facetResponse:1,deep:'#043554',shoal:'#13b9a6',skyTop:'#1062a2',height:.285,scale:1.09,wind:32,
+    chop:.89,ripples:.72,shortWaves:1.12,crossSwell:.98,swellBalance:1.35,stormSwell:.81,
+    microDetail:1.24,grainScale:.78,gustiness:1.12,exposure:1.03,reflection:1.14,
+    glitter:1.17,glintSize:1.35,glintExposure:13,roughness:.87,shimmer:1.19,sunSpread:1.08,bloom:.26,
+    wakeFoam:1.34,wakeSplit:.93,foamLife:1.25,waterTint:'#0b6e82',surfaceFilter:.87,shafts:.63,clarity:7,shoreDepth:.55,
+    foam:.38,streaks:.63,crestLight:1.53,cloudTower:1.32,cloudDepth:1.27,mist:.38,
+    waterChroma:1.19,waterContrast:1.09,foamTint:'#e0ffff',wash:1.13,shipSpeed:4.3,
+    bearing:14,heading:41,shipX:-10,shipZ:55,shoreTransparency:.83
+  },
+  anime:{
+    swellMix:.86,facetResponse:1,deep:'#083188',shoal:'#16dfd9',skyTop:'#1261c8',height:.335,scale:1.34,wind:24,
+    chop:.84,ripples:.36,shortWaves:.76,crossSwell:1.03,swellBalance:1.57,stormSwell:.74,
+    waterTint:'#126895',surfaceFilter:.81,shafts:.67,shoreTransparency:.84,clarity:6.5,
+    ink:1,steps:6,inkWeight:.51,brushScale:1.13,brushFlow:.72,paintBreaks:.55,skyBands:7,cloudInk:.78,
+    microDetail:.66,grainScale:1.3,reflection:1.14,glitter:1.26,glintSize:1.5,sunSize:1.6,
+    roughness:.76,sunSpread:1.34,shimmer:1.23,bloom:.46,exposure:.96,waterChroma:1.19,
+    foam:.61,streaks:.84,crestLight:1.28,cloudTower:1.14,cloudDepth:1.38,mist:.23,halo:.86,
+    foamTint:'#eeffff',wakeSplit:.75,wash:.89,shipSpeed:3.8,bearing:12,heading:42,shipX:-12,shipZ:55
+  }
+}
+// Keep the same lighting and wave controls for an A/B with Real-world.
+// Optional starting points. Exported settings stay ordinary water options,
+// with no link to the preview scene, route, camera or a particular time.
+export const oceanLooks=Object.freeze({
+  passage:Object.freeze({style:'fantasy',waveSeed:91,wind:-57,swellTurn:83,height:.46,scale:1.44,
+    chop:.76,shortWaves:1.22,crossSwell:1.28,swellBalance:1.59,stormSwell:1.02,ripples:.61,
+    fftSpread:.72,fftEnergy:1.05,windPeak:1.2,chopBand:1.21,rippleBand:1.08,grainScale:.67,
+    microDetail:1.26,crossRipples:.9,gustiness:1.34,gustScale:.95,roughness:.83,reflection:1.34,
+    glitter:1.71,glintExposure:20,glintLimit:.26,sunSpread:1.45,glintSize:.94,shimmer:1.55,
+    crestLight:1.76,foam:.31,foamLife:1.55,foamScale:.3,foamCover:1.13,foamEdge:1.02,breakBias:.03,
+    streaks:.62,wakeFoam:.89,wakeSplit:.65,crestSpray:1.56,wash:1.08,deep:'#072634',shoal:'#26b09d',
+    cloudDepth:1.48,cloudScale:1.46,cloudHeight:360,cloudShadow:.36,cloudSpeed:1.27,mist:.96,
+    lightning:.64,rainStreaks:.98,rainImpact:.83,waterContrast:1.03,waterChroma:1.13,bloom:.36,
+    exposure:1.03,sunColor:'#f4e8d2',halo:.58,glintTint:'#ffeacb',shadowTint:'#a3c9d9',
+    lightTint:'#fff1e4',skylight:1.22,intensity:1.05,cloudTower:1.78,stormLift:-4,stormWindow:.47,
+    stormTint:.69,skyTop:'#395569',mistHeight:.58,bearing:2}),
+  atlantic:Object.freeze({style:'natural',wind:-31,waveSeed:32,swellTurn:72,height:.445,scale:1.39,
+    chop:.95,crossSwell:1.17,swellBalance:1.44,shortWaves:1.34,fftSpread:.72,fftEnergy:.89,
+    windPeak:1.13,grainScale:.73,microDetail:1.26,gustiness:1.34,ripples:.75,roughness:.85,
+    reflection:.9,sunSpread:1.08,glintSize:.72,glintExposure:20,glintLimit:.34,crestLight:1.36,foam:.66,
+    deep:'#032a36',shoal:'#19b497',wakeSplit:.63,wakeFoam:1.34,crestSpray:1,chopBand:1.23,
+    rippleBand:1.13,breakBias:.28,foamScale:.24,foamCover:1.25,foamEdge:.87,waterContrast:1.17,
+    waterChroma:.99,glitter:1.04,skyTop:'#286499',cloudShadow:.91,cloudTower:1.26,cloudDepth:1.26,
+    cloudScale:.94,exposure:1.07,streaks:.68,shimmer:1.22,crossRipples:.96,gustScale:.72,
+    cloudHeight:410}),
+  swell:Object.freeze({style:'natural',height:.41,scale:1.41,wind:27,chop:.88,swellMix:1,
+    crossSwell:1.13,shortWaves:1.23,swellBalance:1.55,ripples:.87,microDetail:1.21,
+    grainScale:.83,foam:.52,crestSpray:.74,foamLife:1.7,roughness:.92,crestLight:1.57,
+    reflection:1.09,glitter:1.2,deep:'#042636',shoal:'#209586'}),
+  toon:Object.freeze({style:'game',gameStyle:0,ink:.64,inkWeight:.4,steps:4,cloudInk:.5,skyBands:9,
+    brushFlow:.81,brushScale:1.21,paintBreaks:.67,foam:.54,foamLife:1.4,wakeSplit:1,
+    wakeFoam:1.45,waterContrast:1.04,waterChroma:1.23,height:.25,scale:1.16,
+    ripples:.48,microDetail:.85,glintSize:1.62,glitter:1.4,roughness:.81,
+    shoreTransparency:.9,clarity:7.8,deep:'#054886',shoal:'#31e0c3'})
+})
+// Game looks are finish settings only. They do not change a project's
+// depth field, wave model, weather, clock, camera or moving objects.
+const lagoon={
+  gameStyle:1,gameFinish:.82,ink:0,gameCells:0,gameFacets:0,gamePixel:0,gameSparkle:0,
+  gameLines:.72,gameScale:1,gameFoam:1,gameDepth:1,gameTint:'#4cded4',
+  deep:oceanPaint.game.deep,shoal:oceanPaint.game.shoal,foamTint:oceanPaint.game.foamTint
+}
+const gameKeys=Object.keys(lagoon)
+const lagoons=new Map([['ocean',lagoon]])
+export const gameLooks=Object.freeze({
+  lagoon:Object.freeze(lagoon),
+  paradise:Object.freeze({...lagoon,gameCells:.65,gameSparkle:.93,gameLines:.89,gameScale:1.08,
+    gameFoam:1.28,gameDepth:1.06,deep:'#006bd3',gameTint:'#00cbe4',shoal:'#58f6d6',foamTint:'#f4ffff'}),
+  bubble:Object.freeze({...lagoon,gameCells:1,gameSparkle:.24,gameLines:1,gameScale:1.46,
+    gameFoam:1.73,gameDepth:1.29,deep:'#0842ae',gameTint:'#009ddf',shoal:'#23efd4',foamTint:'#edfcff'}),
+  facets:Object.freeze({...lagoon,gameFacets:1,gameSparkle:.12,gameLines:.14,gameScale:1.36,
+    gameFoam:1.12,gameDepth:1.35,deep:'#174cae',gameTint:'#098fe2',shoal:'#32efcb',foamTint:'#d8fcff'}),
+  pixel:Object.freeze({...lagoon,gamePixel:1,gameSparkle:.67,gameLines:.78,gameScale:1.15,
+    gameFoam:1.52,gameDepth:1.24,deep:'#263aa3',gameTint:'#077edf',shoal:'#27ebc2',foamTint:'#fffbe4'})
+})
+export function gamePatch(cfg,id){
+  if(!Object.hasOwn(gameLooks,id))throw RangeError('Unknown Game look')
+  // The original lagoon has its own colors in each environment.
+  return {...(id==='lagoon'?localLagoon(cfg.scene):gameLooks[id])}
+}
+function localLagoon(scene){
+  if(!lagoons.has(scene)){
+    const {deep,shoal,foamTint,gameTint}=recipe(scene,'game','day')
+    lagoons.set(scene,{...lagoon,deep,shoal,foamTint,gameTint})
+  }
+  return lagoons.get(scene)
+}
+export function gameLookKey(cfg){
+  if(cfg.style!=='game')return
+  for(const [id,look] of Object.entries(gameLooks)){
+    if(gameKeys.every(k=>cfg[k]===look[k]))return id
+  }
+  if(cfg.scene!=='ocean'){
+    const local=localLagoon(cfg.scene)
+    if(gameKeys.every(k=>cfg[k]===local[k]))return 'lagoon'
+  }
+}
+// Keyframes control lighting, palette and surface finish. Direct time scrubbing keeps
+// the creator's chosen palette and continuously moves the light.
+const palettes={
+  fantasy:{
+    dawn:{sunColor:'#ffe6ca',mist:.72,cloudTower:1.32},
+    gold:{sunColor:'#ffe3bd',mist:.56,glintSize:1.19},
+    dusk:{sunColor:'#ffc69d',skyTop:'#494467',glitter:1.34},
+    storm:{skyTop:'#344b5c',sunColor:'#e6f4ff',mist:.82,mistDrift:1.13,cloudScale:1.18,
+      cloudDepth:1.12,cloudTower:1.44,cloudShadow:.41,halo:.67,bloom:.27,glintSize:1.21,
+      reflection:1.13,glitter:1.33,sunSpread:1.5,microDetail:1.32,grainScale:.78,glintExposure:16,exposure:.86,crestLight:.83,
+      waterChroma:.85,waterContrast:1.05,foam:.26,sprayAmount:1.13},
+    night:{skyTop:'#192b44',sunColor:'#c6dfff',mist:.5,glitter:1.11,waterContrast:1.02},
+    tempest:{sunColor:'#bad5f4',cloudDepth:1.17,mist:.74,waterContrast:1.01,foam:.21}
+  },
+  game:{
+    dawn:{skyTop:'#6259a5',sunColor:'#ffd1ba',bearing:19,cloudTower:1.43,halo:1.22,mist:.64},
+    gold:{skyTop:'#416eab',sunColor:'#ffde9f',bearing:4,glitter:1.43,bloom:.52,cloudScale:1.23},
+    dusk:{skyTop:'#58467e',sunColor:'#ffb99c',bearing:-1,halo:1.48,cloudDepth:.73,cloudTower:.72,bloom:.65,mist:.51},
+    storm:{skyTop:'#476274',glintSize:1.06,mist:.75,cloudTower:1.53},
+    night:{skyTop:'#1a3671',sunColor:'#bddfff',stars:.58},tempest:{sunColor:'#bbdafe',mist:.7}
+  },
+  anime:{
+    dawn:{skyTop:'#7753ac',sunColor:'#ffccb4',bearing:21,cloudScale:1.28,cloudTower:1.31,halo:1.32,deep:'#2a347b',shoal:'#4fd7dd'},
+    gold:{skyTop:'#3968b1',sunColor:'#ffdf9c',bearing:6,sunSize:2.1,halo:1.2,deep:'#253788',shoal:'#32c7db',cloudScale:1.13},
+    dusk:{skyTop:'#582c96',sunColor:'#ff9d85',bearing:-1,sunSize:2.42,halo:1.37,deep:'#311f6b',shoal:'#a691dc',cloudTower:.81,cloudDepth:.91},
+    night:{deep:'#111656',shoal:'#31afde',sunColor:'#c0ddff',skyTop:'#20266c',sunSize:2.26,stars:1},
+    wind:{cloudTower:1.4,cloudSpeed:1.66},storm:{cloudTower:1.65,cloudSpeed:1.9,skyBands:5,shoal:'#42b3bd'},
+    tempest:{sunColor:'#bbbeff',deep:'#151455',shoal:'#2e89bc',cloudTower:1.42}
+  }
+}
+export function recipe(scene='cove',style='natural',condition='day',overrides={}){
+  const waveModel=style==='fft'?'fft':'auto'
+  if(style==='fft')style='natural'
+  if(style==='cinematic')style='fantasy'
+  if(!Object.hasOwn(scenes,scene)||!Object.hasOwn(waterTypes,style)||!Object.hasOwn(conditions,condition))throw RangeError('Unknown water recipe')
+  const preset=scenes[scene][1],base=presets[preset]
+  const [,hour,weather]=conditions[condition]
+  const motion=scene==='ocean'?1:scene==='swamp'?.21:scene==='oasis'?.25:scene==='falls'?.4:scene==='tank'?.94:.62
+  const treatment={
+    natural:{},game:{foam:.57,glitter:1.35,reflection:1.28,ripples:.69,height:.39*motion},
+    fantasy:{deep:'#080e4c',shoal:'#17c6dc',waterTint:'#124d88',glow:'#51fff6',emission:1.03,shimmer:1.45,reflection:1.24,glitter:1.46,skyTop:'#5046ac',stars:1,bed:'crystal',height:.34*motion},
+    anime:{deep:'#104289',shoal:'#00d6d8',steps:5,ripples:.23,foam:.62,height:.42*motion}
+  }[style]
+  const film=style==='fantasy'
+  if(scene==='ocean'){
+    const strait=film&&condition==='storm'
+    return resolve({preset,style,waveModel,mode:'complete',hour,weather,land:strait,boat:true,
+      skyTop:film?'#394b66':'#306195',bedDepth:42,filmGrade:film?1:0,
+      stormSwell:.82,mist:.46,mistDrift:film?.86:1,gustiness:1,
+      bearing:strait?1:film?7:10,shimmer:film?1.12:1,
+      sunSpread:1,glintSize:film?1.04:.94,cloudDepth:.94,cloudTower:film?1.21:.93,
+      bloom:.22,heading:strait?29:film?52:36,shipX:strait?-7.5:-12,shipZ:strait?48:film?53:56,
+      shipSpeed:strait?5.2:film?2.8:3.5,
+      cloudType:weather==='storm'?'front':'cumulus',...oceanPaint[style],...palettes[style]?.[condition],...artDirection(scene,style),...overrides})
+  }
+  return resolve({preset,style,waveModel,mode:scene==='tank'?'reflection-only':'complete',boat:base.boat,land:base.land,
+    hour,weather,cloudType:weather==='storm'?'front':'cumulus',...treatment,...artDirection(scene,style),...overrides})
+}
+for(const group of [scenes,waterTypes,conditions,dayTimes]){
+  Object.values(group).forEach(Object.freeze)
+  Object.freeze(group)
+}
+
+// Carry an override through a style or condition change. Derive keys
+// from the recipes, so new controls do not need another migration list.
+// Keep the displaced surface and the hull on the same trajectory when
+// auditioning another finish. The strait changes the route, so keep land too.
+const motionKeys=new Set([
+  'swellTurn','currentTurn','windPeak','peakShape','oceanBand','rollerBand','windBandGain','chopBand','rippleBand',
+  'height','wind','scale','chop','shortWaves','crossSwell','swellBalance','stormSwell',
+  'waveSeed','swellMix','waveModel','fftEnergy','fftSpread','gravity','bedDepth','current','speed','foamLife','rippleSpeed','physics',
+  'boat','land','shipX','shipZ','heading','shipSpeed','followBoat','draft','stability','wakeStrength'
+])
+function transfer(cfg,from,to,keepMotion){
+  const hold=keepMotion&&cfg.scene==='ocean'
+  return Object.fromEntries(Object.keys(to).filter(k=>from[k]!==to[k]&&cfg[k]===from[k]&&
+    !(hold&&motionKeys.has(k))).map(k=>[k,to[k]]))
+}
+export function conditionKey(cfg){
+  return Object.keys(conditions).find(k=>conditions[k][1]===cfg.hour&&conditions[k][2]===cfg.weather)
+}
+export function conditionPatch(cfg,previousKey,targetKey,keepMotion=false){
+  const to=recipe(cfg.scene,cfg.style,targetKey)
+  const from=recipe(cfg.scene,cfg.style,previousKey||conditionKey(cfg)||'day')
+  const {hour,weather,cloudType}=to
+  return {...transfer(cfg,from,to,keepMotion),hour,weather,cloudType,weatherCycle:false,cycle:0}
+}
+// A time shortcut can recolor the sky without changing weather. A weather
+// change can stage the strait without rewinding the clock or a running day.
+function regrade(cfg,previous,key,keepMotion){
+  if(previous===key)return {}
+  const from=recipe(cfg.scene,cfg.style,previous)
+  const to=recipe(cfg.scene,cfg.style,key)
+  const patch=transfer(cfg,from,to,keepMotion)
+  for(const name of ['hour','weather','cloudType','weatherCycle','cycle'])delete patch[name]
+  return patch
+}
+function timeGrade(key){return key==='midnight'?'night':key==='noon'?'day':key||'day'}
+export function weatherPatch(cfg,previous,weather,keepMotion=false,live=cfg){
+  const from=previous||conditionKey(cfg)||'day'
+  if(weather==='manual'){
+    const {clouds,haze,rain,storm}=live
+    return {palette:from,patch:{weather,weatherCycle:false,clouds,haze,rain,storm}}
+  }
+  const time=Object.keys(dayTimes).find(key=>Math.abs(cfg.hour-dayTimes[key][1])<1e-5)
+  const light=timeGrade(time||(Object.hasOwn(dayTimes,from)?from:'day'))
+  const palette=weather==='storm'?'storm':weather==='windy'&&light==='day'?'wind':light
+  return {palette,patch:{...regrade(cfg,from,palette,keepMotion),weather,weatherCycle:false,
+    cloudType:weather==='storm'?'front':'cumulus'}}
+}
+export function timePatch(cfg,previous,key,keepMotion=false){
+  if(!Object.hasOwn(dayTimes,key))throw RangeError('Unknown time of day')
+  const from=previous||conditionKey(cfg)||'day'
+  const palette=cfg.weather==='storm'?(from==='tempest'?'tempest':'storm'):
+    cfg.weather==='windy'&&key==='day'?'wind':timeGrade(key)
+  return {palette,patch:{...regrade(cfg,from,palette,keepMotion),hour:dayTimes[key][1],cycle:0}}
+}
+export function stylePatch(cfg,style,options={}){
+  const previousKey=typeof options==='string'?options:options.condition
+  const key=previousKey||conditionKey(cfg)||(cfg.weather==='storm'?'storm':'day')
+  const variant=(name,id)=>cfg.scene==='ocean'&&Object.hasOwn(oceanLooks,name)&&oceanLooks[name].style===id?oceanLooks[name]:{}
+  const from=recipe(cfg.scene,cfg.style,key,variant(options.fromLook,cfg.style))
+  const to=recipe(cfg.scene,style,key,variant(options.look,style==='cinematic'?'fantasy':style))
+  const patch={...transfer(cfg,from,to,options.keepMotion),style:to.style}
+  if(style==='fft')patch.waveModel='fft'
+  if(cfg.style==='game'&&(to.style!=='game'||options.look)){
+    // Reset just the swatch values when leaving a Game look. A hand edit
+    // survives, including edits to colors in a customized Game preset.
+    const look=Object.values(gameLooks).find(s=>
+      (s.gameTint===cfg.gameTint)+(s.deep===cfg.deep)+(s.shoal===cfg.shoal)>=2||
+      (s.gameScale===cfg.gameScale&&s.gameDepth===cfg.gameDepth&&s.gameSparkle===cfg.gameSparkle))
+    if(look)for(const key of gameKeys)if(cfg[key]===look[key])patch[key]=to[key]
+  }
+  return patch
+}
