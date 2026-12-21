@@ -20,7 +20,7 @@ export const waterMaterials=Object.freeze({
     iridescence:.24,filmWidth:1.35,glintLimit:.42})
 })
 const finish=new Set([...materialKeys,'deep','shoal','glow','emission','waterTint','foamTint','reflection','glitter','shimmer','opacity',
-  'transmission','tankRefraction','tankFade','surfaceSeal','bubbles','bubbleSize','marbling','contactFoam','splashSize',
+  'transmission','tankRefraction','tankFade','surfaceSeal','bubbles','bubbleSize','marbling','contactFoam','splashSize','splashPigment',
   'gameStyle','gameTint','gameLines','gameScale','gameFinish','gameCells','gameFacets','gamePixel','gameSparkle','gameFoam','gameDepth',
   'breakBias','foamScale','foamEdge','foamCover','ink','steps','inkWeight','brushScale','brushFlow','paintBreaks','skyBands','cloudInk',
   'filmGrade','roughness','waterContrast','waterChroma','facetResponse','microDetail','grainScale','gustScale','crossRipples','crestLight','exposure','clarity',
@@ -32,7 +32,7 @@ const motion=new Set(['height','chop','ripples','scale','current','wind','swellT
   'wakeTrail','wakeDuration','wakeSpread','wakeDrift'])
 const lighting=new Set(['sunColor','skyTop','sunPeak','intensity','skylight','sunSize','sunSpread','bearing','halo','stars',
   'nightLift','bloom','cloudDepth','cloudTower','cloudScale','cloudSpeed','cloudShadow','cloudHeight','glintSize','glintExposure',
-  'stormLift','stormWindow','stormTint','mist','mistHeight','mistDrift','rainStreaks','rainImpact','lightning','stormSwell','windResponse'])
+  'stormLift','stormWindow','stormTint','mist','mistHeight','mistDrift','rainStreaks','rainSize','rainImpact','lightning','stormSwell','windResponse'])
 const scopes={finish,motion,lighting,all:new Set([...finish,...motion,...lighting])}
 function hue(a,b,t){
   let hex='#'

@@ -144,8 +144,8 @@ export function library(sea,api){
       waveModel:cfg.waveModel,fftEnergy:cfg.fftEnergy,fftSpread:cfg.fftSpread,skylight:cfg.skylight,
       physics:cfg.physics,gravity:cfg.gravity,drag:cfg.drag,bodyDensity:cfg.bodyDensity,bounce:cfg.bounce,
       swimSpeed:cfg.swimSpeed,impact:cfg.impact,splashCrown:cfg.splashCrown,
-      splashCohesion:cfg.splashCohesion,splashSize:cfg.splashSize,windResponse:cfg.windResponse,
-      rainImpact:cfg.rainImpact,rainStreaks:cfg.rainStreaks,lightning:cfg.lightning,flash:cfg.flash,...sky}
+      splashCohesion:cfg.splashCohesion,splashSize:cfg.splashSize,splashPigment:cfg.splashPigment,windResponse:cfg.windResponse,
+      rainImpact:cfg.rainImpact,rainSize:cfg.rainSize,rainStreaks:cfg.rainStreaks,lightning:cfg.lightning,flash:cfg.flash,...sky}
     const defaults=recipe(cfg.scene,cfg.style,palette)
     if(cfg.density!==defaults.density)keep.density=cfg.density
     // Transfer hand-edited finish settings without overwriting the distinct

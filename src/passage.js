@@ -1196,7 +1196,11 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
   graded=clamp((graded-.32)*waterContrast+.32,0.,1.);
   if(gameStyle>0.){
     float contactFoam=max(foamMask,contact+.52*aeration);
-    contactFoam*=.34+.77*web+.4*breakup;
+    // Keep the scale of spray foam on a boat. The painted edge of
+    // an impact already carries its own pixel or facet pattern.
+    float wash=.34+.77*web+.4*breakup;
+    float graphicRing=max(gamePixel,gameFacets)*smoothstep(.035,.24,rings);
+    contactFoam*=mix(wash,1.,graphicRing);
     float shallowHit=variableBed?shoreFoam*(1.-smoothstep(.07,.65,layer)):0.;
     graded=gameSurface(graded,q,v,n,dist,shallow,layer,shallowHit,
       contactFoam,reflectionWeight,shine*sunlight,1.-cloudShade,medium);

@@ -656,6 +656,27 @@ export function surfaceVertex(features){
 export const rainfall=`
 const float rainSpacing=.61;
 const float rainColumn=13.;
+uniform float rainSize;
+// Rate in rain columns per second. Each drop keeps its size and speed
+// for the whole path, including the impact and the underwater ring.
+float rainRate(vec3 seed,float gravityM){
+  float terminal=mix(5.3,9.1,seed.x)*sqrt(gravityM/9.81);
+  return terminal*clamp(sqrt(rainSize),.74,1.12)/rainColumn;
+}
+float rainSpan(vec3 seed,float life){
+  return min(.173,.144*sqrt(rainSize)*(.65+.58*seed.x))*sqrt(life);
+}
+float contactRadius(vec2 offset,float pixelM){
+  float r=length(offset);
+  if(gameStyle>0.){
+    float grid=.032*gameScale;
+    float block=length((floor(offset/grid)+.5)*grid);
+    float facet=max(abs(offset.x),max(abs(offset.y*.866+.5*offset.x),abs(offset.y*.866-.5*offset.x)));
+    r=mix(r,facet,gameFacets*gameStyle);
+    r=mix(r,block,gamePixel*gameStyle*(1.-smoothstep(.017,.06,pixelM)));
+  }
+  return r;
+}
 vec3 shower(vec2 tile){
   vec2 q=mod(tile,512.);
   vec3 seed=fract(vec3(q.x*.41914+q.y*.37931,q.y*.51163-q.x*.31753,q.x*.91271+q.y*.21827)+vec3(.4,.2,.7));
@@ -671,10 +692,10 @@ float dropAmount(float seed,float hit){
   float chance=fract(seed+hit*.38197);
   return (1.-smoothstep(.91*rain,1.03*rain+.005,chance))*smoothstep(.0,.36,rain);
 }
-vec2 rainDrift(){return wind*(.045+.36*storm);}
+vec2 rainDrift(float response){return wind*(.044+.49*storm)*response;}
 `
 export const waterFragment=oceanView+rainfall+`
-uniform float rainImpact;
+uniform float rainImpact,windResponse;
 uniform sampler2D trailTexture;
 uniform vec4 trailBox; // World x/z, inverse width in metres and takeover of live wash.
 uniform float wakeTrail;
@@ -768,26 +789,40 @@ void main(){
     if(age<0.||age>4.) continue;
     vec2 offset=p-impacts[j].xy;
     float r=length(offset);
+    // Keep the wave and its timing continuous. Only the painted edge
+    // follows the selected polygon or pixel grid.
     float f=r-age*1.9*sqrt(gravity/9.81);
     float wave=impacts[j].w*exp(-f*f*3.3-age*.81)*smoothstep(.0,.15,r);
     slope+=offset/max(r,.01)*sin(19.*f)*wave*.245;
-    rings+=wave*(.45+.45*cos(f*19.));
+    float edge=f;
+    if(gameStyle>0.&&max(gamePixel,gameFacets)>0.){
+      float cell=.092*gameScale;
+      vec2 snap=(floor(offset/cell)+.5)*cell;
+      vec2 d=abs(offset);
+      float octagon=max(max(d.x,d.y),.7071*(d.x+d.y));
+      float radius=mix(r,octagon,gameFacets);
+      radius=mix(radius,length(snap),gamePixel);
+      edge+=gameStyle*(radius-r)*(1.-smoothstep(1.3,4.,r));
+    }
+    float ripple=.45+.45*cos(edge*19.);
+    ripple=mix(ripple,.85*step(.51,ripple),gameStyle*gamePixel);
+    rings+=wave*ripple;
   }
   if(rain>0.&&rainImpact>0.){
     // Solve the time a falling drop crosses the local crest rather than
     // placing every ring on y=0. Wind changes this contact point too.
-    vec2 wetPoint=(p+pos.y*rainDrift())/rainSpacing;
+    vec2 wetPoint=(p+pos.y*rainDrift(windResponse))/rainSpacing;
     float pixelM=rainSpacing*max(length(dFdx(wetPoint)),length(dFdy(wetPoint)));
     float fade=(1.-smoothstep(.06,.29,pixelM))*(1.-smoothstep(13.,32.,distanceToEye));
     if(fade>0.){
       vec3 seed=shower(floor(wetPoint));
-      float rate=.66+.37*seed.x;
+      float rate=rainRate(seed,gravity);
       float cycle=t*rate+seed.y+pos.y/rainColumn;
       float age=fract(cycle)/rate;
       float life=clamp(age*2.41,0.,1.);
       vec2 offset=(fract(wetPoint)-landing(seed,floor(cycle)))*rainSpacing;
-      float r=length(offset),radius=.183*sqrt(life);
-      float w=.009+.008*life;
+      float r=contactRadius(offset,pixelM),radius=rainSpan(seed,life);
+      float w=(.008+.008*life)*sqrt(rainSize)*(1.+.29*gameStyle);
       float softness=max(w,.34*pixelM);
       float phase=(r-radius)/softness;
       float front=exp(-phase*phase);
@@ -795,7 +830,9 @@ void main(){
       float weight=fade*dropAmount(seed.z,floor(cycle))*rainImpact*(w/softness)*(1.-life)*(offshore?.47:.66);
       float lip=front-.39*trail;
       slope+=offset/max(.006,r)*weight*(.17*phase*front-.035*trail);
-      rings+=weight*(.84*front+.31*trail+.15*max(.0,lip));
+      // A brief bright impact point collapses before the growing ring.
+      float bead=(1.-smoothstep(.0,.15,life))*(1.-smoothstep(.012,.048*sqrt(rainSize),r));
+      rings+=weight*((.84*front+.31*trail+.15*max(.0,lip))*(.74+.51*seed.x)+.9*bead);
     }
   }
 #ifdef UNDAVELL_OPEN_SEA
@@ -1022,15 +1059,38 @@ void main(){
       // Carry the illustrated side panel over the moving surface.
       float edgeM=.5*min((1.-edge.x)*width,(1.-edge.y)*areaLength);
       float crestTurn=dot(vec2(tangentX.y,tangentZ.y),vec2(-.61,.79));
-      float band=printBand(clamp(.56+.68*pos.y+.45*crestTurn+.2*pen.x,0.,1.),steps);
+      float band=printBand(clamp(.45+.76*pos.y+.64*crestTurn+.39*(pen.x-.5),0.,1.),steps);
       vec3 enamel=filterBody(dyeWater(mix(deep,shoal,band))*tone,medium)*irradiance;
-      float inkRim=1.-smoothstep(.026,.052+fwidth(edgeM),edgeM);
+      float inkRim=1.-smoothstep(.012,.026+fwidth(edgeM),edgeM);
+      inkRim*=.12+.65*broken*foam*brushEdge(pen.y+.31*crestTurn,.47);
       float hook=brushEdge(crestTurn+.39*pos.y,.107)-brushEdge(crestTurn+.39*pos.y,.17);
       float froth=max(inkRim,max(bubbleEdge(hook*detailFade*broken)*foamCover,fringe*max(foam,brushEdge(churnTrail,.27))));
       paint=mix(enamel,paint,.18+.28*reflectance);
       paint=mix(paint,foamTint*tone,clamp(froth,0.,1.));
     }
-    if(habitat==3.){
+    if(styleId==3.&&(habitat==1.||habitat==3.)&&areaId!=3.){
+      // Read the small pool waves as broad ink planes. Use the displaced
+      // tangent for the leading edge, leaving shore and hull foam intact.
+      bool pool=habitat==3.;
+      float roll=dot(vec2(tangentX.y,tangentZ.y),vec2(-.57,.82));
+      float shape=(pool?1.86:1.22)*(.81*pos.y+roll+.71*face)+.57*compression;
+      float mark=clamp((pool?.44:.3)+.35*clear+shape+.74*(pen.x-.5)+.29*(pen.y-.5),0.,1.);
+      float level=printBand(mark,steps);
+      vec3 dye=dyeWater(mix(deep,shoal,level));
+      vec3 block=filterBody(mix(dye,dye*dye,.28)*tone,medium)*irradiance;
+      float protect=max(wet,max(fringe,reflectance));
+      paint=mix(paint,block,(.56+.32*inkWeight)*(1.-.91*protect));
+      float bend=.79*mark+.21*pen.y+.24*roll;
+      float lip=brushEdge(bend,.59)-brushEdge(bend,.625+.065*inkWeight);
+      float nick=brushEdge(bend,.25)-brushEdge(bend,.31);
+      float split=brushEdge(pen.y+.32*pen.x,.42+.42*paintBreaks);
+      float stroke=detailFade*split*(1.-protect);
+      paint+=shoal*level*level*(pool?.28:.17)*tone*irradiance*(1.-protect);
+      paint+=shoal*lip*stroke*(.13+.19*inkWeight)*tone*irradiance;
+      paint*=1.-.28*nick*stroke*inkWeight;
+      float shine=glitter*shimmer*(.36+.64*sun)*intensity*(1.-.77*storm)*(plain?0.:1.);
+      paint=mix(paint,foamTint*glintTint*tone,clamp(limitGlint(shine*lip*stroke*inkWeight),0.,.91));
+    }else if(habitat==3.){
       float ripple=face+.23*pos.y+.18*(pen.y-.5);
       float slash=brushEdge(ripple,.051)-brushEdge(ripple,.081);
       float pool=clamp(.56+.82*pos.y+.68*face+.34*(pen.x-.5),0.,1.);
@@ -1086,6 +1146,14 @@ void main(){
       milk=mix(milk,mix(shoal,foamTint,max(wash,rim)),ink);
       spray=max(spray,ink*rim);
       float echo=sin(phase*3.3+1.6*flakes+.47*lace);
+      if(styleId==3.){
+        float spread=dist-(.66+.32*min(flow,2.))*t;
+        float ring=sin(2.16*spread+1.9*flakes+.65*lace);
+        float line=brushEdge(ring,.68)*brushEdge(froth+.36*lace,.34+.27*paintBreaks);
+        float decay=smoothstep(1.,3.,dist)*(1.-smoothstep(4.,12.,dist));
+        float frothInk=line*decay*ink*foam*foamCover*min(1.,flow);
+        result=mix(result,mix(shoal,foamTint,.72)*irradiance*(1.-.67*night),clamp(frothInk,0.,.83));
+      }
       float brokenArc=brushEdge(echo,.78)*brushEdge(lace+.48*flakes,.41);
       float foamTrail=brokenArc*(1.-smoothstep(1.7,9.5,dist))*ink*foam;
       result=mix(result,foamTint*mix(vec3(.86,1.,1.),vec3(.23,.41,.66),night),min(1.,foamTrail*foamCover));
@@ -1187,16 +1255,44 @@ void main(){
 // A ring of liquid fans out as a short-lived sheet. Each angular slice
 // leaves the surface at its own speed and falls back under local gravity.
 // All events use the same eight slots as the surface and droplet passes.
+// Sample the same palette as the water. The thin rim picks up light,
+// while the heavier sheet carries the middle and deep pigments.
+const sprayPalette=`
+flat in vec4 splashDye;
+uniform vec3 deep,shoal,gameTint,foamTint,glintTint,irradiance,sunColor;
+uniform float ink,gameStyle,gameCells,gamePixel,gameFacets,storm,night,bolt;
+uniform float splashPigment,intensity,clouds,rain,opacity;
+vec3 liquidColor(float tone,float highlight){
+  float graphic=max(gameFacets,gamePixel);
+  float cell=smoothstep(.0,.65,gameCells);
+  vec3 inkBody=mix(deep,shoal,.1+.68*tone);
+  vec3 middle=mix(deep,gameTint,.37+.53*tone);
+  float aqua=(.15+.46*tone)*(1.-.72*cell)*(1.-.94*graphic);
+  vec3 enamel=mix(middle,shoal,aqua);
+  vec3 body=mix(mix(inkBody,enamel,gameStyle),splashDye.rgb,splashDye.a);
+  float grey=max(max(storm,.71*rain),.73*smoothstep(.56,1.,clouds));
+  body=mix(body,vec3(dot(body,vec3(.24,.64,.12))),.43*grey);
+  vec3 pearl=foamTint*mix(vec3(1.),glintTint,.71);
+  vec3 tint=mix(mix(pearl,body,splashPigment),pearl,clamp(highlight,0.,1.));
+  vec3 sky=mix(vec3(1.),sunColor,.31)*irradiance;
+  sky*=mix(vec3(1.),vec3(.28,.46,.71),night)*(.62+.38*min(1.36,intensity))*(1.-.46*grey);
+  return tint*(sky+.36*bolt);
+}
+`
 export const crownCount=8*80*5*6
 export const crownVertex=view+`
 uniform vec4 impacts[8];
 uniform float gravity,splashCrown,splashCohesion;
 uniform vec2 impactLevels[8];
+uniform vec4 impactDyes[8];
+flat out vec4 splashDye;
 out vec3 sheet;
 out vec3 site;
+out float localHeight;
 void main(){
   int vertex=gl_VertexID,cell=vertex/6;
   vec4 hit=impacts[cell/400];
+  splashDye=impactDyes[cell/400];
   float age=t-hit.z;
   if(age<0.||age>=1.32||hit.w<.32){
     gl_Position=vec4(2.,2.,2.,1.);
@@ -1205,18 +1301,26 @@ void main(){
   int k=vertex%6;
   float u=float(cell%80)+((k==1||k==2||k==4)?1.:0.);
   float v=(float((cell/80)%5)+(k==2||k==4||k==5?1.:0.))*.2;
-  float a=u*(6.2831853/80.);
+  // Keep flight time and gravity common. Use fewer angular panels for
+  // facets and split wide sectors into level treads for pixel art.
+  float blocks=gameStyle*gamePixel;
+  float facets=gameStyle*gameFacets;
+  float panel=mix(u,floor((u+2.)*.25)*4.,facets);
+  float a=panel*(6.2831853/80.);
+  float phaseA=mix(a,floor(u/4.)*(6.2831853/20.),blocks);
   float phi=dot(hit.xy,vec2(2.37,-1.38))+hit.z*2.21;
-  float fingers=.52+.22*sin(a*5.+phi)+.17*sin(a*9.-phi)+.09*cos(a*13.+phi);
+  float fingers=.52+.22*sin(phaseA*5.+phi)+.17*sin(phaseA*9.-phi)+.09*cos(phaseA*13.+phi);
   float spur=smoothstep(.28,.91,fingers);
   spur=mix(spur,smoothstep(.5,.81,fingers),splashCohesion);
+  spur=mix(spur,smoothstep(.16,.88,fingers),gameStyle*gameCells*.73);
   float lift=smoothstep(.32,.88,hit.w);
   float launch=mix(1.72+2.17*spur,1.1+3.55*spur,splashCohesion)*sqrt(hit.w);
   float rise=max(0.,age*(launch-.5*gravity*age))*lift*splashCrown;
   float radial=(.14+age*(.65+.38*fingers)+v*v*(.056+.24*age))*sqrt(hit.w);
   vec2 dir=vec2(cos(a),sin(a));
   vec2 p=hit.xy+dir*radial;
-  site=vec3(p.x,impactLevels[cell/400].x+mix(-.095,rise,v),p.y);
+  localHeight=mix(-.095,rise,v);
+  site=vec3(p.x,impactLevels[cell/400].x+localHeight,p.y);
   sheet=vec3(v,fingers,smoothstep(.001,.076,rise)*(1.-smoothstep(1.04,1.31,age)));
   gl_Position=project(site);
 }
@@ -1225,9 +1329,11 @@ export const crownFragment=`#version 300 es
 precision highp float;
 in vec3 sheet;
 in vec3 site;
-uniform vec3 deep,shoal,glintTint,light,eye;
+in float localHeight;
+${sprayPalette}
+uniform vec3 light,eye;
 uniform float splashCohesion;
-uniform float areaId,width,areaLength,centerX,centerZ,night,opacity;
+uniform float areaId,width,areaLength,centerX,centerZ;
 out vec4 color;
 void main(){
   vec2 d=abs(site.xz-vec2(centerX,centerZ))*2./vec2(width,areaLength);
@@ -1239,25 +1345,62 @@ void main(){
   float spec=pow(abs(dot(face,normalize(light+v))),14.);
   vec3 body=mix(deep,shoal,.61+.36*sheet.y)*(1.-.29*splashCohesion);
   vec3 gleam=glintTint*(rim*.44+.27*grazing*grazing+spec*.57);
-  float mask=sheet.z*smoothstep(-.07,.035,site.y);
-  color=vec4((body+gleam)*(1.-.62*night),mask*(.79+.19*rim)*opacity);
+  float mask=sheet.z*smoothstep(-.07,.035,localHeight);
+  float style=max(ink,gameStyle);
+  float cell=gameStyle*gameCells;
+  float blocks=gameStyle*gamePixel;
+  float facets=gameStyle*gameFacets;
+  float tilt=abs(dot(face,light));
+  float tone=.13+.36*sheet.x+.19*sheet.y+.27*tilt;
+  tone=mix(tone,.21+.26*floor(2.7*tone),max(ink,blocks));
+  tone=mix(tone,.13+.31*floor(3.*tilt),facets);
+  float border=mix(rim,step(.86,sheet.x),style);
+  float arc=smoothstep(.76,.98,grazing);
+  float ring=1.-smoothstep(.018,.055,abs(sheet.x-.59-.31*sheet.y));
+  float shine=max(border*.78,arc*.35+.22*spec);
+  shine=mix(shine,.82*border+.35*ring+.23*arc,cell);
+  shine=mix(shine,.61*border+.24*step(.82,tilt),facets);
+  shine=mix(shine,.79*border+.31*step(.87,sheet.y),blocks);
+  vec3 paint=liquidColor(tone,shine);
+  vec3 natural=(body+gleam)*(1.-.62*night);
+  natural=mix(natural,liquidColor(tone,rim*.54+spec*.37),.48*splashPigment);
+  color=vec4(mix(natural,paint,style),mask*(.8+.18*max(rim,style))*opacity);
 }
 `
 
 export const sprayVertex=view+rainfall+`
-uniform float gravity,bufferHeight,rainStreaks,rainSide,splashSize,splashCohesion;
+uniform float gravity,bufferHeight,rainStreaks,rainSide,splashSize,splashCohesion,windResponse;
+uniform vec4 waves[${waveCount}];
+uniform vec2 phases[${waveCount}];
+uniform float drift,crestShape;
+float rainSurface(vec2 x){
+  // Match the long waves at the displaced point. The depth buffer clips
+  // the last short ripples. Only near-surface drops need this evaluation.
+  float level=0.;
+  for(int i=0;i<8;i++){
+    vec4 w=waves[i];
+    float a=sin(dot(w.xy,x)*w.z+phases[i].y-t*phases[i].x);
+    float k=drift>0.?min(.14,crestShape*w.z*w.w):crestShape;
+    level+=w.w*(a+k*(2.*a*a-1.));
+  }
+  return level;
+}
 uniform vec2 impactLevels[8];
+uniform vec4 impactDyes[8];
+flat out vec4 splashDye;
 uniform vec4 impacts[8];
 out float alpha;
 out vec2 velocity;
 flat out vec3 spray;
 void main(){
   spray=vec3(0.);
+  splashDye=vec4(0.);
   velocity=vec2(0.);
   float id=float(gl_VertexID);
   vec3 point;
   if(gl_VertexID<800){
     vec4 hit=impacts[gl_VertexID/100];
+    splashDye=impactDyes[gl_VertexID/100];
     // The newest impact shifts older slots. Keep each flight continuous.
     float seed=float(gl_VertexID%100)+hit.z;
     float a=hash(vec2(seed,3.)),b=hash(vec2(seed,138.)),c=hash(vec2(seed,27.));
@@ -1275,7 +1418,7 @@ void main(){
     point=vec3(pos.x,h+level.y,pos.y);
     alpha=.87*smoothstep(.0,.23,h+level.y-level.x);
     gl_PointSize=clamp(clamp((3.+c*24.)/max(.01,distance(eye,point)),1.,8.)*splashSize,.5,32.);
-    if(splashCohesion>.0){
+    if(splashCohesion>.0||gameStyle>.0||ink>.0){
       vec3 local=viewDir(point-eye);
       float pixelScale=.5*bufferHeight/(lens.y*max(.1,local.z));
       vec2 horizontal=dir*(.5+b*2.2)*force;
@@ -1285,17 +1428,20 @@ void main(){
       velocity=normalize(path+vec2(.0001))*stretch;
       float diameter=(.019+.024*b)*splashSize*sqrt(force)*pixelScale;
       gl_PointSize=mix(gl_PointSize,clamp(diameter*stretch,1.,72.),splashCohesion);
-      spray=vec3(splashCohesion,1./gl_PointSize,-1.);
-      alpha=smoothstep(.0,.08,h)*(1.-smoothstep(1.15,1.31,dt));
+      float illustrated=max(ink,gameStyle);
+      gl_PointSize*=1.+illustrated*(.25+.43*gameCells+.47*gamePixel+.34*gameFacets);
+      velocity=mix(velocity,vec2(1.,0.),gamePixel*gameStyle);
+      spray=vec3(splashCohesion,1./gl_PointSize,-1.-c);
+      alpha=smoothstep(.0,.08,h)*smoothstep(-.05,.05,h+level.y-level.x)*(1.-smoothstep(1.15,1.31,dt));
     }
   }else{
     float i=id-800.;
     vec2 local=vec2(mod(i,rainSide),floor(i/rainSide))-.5*rainSide;
-    vec2 drift=rainDrift();
+    vec2 drift=rainDrift(windResponse);
     vec2 anchor=(eye.xz+drift*eye.y)/rainSpacing;
     vec2 tile=floor(anchor)+local;
     vec3 seed=shower(tile);
-    float rate=.66+.37*seed.x;
+    float rate=rainRate(seed,gravity);
     float cycle=t*rate+seed.y;
     // Keep the bottom of the column below the surface for waterline,
     // deck and trailing shots. Higher drone views carry the column up.
@@ -1309,7 +1455,11 @@ void main(){
     float edge=length(hit-anchor)/rainSide;
     float fade=(1.-smoothstep(.32,.485,edge))*smoothstep(.36,1.58,q.z);
     float remaining=roof-y;
-    fade*=smoothstep(-1.1,-.1,y)*smoothstep(0.,1.28,remaining)*(1.-smoothstep(rainColumn-1.28,rainColumn,remaining));
+    if(y<2.5&&fade>.0){
+      float contact=rainSurface(offset);
+      fade*=smoothstep(-.10,.06,y-contact);
+    }
+    fade*=smoothstep(0.,1.28,remaining)*(1.-smoothstep(rainColumn-1.28,rainColumn,remaining));
     alpha=dropAmount(seed.z,floor(cycle)+layer)*fade*rainStreaks*(.21+.19*seed.x)*(1.-filmGrade*(.18+.16*night));
     if(alpha<.004){
       gl_Position=vec4(2.,2.,2.,1.);
@@ -1321,9 +1471,11 @@ void main(){
     vec3 speed=viewDir(vec3(drift.x,-1.,drift.y)*rate*rainColumn);
     vec2 pixel=(speed.xy-q.xy*(speed.z/q.z))*vec2(lens.x/lens.y,1.)*(.5*bufferHeight/q.z);
     float span=length(pixel);
-    gl_PointSize=clamp(span*(.012+.008*seed.z),1.6,23.);
+    float diameter=(1.09+1.15*seed.x)*sqrt(rainSize);
+    gl_PointSize=clamp(span*(.014+.009*seed.z),max(1.6,diameter),24.);
+    alpha*=min(1.37,.66+.49*seed.x+.23*rainSize);
     vec2 axis=span>.001?pixel/span:vec2(0.,-1.);
-    velocity=axis*max(1.,gl_PointSize/(1.36+.73*seed.x));
+    velocity=axis*max(1.,gl_PointSize/diameter);
     float forwardLight=max(0.,dot(light,normalize(point-eye)));
     float radiance=forwardLight*forwardLight*intensity;
     vec3 sky=mix(vec3(.87,.95,1.),vec3(.61,.73,.82),storm);
@@ -1340,8 +1492,7 @@ in vec2 velocity;
 flat in vec3 spray;
 uniform sampler2D field;
 uniform bool falling,offshore;
-uniform float storm,night,bolt,ink,gameStyle,gamePixel,gameFacets;
-uniform vec3 glintTint,shoal;
+${sprayPalette}
 out vec4 color;
 void main(){
   vec2 p=gl_PointCoord-.5;
@@ -1359,7 +1510,21 @@ void main(){
       vec3 body=shoal*(.71+.34*mark.y)+glintTint*(.53*edge+.76*spec);
       vec3 tint=mix(glintTint,body,spray.x)*(1.-.62*night);
       float cover=mix(1.-smoothstep(.08,.5,r),1.-smoothstep(.44-aa,.44+aa,r),spray.x);
-      color=vec4(tint,alpha*cover);
+      float style=max(gameStyle,ink);
+      if(style>.0){
+        float seed=-1.-spray.z;
+        float shape=mix(r,abs(mark.x)+.82*abs(mark.y),gameFacets*gameStyle);
+        shape=mix(shape,max(abs(p.x),abs(p.y)),gamePixel*gameStyle);
+        float contour=1.-smoothstep(.41-aa*.53,.46+aa*.46,shape);
+        float sparkle=1.-smoothstep(.035,.13+aa*.34,length(mark-vec2(.17,.19)));
+        float rim=smoothstep(.26,.4,shape);
+        float bright=mix(.45*rim+.68*sparkle,.75*rim+.91*sparkle,gameCells);
+        bright=mix(bright,.33*step(.0,mark.y)+.36*step(.72,seed),gameFacets);
+        bright=mix(bright,.82*step(.61,seed),gamePixel);
+        tint=mix(tint,liquidColor(.36+.51*seed,bright),style);
+        cover=mix(cover,contour,style);
+      }else tint=mix(tint,liquidColor(.77,.45*spec+.32*edge),.5*splashPigment);
+      color=vec4(tint,alpha*cover*opacity);
       return;
     }
     if(falling){
@@ -1368,8 +1533,10 @@ void main(){
       float stroke=1.-smoothstep(.065,.118,r2);
       coverage=mix(coverage,stroke,ink);
       coverage=mix(coverage,mix(stroke,square,max(gamePixel,.42*gameFacets)),gameStyle);
-      vec3 tint=mix(spray,vec3(.68,.9,1.)*(1.-.53*night),.29*gameStyle+.26*ink);
-      color=vec4(tint,alpha*coverage*(.89+.22*mark.x));
+      vec3 tint=mix(spray,liquidColor(.92,.77),.44*gameStyle+.24*ink);
+      float trail=.76+.47*smoothstep(-.41,.23,mark.x);
+      float head=1.-smoothstep(.07,.27,length(mark-vec2(.24,0.)));
+      color=vec4(tint,alpha*max(coverage*trail,head*.87));
       return;
     }
     // Thin droplets stretch along their velocity. Larger puffs break into
@@ -1389,7 +1556,8 @@ void main(){
     return;
   }
   vec3 drop=vec3(.87,.95,1.)*glintTint;
-  color=vec4(drop,alpha*(1.-smoothstep(.08,.5,length(p))));
+  drop=mix(drop,liquidColor(.69,.45),splashPigment);
+  color=vec4(drop,opacity*alpha*(1.-smoothstep(.08,.5,length(p))));
 }
 `
 
@@ -1443,7 +1611,9 @@ uniform float crestSpray,rmsSlope,foam,bufferHeight,ripples,breakBias;
 out float alpha;
 out vec2 velocity;
 flat out vec3 spray;
+flat out vec4 splashDye;
 void main(){
+  splashDye=vec4(0.);
   gl_Position=vec4(2.,2.,2.,1.);
   gl_PointSize=1.;
   alpha=0.;
@@ -1505,7 +1675,9 @@ uniform float wash,sprayAmount,bufferHeight,detail;
 out float alpha;
 out vec2 velocity;
 flat out vec3 spray;
+flat out vec4 splashDye;
 void main(){
+  splashDye=vec4(0.);
   float id=float(gl_VertexID);
   float side=mod(id,2.)*2.-1.;
   float nozzle=mod(floor(id*.5),7.);

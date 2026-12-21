@@ -62,14 +62,24 @@ for (const scene of Object.keys(source.scenes)) {
     }
   }
 }
-const tankControls = ['tankRefraction', 'tankFade', 'surfaceSeal', 'bubbleSize', 'bubbleSpeed',
+const effectControls = ['rainSize', 'splashPigment', 'tankRefraction', 'tankFade', 'surfaceSeal', 'bubbleSize', 'bubbleSpeed',
   'marbling', 'contactFoam', 'splashSize', 'splashCrown', 'splashCohesion']
-for (const name of tankControls) {
+for (const name of effectControls) {
   assert.ok(schema.properties[name], name + ' must appear in the settings schema')
   for (const mod of [water, full]) {
     assert.deepEqual(mod.ranges[name], source.ranges[name])
     assert.ok(mod.waterTools[name]?.[0], name + ' needs editor help')
     assert.equal(mod.presets['acid-bath'][name], source.presets['acid-bath'][name])
+  }
+}
+for (const mod of [source, water, full]) {
+  const settings = mod.recipe('ocean', 'game', 'day', {splashPigment: .23, rainSize: 1.45})
+  for (const id of Object.keys(mod.gameLooks)) {
+    const json = JSON.stringify({...settings, ...mod.gamePatch(settings, id)})
+    const finish = mod.waterPatch(json, 'water')
+    assert.equal(finish.splashPigment, .23)
+    assert.equal(finish.rainSize, undefined)
+    assert.equal(mod.waterPatch(json, 'scene').rainSize, 1.45)
   }
 }
 const options = water.recipe('ocean', 'cinematic', 'storm', { mode: 'inherit' })

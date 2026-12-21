@@ -4,8 +4,9 @@
 const inkScenes={
   ocean:{visibility:31,absorbRed:.045,absorbGreen:.01,waterTint:'#0b5189',shaftTint:'#93edff',
     shafts:1.03,overheadGain:1.15,particles:.57,particleSize:1.21,schoolSpread:1.23,fish:34,plants:.12,rocks:.29},
-  cove:{deep:'#10388d',shoal:'#28e5cf',waterTint:'#087bb2',height:.27,scale:1.12,
-    foam:.48,clarity:5.7,ripples:.39,reflection:1.06,skyTop:'#1268d4',
+  cove:{deep:'#09349b',shoal:'#23e8d8',waterTint:'#077ec9',height:.27,scale:1.12,
+    foam:.48,clarity:5.7,ripples:.39,reflection:.93,skyTop:'#1268d4',
+    inkWeight:.73,brushScale:1.32,paintBreaks:.54,waterChroma:1.12,
     visibility:21,absorbRed:.035,bedGrain:.65,causticFocus:1.51,shafts:1.12,fish:32,schoolSpread:1.28},
   oasis:{deep:'#074499',shoal:'#36f4d4',waterTint:'#129898',height:.105,depth:1.5,scale:.94,
     foam:.13,clarity:4.9,ripples:.41,reflection:.96,skyTop:'#127ace',caustics:.88,
@@ -17,12 +18,14 @@ const inkScenes={
     bed:'mud',visibility:3.5,bedRelief:.72,bedGrain:.91,
     plants:.79,rocks:.08,fish:6,caustics:.28,absorbBlue:.24,absorbRed:.05,
     particles:.93,particleSize:1.46,particleDrift:.022,shafts:1.18,shaftTint:'#ffe699',inkWeight:.78},
-  falls:{deep:'#093577',shoal:'#3be4d8',waterTint:'#107786',height:.155,depth:1.5,
-    foam:.52,ripples:.42,reflection:.96,skyTop:'#2563c9',clarity:4.9,flow:1.08,
+  falls:{deep:'#063770',shoal:'#47f3db',waterTint:'#048a9d',height:.155,depth:1.5,
+    foam:.59,ripples:.42,reflection:.82,skyTop:'#2563c9',clarity:4.9,flow:1.08,
+    inkWeight:.77,brushScale:1.27,paintBreaks:.49,waterChroma:1.09,
     bed:'stone',bedRelief:.93,visibility:11,plants:.16,particles:.74,
     particleDrift:.17,rocks:.74,fish:4,shaftTint:'#c1fff7',shafts:.98,causticFocus:1.43},
   tank:{deep:'#233db8',shoal:'#57f5ed',waterTint:'#087de3',height:.4,
-    foam:.56,ripples:.35,reflection:.88,skyTop:'#295fd3',bubbles:.68,transmission:.54,shafts:.94,caustics:1.17,
+    foam:.42,ripples:.35,reflection:.71,skyTop:'#295fd3',bubbles:.68,transmission:.64,shafts:1.18,caustics:.89,
+    brushScale:1.36,paintBreaks:.64,steps:6,
     floorTint:'#ffe5bd',inkWeight:.69,causticFocus:1.36,schoolSpread:1.18}
 }
 const gameScenes={

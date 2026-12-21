@@ -3,7 +3,7 @@ import * as habitat from './habitat.js'
 import {shell,wallVertex,wallFragment} from './volume.js'
 import {prop} from './dynamics.js'
 import * as marine from './dive.js'
-import {rampUniforms,rampPath,rampRow,rampResolution} from './ramp.js'
+import {rampColor,rampUniforms,rampPath,rampRow,rampResolution} from './ramp.js'
 import {trailMap} from './trails.js'
 import {zoneUniforms,zonesInView} from './zones.js'
 import {sample,rad} from './surface.js'
@@ -24,10 +24,14 @@ for(const p of Object.values(profiles)){Object.freeze(p.grid);Object.freeze(p)}
 // Both renderers use the same eight slots and skip idle slots.
 export function impactSampler(){
   const values=new Float32Array(16),keys=new Map()
-  return (settings,waves,impacts,t)=>{
+  const dyes=new Float32Array(32),uniforms={impactLevels:values,impactDyes:dyes}
+  return (settings,waves,impacts,t,eye,grid)=>{
     values.fill(0)
-    if(settings.physics!=='physical'){keys.clear();return values}
-    if(t-impacts[30]>1.35&&keys.size===0)return values
+    dyes.fill(0)
+    const physical=settings.physics==='physical'
+    const ramp=settings.rampAmount>0&&settings.colorRamp
+    if(!physical)keys.clear()
+    if(!physical&&!ramp||t-impacts[30]>1.35&&keys.size===0)return uniforms
     // Never seek the shared FFT back in time to locate an old impact.
     const incident={...waves,impacts:null,fftFrame:t}
     for(const [key,hit] of keys)if(t-hit.time>1.35||t<hit.time)keys.delete(key)
@@ -35,7 +39,25 @@ export function impactSampler(){
       const age=t-impacts[i+2]
       if(age<0||age>=1.35||impacts[i+3]<=0)continue
       const x=impacts[i],z=impacts[i+1],time=impacts[i+2]
-      const level=sample(incident,x,z,t).height
+      const {height:level,normal}=sample(incident,x,z,t)
+      // Evaluate the user's pigment once per contact, not for every
+      // droplet. All vertices of a splash share its point of origin.
+      if(ramp){
+        let at=level
+        if(ramp.axis==='depth')at=settings.area==='tank'?0:Math.max(0,depthAt(settings,grid,x,z))
+        if(ramp.axis==='slope')at=Math.hypot(normal[0],normal[2])/Math.max(.04,Math.abs(normal[1]))
+        if(ramp.axis==='angle'){
+          const dx=eye[0]-x,dy=eye[1]-level,dz=eye[2]-z
+          const dot=normal[0]*dx+normal[1]*dy+normal[2]*dz
+          at=1-Math.min(1,Math.max(0,dot/Math.max(.001,Math.hypot(dx,dy,dz))))
+        }
+        const rgb=parseInt(rampColor(ramp,at).slice(1),16)
+        dyes[i]=(rgb>>16)/255
+        dyes[i+1]=((rgb>>8)&255)/255
+        dyes[i+2]=(rgb&255)/255
+        dyes[i+3]=settings.rampAmount
+      }
+      if(!physical)continue
       const key=x+'/'+z+'/'+time
       if(!keys.has(key)){
         if(keys.size>=8)keys.delete(keys.keys().next().value)
@@ -44,7 +66,7 @@ export function impactSampler(){
       values[i/2]=level
       values[i/2+1]=keys.get(key).y
     }
-    return values
+    return uniforms
   }
 }
 export function flatFinish(settings){
@@ -792,7 +814,7 @@ export function renderer(canvas){
         g.enable(g.BLEND)
         g.depthMask(false)
         g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ONE,g.ONE_MINUS_SRC_ALPHA)
-        state.impactLevels=impactLevels(settings,waves,impacts,t)
+        Object.assign(state,impactLevels(settings,waves,impacts,t,camera.eye,depthGrid))
         if(impactsVisible){
           if(state.splashCrown>0&&impacts.some((v,i)=>i%4===3&&v>.32&&t-impacts[i-1]<1.32)){
             crown??=program(shaders.crownVertex,shaders.crownFragment)

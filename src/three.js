@@ -697,7 +697,7 @@ export function addWater(T,scene,options={}){
       motes.geometry.setDrawRange(0,live.quality==='low'?163:364)
     }
     physics(step)
-    assign({impactLevels:levels(live,field,impacts,time)})
+    assign(levels(live,field,impacts,time,live.colorRamp?.axis==='angle'?eye.toArray():null,depthGrid))
     trails.step(step,field,display,floating)
     const history=trailMap(field,live.quality==='auto'?'balanced':live.quality)
     assign({trailTexture:uploadTrail(history),trailBox:history?.box||emptyTrail,

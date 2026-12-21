@@ -74,11 +74,11 @@ const groups={
   Foam:'foam foamLife foamTint foamScale foamEdge foamCover breakBias crestSpray wash wakeStrength wakeFoam wakeSplit sprayAmount',
   Shore:'depth shelf shoreDepth shelfWidth shelfOffset shelfAngle shelfRoughness shoreDamping shoreRange shoreFade shoreFoam shoreTransparency bedFollowsDepth',
   Lighting:'hour sun sunPeak bearing intensity skylight skyTop sunColor halo sunSize sunSpread bloom glintSize glintExposure stars stormLift stormWindow stormTint',
-  Weather:'weather cycle weatherCycle weatherEase windResponse storm stormSwell flash lightning rain rainStreaks rainImpact haze mist mistHeight mistDrift clouds cloudType cloudDepth cloudTower cloudScale cloudSpeed cloudShadow cloudHeight',
+  Weather:'weather cycle weatherCycle weatherEase windResponse storm stormSwell flash lightning rain rainStreaks rainSize rainImpact haze mist mistHeight mistDrift clouds cloudType cloudDepth cloudTower cloudScale cloudSpeed cloudShadow cloudHeight',
   Underwater:'underwater crossing underwaterView bed bedDepth bedRelief surfaceFilter waterTint visibility overheadGain diveFalloff shafts shaftTint shaftSpread caustics causticScale causticFocus causticSpeed floorTint bedGrain particles particleSize particleDrift plants rocks fish schoolSpeed schoolSpread swimSpeed',
   Aquarium:'tankLife bed bedDepth bedRelief waterTint transmission tankRefraction tankFade surfaceSeal marbling bubbles bubbleSize bubbleSpeed contactFoam visibility diveFalloff shafts caustics causticScale causticSpeed floorTint coral fish schoolSpeed schoolSpread plants rocks',
   Scene:'area width length centerX centerZ land landShadows motes vegetation fallsHeight flow boat heading shipSpeed shipX shipZ draft stability followBoat',
-  Physics:'physics gravity density drag bounce bodyDensity impact splashSize splashCrown splashCohesion object objectColor drop wakeTrail wakeDuration wakeSpread wakeDrift',
+  Physics:'physics gravity density drag bounce bodyDensity impact splashSize splashPigment splashCrown splashCohesion object objectColor drop wakeTrail wakeDuration wakeSpread wakeDrift',
   Currents:'zoneDrift',
   Quality:'quality renderScale reflectionScale frameRate'
 }
@@ -93,7 +93,7 @@ const captions={
   rainImpact:'Rain ripples',flash:'Lightning flashes',lightning:'Flash brightness',cloudType:'Clouds',cloudTower:'Cloud height',clouds:'Cloud cover',
   foamLife:'Foam life (s)',glintExposure:'Glint exposure (ms)',sun:'Manual elevation (°)',sunPeak:'Midday elevation (°)',sunColor:'Key color',bearing:'Light direction (°)',
   deep:'Deep tint',shoal:'Shallow tint',reflection:'Reflections',opacity:'Opacity',roughness:'Roughness',ink:'Illustration',steps:'Water bands',
-  gameStyle:'Game stylization',gameTint:'Lagoon tint',gameLines:'Water lines',gameScale:'Line scale',gameFinish:'Game lighting',gameCells:'Ripple cells',
+  gameStyle:'Game stylization',gameTint:'Midwater tint',gameLines:'Water lines',gameScale:'Line scale',gameFinish:'Game lighting',gameCells:'Ripple cells',
   gameFacets:'Facets',gamePixel:'Pixel grid',gameSparkle:'Star glints',gameFoam:'Foam accents',gameDepth:'Depth gradient',
   clarity:'Clarity (m)',shelf:'Depth shelf',shoreDepth:'Near depth (m)',shelfWidth:'Shelf width (m)',shelfOffset:'Shelf start (m)',shelfAngle:'Shelf direction (°)',
   shelfRoughness:'Shore variation',depth:'Optical depth (m)',bedDepth:'Floor depth (m)',bedFollowsDepth:'Depth map drives seabed',surfaceFilter:'Overhead wave filtering',

@@ -12,6 +12,10 @@ On a wide display, drag the divider or focus it and press Left or Right. Hold Sh
 
 Choose **Game**, then a finish. Use the scene name to change locations while keeping the weather and time. Each scene supplies the deep, middle, shallow and foam colors for that finish. Custom edits travel with you. **Faceted surf** uses lit planes and **Pixel tide** uses square highlights. Reduce **Facets** or **Pixel grid** to mix smooth reflections back in.
 
+Click or tap the water to test your palette in motion. Under **Motion → Impact splashes**, raise **Splash pigment** for stronger water color or lower it for brighter foam. Adjust **Splash size** for droplets and **Splash crown** for the sheet around the impact.
+
+Choose **Rain** or **Storm** and open **Weather → Precipitation**. **Raindrop size** changes drop width, fall speed and ring size. **Rain streaks** changes visibility in the air and **Rain ripples** changes the surface response. For a quiet shower, try 0.75× size, 65% streaks and 80% ripples.
+
 For code, call `gamePatch` with the destination settings. For example, `const pool = recipe('falls', 'game', 'day')` followed by `sea.set({...pool, ...gamePatch(pool, 'bubble')})` sets the pool, waterfall and dive together. Save the resulting settings to keep that exact palette.
 
 All new Studio recipes start with **Physical** motion. Open **Physics** to change buoyancy and drag, **Motion** for splash size and cohesion, and **Dive** for floor depth, visibility and swim speed. The starting floor depths in metres are 42 for Open Sea, 9 for Tropical cove, 4.5 for Waterfall, 1.2 for Forest swamp, 2.6 for Palm oasis and 4 for Glass tank. These are adjustable design depths. Bathymetry and the oasis bank can make the local water shallower.

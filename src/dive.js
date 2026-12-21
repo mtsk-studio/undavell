@@ -137,6 +137,7 @@ float net(vec2 p){
 export const submerged=aquatic+`
 in vec2 screen;
 uniform bool offshore;
+uniform float gravity;
 ${rainfall}
 ${spectralSurface}
 uniform float surfaceFilter,grainScale,rippleSpeed,ripples;
@@ -317,13 +318,13 @@ vec3 diveCeiling(vec3 ray,vec3 aqua,float eyeDepth,float pixel,float daylight){
   if(rain*rainImpact>.0&&areaId!=3.&&!externalLight&&footprint<.09){
     // Use the surface shader's drop identity, drift, local impact height,
     // and spreading ring. The diver sees the underside of the same event.
-    vec2 grid=(surface+elevation*rainDrift())/rainSpacing;
+    vec2 grid=(surface+elevation*rainDrift(windResponse))/rainSpacing;
     vec3 seed=shower(floor(grid));
-    float rate=.66+.37*seed.x;
+    float rate=rainRate(seed,gravity);
     float cycle=t*rate+seed.y+elevation/rainColumn;
     float life=clamp(fract(cycle)*2.41/rate,.0,1.);
-    float radius=rainSpacing*length(fract(grid)-landing(seed,floor(cycle)));
-    float ring=1.-smoothstep(.002,.017+.43*footprint,abs(radius-.183*sqrt(life)));
+    float radius=contactRadius(rainSpacing*(fract(grid)-landing(seed,floor(cycle))),footprint);
+    float ring=1.-smoothstep(.002,.017+.43*footprint,abs(radius-rainSpan(seed,life)));
     float splash=ring*(1.-life)*dropAmount(seed.z,floor(cycle))*rainImpact*(1.-smoothstep(.017,.09,footprint));
     beneath+=shaftTint*.38*splash*daylight;
     ahead*=1.-.27*splash;

@@ -165,7 +165,8 @@ void main(){
     // Break up the colour planes with waves from the actual top edge.
     // Different optical paths across the short and long faces keep the
     // cutaway legible even when looking nearly square-on to a wall.
-    float depth=clamp(h*.78+(1.-attenuation)*.34+(noise-.45)*.24+(rayB-.45)*.13,0.,1.);
+    float depth=clamp(h*.71+(1.-attenuation)*.35+(noise-.45)*.46+(rayB-.45)*.23
+      +.055*surfaceY-.12*(rayA-.5),0.,1.);
     float level=depth*steps;
     float soft=clamp(fwidth(level)*.66,.034,.5);
     float band=(floor(level)+smoothstep(.5-soft,.5+soft,fract(level)))/steps;
@@ -181,7 +182,7 @@ void main(){
     float sunRay=smoothstep(.483-aa,.483+aa,beamField)+.63*smoothstep(.565-aa,.565+aa,beamField);
     float network=texture(field,lookup*.44+shift*.007+.008*t).b;
     float caustic=smoothstep(.19,.57,network+.18*net)*caustics*focus;
-    paint+=mix(shoal,foamTint,.38)*(.24*sunRay*shafts*attenuation+.33*caustic);
+    paint+=mix(shoal,foamTint,.38)*(.28*sunRay*shafts*attenuation+.23*caustic);
 
     // Distances are metres. A small pixel footprint keeps the waterline
     // and rim readable in the picker without growing on close views.
@@ -202,17 +203,18 @@ void main(){
     float fringe=1.-smoothstep(thickness,thickness+pixel,below);
     float outline=1.-smoothstep(.012,.021+pixel,abs(below-thickness-.034));
     float threads=1.-smoothstep(.012,.026+pixel,abs(below-.12-thickness-.11*stroke));
-    float foamLine=min(1.,bubbleEdge(max(fringe,threads*froth*foam))*foamCover);
+    float cap=fringe*(.18+.82*froth*(.33+.67*tip));
+    float foamLine=min(1.,bubbleEdge(max(cap,threads*froth*foam))*foamCover);
     vec3 pale=mix(shoal,foamTint,.4+.6*froth);
-    paint=mix(paint,deep*.54,inkWeight*(.67*outline+.19*frame));
-    paint=mix(paint,pale,max(frame*.66,foamLine));
+    paint=mix(paint,deep*.54,inkWeight*(.56*outline*(.21+.79*froth)+.32*frame));
+    paint=mix(paint,pale,foamLine);
     float bubblesNear=0.;
     if(bubbles>0.&&detail>.5)bubblesNear=pearls(uv)*bubbles*smoothstep(.07,.33,below);
     paint=mix(paint,foamTint*glintTint,clamp(limitGlint(bubblesNear*1.56),0.,1.));
     vec3 tint=mix(vec3(1.),vec3(1.,.78,.73),.57*dusk());
     tint=mix(tint,vec3(.36,.5,.8),night)*(1.-.24*storm)*irradiance;
     body=mix(body,paint*tint,ink);
-    accents=ink*max(frame*.42,max(foamLine*.91,bubblesNear*.75));
+    accents=ink*max(foamLine*.91,bubblesNear*.75);
   }
   // Use the ray distance to the exit face. Keep foreground air bubbles
   // and the illustrated rim brighter than the submerged pigment.
@@ -242,7 +244,7 @@ void main(){
   // A fully transparent wall is still possible at full transmission.
   if(tankLife)clear*=1.-gameStyle*max(gameFacets,gamePixel)*.8*(1.-transmission);
   clear*=medium.clear*exp(-tankFade*below);
-  float alpha=opacity*min(1.,1.-clear+max(accents,.36*ribbon+.24*seam)+specks*.47);
+  float alpha=opacity*min(1.,1.-clear+max(accents,(.36*ribbon+.24*seam)*(1.-.8*ink))+specks*.47);
   float facing=clamp(dot(face,-ray),0.,1.);
   color=vec4(surfaceFinish(body,facing,waterFresnel(facing,1.),noise,0.),alpha);
 #ifdef TANK_REFRACTION

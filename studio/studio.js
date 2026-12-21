@@ -37,9 +37,9 @@ const groups={
   Finish:['gameFinish','filmGrade','exposure','waterContrast','waterChroma','ink','steps','inkWeight','brushScale','brushFlow','paintBreaks','skyBands','cloudInk','foamTint'],
   Shore:['shelf','shoreDepth','shelfWidth','shelfOffset','shelfAngle','shelfRoughness','shoreTransparency','shoreFoam','shoreFade','shoreDamping','shoreRange','depth','clarity','caustics'],
   Boat:['boat','heading','shipX','shipZ','wash','shipSpeed','followBoat','draft','stability','wakeStrength','wakeFoam','wakeSplit','sprayAmount'],
-  Motion:['height','scale','chop','ripples','wind','speed','foam','current','impact','splashSize','splashCrown','splashCohesion'],
+  Motion:['height','scale','chop','ripples','wind','speed','foam','current','impact','splashSize','splashPigment','splashCrown','splashCohesion'],
   Sky:['intensity','skylight','sunColor','bearing','sun','sunPeak','sunSize','halo','skyTop','stars','cycle'],
-  Weather:['weather','windResponse','weatherEase','storm','rain','rainStreaks','rainImpact','flash','lightning','haze','cloudType','clouds','cloudScale','cloudSpeed','cloudShadow'],
+  Weather:['weather','windResponse','weatherEase','storm','rain','rainStreaks','rainSize','rainImpact','flash','lightning','haze','cloudType','clouds','cloudScale','cloudSpeed','cloudShadow'],
   Physics:['physics','object','objectColor','drop','density','bodyDensity','gravity','drag','bounce'],
   Dive:['underwater','crossing','bedRelief','bed','bedDepth','fish','plants','rocks','waterTint','visibility','shafts','caustics','particles','swimSpeed']
 }
@@ -48,7 +48,7 @@ const labels={
   renderScale:'Render resolution',reflectionScale:'Mirror resolution',frameRate:'Frame rate',
   waveModel:'Wave model',gameCells:'Ripple cells',gameFacets:'Facets',gamePixel:'Pixel grid',gameSparkle:'Star glints',gameFoam:'Foam accents',gameDepth:'Depth gradient',
   rainStreaks:'Rain streaks',rainImpact:'Rain ripples',lightning:'Flash brightness',skylight:'Sky brightness',
-  fftEnergy:'FFT energy',fftSpread:'FFT spread',sunPeak:'Midday elevation',gameStyle:'Game stylization',gameTint:'Lagoon tint',gameLines:'Water lines',gameScale:'Line scale',gameFinish:'Game lighting',
+  fftEnergy:'FFT energy',fftSpread:'FFT spread',sunPeak:'Midday elevation',gameStyle:'Game stylization',gameTint:'Midwater tint',gameLines:'Water lines',gameScale:'Line scale',gameFinish:'Game lighting',
   ink:'Illustration',steps:'Water bands',inkWeight:'Contour weight',brushScale:'Stroke size',brushFlow:'Stroke speed',paintBreaks:'Broken strokes',skyBands:'Sky bands',cloudInk:'Cloud edges',
   waterContrast:'Water contrast',waterChroma:'Water saturation',roughness:'Reflection roughness',filmGrade:'Film grade',nightLift:'Night visibility',foamTint:'Foam color',
   bedFollowsDepth:'Depth map drives seabed',shelf:'Depth shelf',shoreDepth:'Near depth',shelfWidth:'Shelf width',shelfOffset:'Shelf start',shelfAngle:'Deeper direction',shelfRoughness:'Shore variation',shoreTransparency:'Shallow transparency',shoreFoam:'Shore foam',
@@ -483,7 +483,7 @@ function studio(){
         make('small',schedule,'Use Play full day in the clock to preview this schedule.')
       }
     }
-    const headers={ior:'Reflection angles',breakBias:'Foam',shadowTint:'Color & film',oceanBand:'Wave size balance',surfaceFilter:'Underwater light',gameStyle:'Game',ink:'Illustration',filmGrade:'Color grading',rainStreaks:'Precipitation',flash:'Lightning',haze:'Atmosphere',height:'Waves',wind:'Wind & current',deep:'Water color',reflection:'Reflections',skyTop:'Sky',stormLift:'Storm lighting',fish:'Marine life',wakeTrail:'Wake trails'}
+    const headers={ior:'Reflection angles',breakBias:'Foam',shadowTint:'Color & film',oceanBand:'Wave size balance',surfaceFilter:'Underwater light',gameStyle:'Game',ink:'Illustration',filmGrade:'Color grading',rainStreaks:'Precipitation',flash:'Lightning',haze:'Atmosphere',height:'Waves',impact:'Impact splashes',wind:'Wind & current',deep:'Water color',reflection:'Reflections',skyTop:'Sky',stormLift:'Storm lighting',fish:'Marine life',wakeTrail:'Wake trails'}
     if(tank)Object.assign(headers,{transmission:'Tank optics',bubbles:'Bubbles & foam',width:'Tank dimensions'})
     for(const key of list){
       if(only&&only!==key)continue

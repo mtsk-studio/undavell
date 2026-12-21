@@ -202,11 +202,13 @@ export interface NumericSettings {
   /** Metres per second along the wind. */
   current: number
   impact: number
-  /** Impact droplet size multiplier (0.25–5). Droplets use glintTint at every size. */
+  /** Impact droplet size multiplier (0.25–5). Glint tint affects highlights. */
   splashSize: number
+  /** Tint impact spray with the water palette instead of white foam (0–1). */
+  splashPigment: number
   /** Strength of the curved liquid sheet at strong impacts (0–2, default 0). */
   splashCrown: number
-  /** Gather mist into fewer rounded drops tinted by shoal and glintTint (0–1, default 0). */
+  /** Gather mist into fewer cohesive drops (0–1, default 0). */
   splashCohesion: number
   /** Persistent trail strength (0–2, default 1). Zero keeps only the immediate wake. */
   wakeTrail: number
@@ -252,6 +254,8 @@ export interface NumericSettings {
   gameDepth: number
   rainStreaks: number
   rainImpact: number
+  /** Scale drop diameter and the radius of rain rings (0.35–2). */
+  rainSize: number
   lightning: number
   skylight: number
   storm: number
