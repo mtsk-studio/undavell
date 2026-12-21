@@ -1,6 +1,6 @@
 /*! Liquid motion adapted from MTSK Studio Mercury, 01-mercury-typography.html.
  * github.com/mtsk-studio/profile-cards/tree/23b882b2fc6ee1629e2175df20ab10818d3294e2
- * mercury.webp is the Undavell wave rendered by mercury-card in logo mode (#6df9ee).
+ * mercury.webp and wordmark.webp were rendered by mercury-card in logo mode (#6df9ee).
 
 MIT License
 
@@ -31,7 +31,10 @@ export function installMercury(mark){
   const image=mark.querySelector('img')
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let liquid,frame=0,previous=0,deadline=0,pressed=null
-  const width=104,height=78
+  const lettering=mark.id==='mercuryName'
+  const width=lettering?264:132,height=lettering?96:110
+  const padX=lettering?16:14,padY=lettering?21:16
+  const inkWidth=width-2*padX,inkHeight=height-2*padY
   const cursor={x:0,y:0,until:0}
 
   function createLiquid(){
@@ -41,15 +44,19 @@ export function installMercury(mark){
     canvas.setAttribute('aria-hidden','true')
     const ctx=canvas.getContext('2d',{willReadFrequently:true})
     if(!ctx)return
-    ctx.drawImage(image,0,0,width,height)
+    ctx.drawImage(image,padX,padY,inkWidth,inkHeight)
+    canvas.style.width=(100*width/inkWidth)+'%'
     const mask=ctx.getImageData(0,0,width,height).data
     const output=ctx.createImageData(width,height)
     const drops=[]
     for(let y=1;y<height-1;y++)for(let x=1;x<width-1;x++){
       const i=4*(y*width+x)
       if(mask[i+3]<12)continue
-      // Correlate neighbouring drops without putting the beads on a grid.
-      const phase=1.7*Math.sin(x*.24+Math.cos(y*.28))+1.3*Math.sin(y*.4-x*.21)+.65*Math.cos(x*.32+y*.49)
+      // Neighbours in one bead share a launch angle. Staggered, jittered
+      // cells gather the liquid into visible drops when the user taps.
+      const gx=Math.floor((x+2*Math.sin(y*.4))/6)
+      const gy=Math.floor((y+2*Math.sin(x*.5))/6)
+      const phase=6.28*Math.sin(gx*73.7+gy*131.3)
       drops.push({x,y,u:x,v:y,vx:0,vy:0,free:0,s:Math.sin(phase),c:Math.cos(phase),
         r:mask[i],g:mask[i+1],b:mask[i+2],a:mask[i+3]/255})
     }
@@ -65,30 +72,31 @@ export function installMercury(mark){
     function scatter(now){
       for(const p of drops){
         const dx=p.x-cursor.x,dy=p.y-cursor.y
-        const strength=1/(1+(dx*dx+dy*dy)/1300)
-        p.vx=(dx*2.1+37*p.c)*strength
-        p.vy=(dy*2.1+37*p.s)*strength
-        p.free=now+85+55*p.c
+        const strength=44/Math.max(16,Math.hypot(dx,dy))
+        const travel=118+38*p.s*p.c
+        p.vx=(dx*strength+travel*p.c)*(reduced.matches ? .22 : 1)
+        p.vy=(dy*strength+travel*p.s)*(reduced.matches ? .22 : 1)
+        p.free=now+(reduced.matches?40:210+75*p.s)
       }
     }
     function draw(now,dt){
       field.fill(0)
-      const radius=pressed===null?21:28
+      const radius=pressed===null?31:39
       for(const p of drops){
         const dx=p.x-cursor.x,dy=p.y-cursor.y
         const influence=1-(dx*dx+dy*dy)/(radius*radius)
         if(now<cursor.until&&influence>0){
-          const push=influence*(pressed===null?65:90)*dt
+          const push=influence*(pressed===null?168:240)*dt
           p.vx+=(dx+2*p.c)*push
           p.vy+=(dy+2*p.s)*push
         }
         const free=now<p.free
-        const spring=free?0:68*dt
-        const damp=Math.exp(-(free?2.7:10)*dt)
+        const spring=free?0:(reduced.matches?260:70)*dt
+        const damp=Math.exp(-(free?2.7:reduced.matches?24:10)*dt)
         p.vx=(p.vx+(p.u-p.x)*spring)*damp
         p.vy=(p.vy+(p.v-p.y)*spring)*damp
-        if(p.x+p.vx*dt<1||p.x+p.vx*dt>width-2)p.vx*=-.5
-        if(p.y+p.vy*dt<1||p.y+p.vy*dt>height-2)p.vy*=-.5
+        if(p.x+p.vx*dt<1||p.x+p.vx*dt>width-2)p.vx*=-.76
+        if(p.y+p.vy*dt<1||p.y+p.vy*dt>height-2)p.vy*=-.76
         p.x=Math.max(1,Math.min(width-2,p.x+p.vx*dt))
         p.y=Math.max(1,Math.min(height-2,p.y+p.vy*dt))
         const x=Math.floor(p.x),y=Math.floor(p.y),fx=p.x-x,fy=p.y-y
@@ -129,21 +137,22 @@ export function installMercury(mark){
   }
   function tick(now){
     if(now>=deadline||document.hidden||!mark.offsetWidth)return stop()
-    if(now<deadline-250)liquid.draw(now,Math.max(.004,Math.min(.035,(now-previous)/1000)))
+    // Limit the time step when the water renderer skips a frame.
+    if(now<deadline-220)liquid.draw(now,Math.max(.008,Math.min(.055,(now-previous)/1000)))
     previous=now
     mark.classList.add('liquid')
-    mark.classList.toggle('settling',now>=deadline-250)
+    mark.classList.toggle('settling',now>=deadline-220)
     frame=requestAnimationFrame(tick)
   }
   function ripple(event,scatter){
-    if(reduced.matches||!image.naturalWidth)return
+    if(!image.naturalWidth||(!scatter&&reduced.matches))return
     const now=performance.now()
     const rect=image.getBoundingClientRect()
     if(!rect.width)return
-    cursor.x=event?(event.clientX-rect.left)*width/rect.width:width/2
-    cursor.y=event?(event.clientY-rect.top)*height/rect.height:height/2
-    cursor.until=now+95
-    deadline=now+1320
+    cursor.x=event?padX+(event.clientX-rect.left)*inkWidth/rect.width:width/2
+    cursor.y=event?padY+(event.clientY-rect.top)*inkHeight/rect.height:height/2
+    cursor.until=now+(scatter?0:150)
+    deadline=now+(reduced.matches?530:1480)
     if(!liquid){
       // Some embedded browsers block canvas readback. Keep the static badge.
       try{liquid=createLiquid()}catch{return}
@@ -156,11 +165,12 @@ export function installMercury(mark){
     }
   }
   mark.onpointerdown=e=>{
-    if(!e.isPrimary||e.button!==0||reduced.matches)return
+    if(!e.isPrimary||e.button!==0)return
     pressed=e.pointerId
-    mark.setPointerCapture(pressed)
     ripple(e,true)
+    if(mark.isConnected)mark.setPointerCapture(pressed)
   }
+  mark.onpointerenter=e=>{if(e.pointerType==='mouse')ripple(e,false)}
   mark.onpointermove=e=>{if(e.isPrimary)ripple(e,false)}
   mark.onlostpointercapture=()=>{pressed=null}
   mark.onclick=e=>{if(!e.detail)ripple(null,true)}

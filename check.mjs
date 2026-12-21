@@ -13,6 +13,7 @@ const schema = JSON.parse(await text('undavell.schema.json'))
 assert.ok(html.includes(await text('undavell.js')))
 assert.match(html, /id="mapJobSource"/)
 assert.match(html, /id="mercuryMark"[^>]*>\s*<img src="data:image\/webp;base64,/)
+assert.match(html, /id="mercuryName"[^>]*>\s*<img src="data:image\/webp;base64,/)
 assert.match(html, /<progress aria-labelledby="loadingText">/)
 assert.doesNotMatch(html, /(?:src|href)="\/(?:studio|src)\//)
 for (const file of ['undavell.js', 'undavell-water.js', 'undavell-bake.js']) {

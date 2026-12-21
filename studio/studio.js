@@ -1379,11 +1379,13 @@ function studio(){
     if(target==='Mix'&&options.get('compare')==='1')$('openComparison').click()
   }
   sea.render()
-  const mark=$('mercuryMark')
-  const image=mark.querySelector('img')
-  const showMark=()=>document.querySelector('.brand svg')?.replaceWith(mark)
-  if(image.naturalWidth)showMark()
-  else image.addEventListener('load',showMark,{once:true})
+  for(const [id,slot] of [['mercuryMark','svg'],['mercuryName','span']]){
+    const button=$(id),image=button.querySelector('img')
+    const target=document.querySelector('.brand '+slot)
+    const show=()=>slot==='svg'?target.replaceWith(button):target.replaceChildren(button)
+    if(image.naturalWidth)show()
+    else image.addEventListener('load',show,{once:true})
+  }
   $('loading').hidden=true
 }
 function bootStudio(){
@@ -1397,3 +1399,4 @@ function bootStudio(){
 // Give the browser a paint before synchronous shader compilation.
 requestAnimationFrame(()=>setTimeout(bootStudio,0))
 installMercury($('mercuryMark'))
+installMercury($('mercuryName'))
