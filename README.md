@@ -51,10 +51,10 @@ For more control, see the [authoring guide](docs/AUTHORING.md) and [boat physics
 
 ## License and contributions
 
-Undavell uses the [Undavell Community License](LICENSE). Noncommercial use requires no public credit. For commercial projects, include the following credit in your project or documentation.
+Undavell uses the [Undavell Community License](LICENSE). Noncommercial use requires no public credit. For commercial projects, include the following credits in your project and documentation.
 
-> Water created with Undavell by MTSK Studio — https://github.com/mtsk-studio/undavell
+> Water created with the open-source Undavell Water Studio by MTSK Studio — https://github.com/mtsk-studio/undavell
 
-Keep the license and notices when sharing the code. Selling the Studio or a derivative water editor requires separate permission.
+Keep the license and notices when sharing the code. Selling the Studio or a derivative water editor is not allowed.
 
 [Contribute to Undavell](CONTRIBUTION.md) or [report an issue](https://github.com/mtsk-studio/undavell/issues).
