@@ -22,10 +22,13 @@ export function readTrails(rows){
 export function wakeTrails(wet,height){
   const sources=new Set()
   let previous=new WeakMap(),primary=null,disposed=false
-  const state={marks:[],revision:0,settings:null,cache:null}
+  // Instantaneous waterline contacts are independent of distance-spaced wakes.
+  // Each occupied slot is world X, Z, radius (metres) and contact strength.
+  const state={marks:[],revision:0,settings:null,cache:null,contacts:new Float32Array(32),count:0}
   function clear(){
     previous=new WeakMap()
     primary=null
+    state.count=0
     state.marks.length=0
     state.cache=null
     state.revision++
@@ -47,11 +50,21 @@ export function wakeTrails(wet,height){
         before.land!==settings.land||before.boat!==settings.boat||before.mode!==settings.mode||
         before.physics!==settings.physics||before.wakeTrail>0&&!settings.wakeTrail))clear()
     state.settings=settings
+    if(settings.area!=='tank'||!settings.contactFoam||settings.physics==='off')state.count=0
     field.trails=state
   }
   function trace(key,x,z,radius,strength,dt,velocity){
     const hull=velocity!==undefined
     if(!(strength>0)||Math.abs(x)>1e9||Math.abs(z)>1e9||!wet(x,z)){previous.delete(key);return}
+    const s=state.settings
+    if(s.area==='tank'&&s.contactFoam&&state.count<8){
+      const i=state.count++*4
+      state.contacts[i]=x
+      state.contacts[i+1]=z
+      state.contacts[i+2]=radius
+      state.contacts[i+3]=strength
+    }
+    if(!s.wakeTrail||!(dt>0))return
     let last=previous.get(key)
     if(!last){
       previous.set(key,{x,z,carry:0})
@@ -91,11 +104,18 @@ export function wakeTrails(wet,height){
   }
   function step(dt,field,bodies,floating,sourceDt=dt){
     const s=state.settings
-    if(!(dt>0)||!s.wakeTrail||s.physics==='off')return
+    // A paused host can attach, remove or reposition a body without
+    // advancing its clock. Refresh contact positions but leave history alone.
+    const still=dt===0&&s.area==='tank'&&s.contactFoam>0
+    if((!(dt>0)&&!still)||s.physics==='off')return
+    state.count=0
+    if(!s.wakeTrail&&!(s.area==='tank'&&s.contactFoam))return
     const marks=state.marks
     let count=0
-    for(const m of marks)if((m[7]+=dt)<s.wakeDuration)marks[count++]=m
-    marks.length=count
+    if(!still){
+      for(const m of marks)if((m[7]+=dt)<s.wakeDuration)marks[count++]=m
+      marks.length=count
+    }
     const hull=field.userWake||field.vessel
     // A new wrapper is published each frame. The underlying frame is stable.
     if(primary!==hull?.frame){
@@ -112,7 +132,7 @@ export function wakeTrails(wet,height){
     if(floating)for(const {body} of floating.values())bodyTrail(body,dt)
     // Host positions advance once per frame. Reading them on each internal
     // solver substep would overestimate velocity and reject ordinary motion.
-    if(sourceDt>0)for(const entry of sources){
+    if(sourceDt>0||still)for(const entry of sources){
       const p=typeof entry.position==='function'?entry.position():entry.position
       if(!p||![p.x,p.z].every(Number.isFinite)||p.y!==undefined&&!Number.isFinite(p.y)){
         previous.delete(entry);continue
@@ -120,6 +140,7 @@ export function wakeTrails(wet,height){
       const immersion=p.y===undefined?1:1-Math.abs(p.y-height(p.x,p.z))/entry.radius
       trace(entry,p.x,p.z,entry.radius,entry.strength*Math.min(1,immersion*2.4),sourceDt)
     }
+    if(still)return
     if(marks.length>limit)marks.splice(0,marks.length-limit)
     state.revision++
     if(!marks.length)state.cache=null

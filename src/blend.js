@@ -20,11 +20,13 @@ export const waterMaterials=Object.freeze({
     iridescence:.24,filmWidth:1.35,glintLimit:.42})
 })
 const finish=new Set([...materialKeys,'deep','shoal','glow','emission','waterTint','foamTint','reflection','glitter','shimmer','opacity',
+  'transmission','tankRefraction','tankFade','surfaceSeal','bubbles','bubbleSize','marbling','contactFoam','splashSize',
   'gameStyle','gameTint','gameLines','gameScale','gameFinish','gameCells','gameFacets','gamePixel','gameSparkle','gameFoam','gameDepth',
   'breakBias','foamScale','foamEdge','foamCover','ink','steps','inkWeight','brushScale','brushFlow','paintBreaks','skyBands','cloudInk',
   'filmGrade','roughness','waterContrast','waterChroma','facetResponse','microDetail','grainScale','gustScale','crossRipples','crestLight','exposure','clarity',
   'shaftSpread','causticFocus','bedGrain','shaftTint','floorTint','overheadGain','diveFalloff','causticScale','causticSpeed','caustics','shafts','visibility','particles','particleSize'])
 const motion=new Set(['height','chop','ripples','scale','current','wind','swellTurn','currentTurn','foam','foamLife','speed','impact',
+  'bubbleSpeed','splashCrown','splashCohesion',
   'swellBalance','swellMix','shortWaves','crossSwell','windPeak','peakShape','fftEnergy','fftSpread','oceanBand','rollerBand',
   'windBandGain','chopBand','rippleBand','gustiness','rippleSpeed','crestSpray','wakeSplit','wakeFoam','sprayAmount','wakeStrength',
   'wakeTrail','wakeDuration','wakeSpread','wakeDrift'])

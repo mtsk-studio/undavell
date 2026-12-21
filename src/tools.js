@@ -1,5 +1,15 @@
 // Shared editor labels, display units and hints. Percentages are ratios in settings.
 export const waterTools=Object.freeze({
+  tankRefraction:Object.freeze(['Side refraction','%','Bend the view of submerged objects through the sides. Set zero to skip the extra rendering pass.']),
+  tankFade:Object.freeze(['Depth fade','/m','Reduce visibility through the sides for each metre below the surface. Zero keeps the same clarity at every depth.']),
+  surfaceSeal:Object.freeze(['Surface seal','%','Make the top more opaque while keeping the sides clear. At 100% only Opacity controls the top.']),
+  bubbleSize:Object.freeze(['Bubble size','×','Scale the diameter and spacing of rising air bubbles.']),
+  bubbleSpeed:Object.freeze(['Bubble rise','×','Change how quickly air bubbles rise without changing the wave speed.']),
+  marbling:Object.freeze(['Marbling','%','Add flowing veins of pigment across the liquid surface and sides.']),
+  contactFoam:Object.freeze(['Contact foam','%','Build foam around objects touching the liquid, even when they stay still.']),
+  splashSize:Object.freeze(['Splash size','×','Scale the droplets thrown up by an impact. Glint tint controls their color.']),
+  splashCrown:Object.freeze(['Splash crown','%','Raise a curved sheet of liquid around strong impacts. Zero leaves spray and rings only.']),
+  splashCohesion:Object.freeze(['Drop cohesion','%','Higher values gather mist into fewer rounded drops that stretch in flight. Shallow water and glint colors tint the drops.']),
   gustScale:Object.freeze(['Wind patch size','×','Scale the footprint of rough and sheltered water independently of the waves and ripple size.']),
   crossRipples:Object.freeze(['Cross ripples','%','Break up reflected light with shorter ripples travelling across the wind. Ripples and Surface grain control their overall strength.']),
   cloudHeight:Object.freeze(['Cloud height',' m','Project the upper cloud layer onto the water. Set zero for independent shadows. Adjust the strength with Cloud shadows.']),

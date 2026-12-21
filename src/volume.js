@@ -31,6 +31,9 @@ layout(location=1) in vec3 attr;
 uniform float bedDepth;
 out vec3 world,face;
 out float surfaceY;
+#ifdef TANK_REFRACTION
+out vec3 wallClip;
+#endif
 void main(){
   vec2 uv=pos.xz*vec2(width,areaLength)+vec2(centerX,centerZ);
   vec3 p,tx,tz;
@@ -40,6 +43,9 @@ void main(){
   world=vec3(uv.x,mix(-bedDepth,p.y,pos.y),uv.y);
   face=attr;
   gl_Position=project(world);
+#ifdef TANK_REFRACTION
+  wallClip=gl_Position.xyw;
+#endif
 }
 `
 
@@ -48,19 +54,26 @@ uniform float reflection;
 `+mediumGLSL+`
 in vec3 world,face;
 in float surfaceY;
+#ifdef TANK_REFRACTION
+in vec3 wallClip;
+uniform sampler2D tankImage;
+uniform float tankRefraction;
+#endif
 uniform vec3 waterTint,shoal,deep,foamTint;
 uniform bool tankLife;
 uniform float bedDepth,width,areaLength,centerX,centerZ,transmission,bubbles,shafts,caustics,clarity;
 uniform float foam,brushScale,brushFlow,paintBreaks,detail;
+uniform float tankFade,bubbleSize,bubbleSpeed,marbling;
 out vec4 color;
 float dust(vec2 point,float seed){
   vec2 cell=point*vec2(4.,2.8);
   float lane=hash(vec2(floor(cell.x),seed));
-  cell.y-=t*(.29+lane*.8);
+  float clock=t*bubbleSpeed;
+  cell.y-=clock*(.29+lane*.8)/bubbleSize;
   vec2 id=floor(cell);
   float q=hash(id+seed);
   vec2 local=fract(cell)-.5;
-  local.x+=.18*sin(q*310.+t*.97)+.21*(lane-.5);
+  local.x+=.18*sin(q*310.+clock*.97)+.21*(lane-.5);
   local.y=local.y*1.4+.3*(q-.5);
   float r=.017+.049*pow(q,4.);
   float aa=clamp(fwidth(local.y)*.4,.008,.08);
@@ -196,9 +209,19 @@ void main(){
   // and the illustrated rim brighter than the submerged pigment.
   Medium medium=columnMedium(path,(.24+.59*shade)*(.53+.47*attenuation));
   body=mix(filterBody(body,medium),body,clamp(max(accents,ribbon),0.,1.));
+  if(marbling>0.){
+    // Isolines of advecting dye, strongest just below the waterline.
+    vec2 dye=uv*.32+shift*.36+vec2(.009,-.014)*t;
+    float band=grain(dye+.18*grain(dye*.74-.013*t))*7.;
+    float aa=max(.014,fwidth(band));
+    float vein=1.-smoothstep(.0,.032+aa,abs(fract(band)-.5));
+    float line=vein*.048/(.048+aa);
+    body+=glintTint*marbling*(line*.27+.045*net*net)*exp(-below*2.45);
+  }
   float specks=0.;
   if(bubbles>0.){
-    specks=(dust(uv,4.)+.59*dust(uv*1.63+shift*.095,19.))*bubbles*smoothstep(.0,.14,below);
+    vec2 gas=uv/bubbleSize;
+    specks=(dust(gas,4.)+.59*dust(gas*1.63+shift*.095,19.))*bubbles*smoothstep(.0,.14,below);
     specks*=1.-ink*.68;
     body+=vec3(.78,.94,1.)*glintTint*limitGlint(specks);
   }
@@ -206,9 +229,35 @@ void main(){
   // The wall tint attenuates the actual interior instead of hiding the fish
   // behind an independently shaded water slab.
   if(tankLife)clear=mix(clear,(1.-pow(1.-transmission,1.6))*(.87+.11*attenuation),.83);
-  clear*=medium.clear;
+  clear*=medium.clear*exp(-tankFade*below);
   float alpha=opacity*min(1.,1.-clear+max(accents,.36*ribbon+.24*seam)+specks*.47);
   float facing=clamp(dot(face,-ray),0.,1.);
   color=vec4(surfaceFinish(body,facing,waterFresnel(facing,1.),noise,0.),alpha);
+#ifdef TANK_REFRACTION
+  // Trace a short segment inside the wall. The screen capture has no depth
+  // buffer for the object, so bound this approximation for very deep tanks.
+  vec2 pixel=.5+.5*wallClip.xy/max(wallClip.z,.0001);
+  vec3 bent=viewDir(dir),straight=viewDir(ray);
+  float travel=min(.42*path,2.5)/max(.5,distance(eye,world));
+  vec2 bend=.5*travel*(bent.xy/max(.15,bent.z)-straight.xy/max(.15,straight.z));
+  vec2 flow=texture(field,uv*.18+shift*.066+vec2(.012,-.033)*t).rg-.5;
+  vec2 distortion=clamp(bend,vec2(-.023),vec2(.023))+.021*flow+.014*shift;
+  float gain=tankRefraction*smoothstep(.0,.065,below)*opacity;
+  vec2 offset=distortion*gain*clamp((ior-1.)*3.,0.,1.6);
+  vec4 src=texture(tankImage,pixel),warped=texture(tankImage,pixel+offset);
+  // Cover both the old and displaced silhouettes. Empty pixels keep their
+  // original transparency for composition over HTML or another canvas.
+  float coverage=max(src.a,warped.a)*gain;
+  vec3 tint=mix(vec3(1.),mix(waterTint,shoal,.32),.52+.37*(1.-attenuation));
+  vec3 filtered=warped.rgb*tint*exp(-1.32*below/max(.5,clarity));
+  vec3 transmitted=mix(color.rgb,filtered,warped.a);
+  float portion=coverage*(1.-alpha);
+  // The first visible object intercepts the ray before the far wall. A
+  // shorter optical path keeps its silhouette legible in dense liquids.
+  float nearClear=opacity*transmission*medium.clear*exp(-.18*path/clarity-tankFade*below);
+  float intercept=max(portion,coverage*warped.a*nearClear*(1.-max(accents,ribbon)));
+  color.rgb=mix(color.rgb,transmitted,min(1.,intercept/max(.00001,alpha+portion)));
+  color.a+=portion;
+#endif
 }
 `

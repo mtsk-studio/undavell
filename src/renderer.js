@@ -200,7 +200,7 @@ export function renderer(canvas){
       g.activeTexture(g.TEXTURE1)
       lastDye=ramp
     }
-    const emptyTrail=[0,0,0,0]
+    const emptyTrail=[0,0,0,0],emptyContacts=new Float32Array(32)
     let trailTexture,trailData,trailSize,trailVersion,trailBox=emptyTrail
     function clearTrail(){
       if(trailTexture)g.deleteTexture(trailTexture)
@@ -351,7 +351,7 @@ export function renderer(canvas){
         fallDraw()
       }
     }
-    let model,bowSpray,spindrift,spray
+    let model,bowSpray,spindrift,spray,crown
     const props={}
     const grids={}
     g.activeTexture(g.TEXTURE0)
@@ -490,7 +490,25 @@ export function renderer(canvas){
         g.disable(g.BLEND)
       }
     }
-    let merge,upper,lower
+    let merge,upper,lower,wetWall,tankImage,tankW,tankH
+    release.push(()=>{if(tankImage)g.deleteTexture(tankImage)})
+    function captureTank(){
+      const {width,height}=canvas
+      g.activeTexture(g.TEXTURE12)
+      if(!tankImage){
+        tankImage=g.createTexture()
+        g.bindTexture(g.TEXTURE_2D,tankImage)
+        g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR)
+        for(const axis of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,axis,g.CLAMP_TO_EDGE)
+      }else g.bindTexture(g.TEXTURE_2D,tankImage)
+      if(width!==tankW||height!==tankH){
+        tankW=width
+        tankH=height
+        g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,width,height,0,g.RGBA,g.UNSIGNED_BYTE,null)
+      }
+      g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,width,height)
+      g.activeTexture(g.TEXTURE1)
+    }
     function copyView(id,unit){
       g.activeTexture(g.TEXTURE0+unit)
       g.bindTexture(g.TEXTURE_2D,id)
@@ -560,6 +578,7 @@ export function renderer(canvas){
       const bolt=shaders.stormPulse(visual,t,offshore)
       const state={
         trailTexture:trailTexture?11:0,trailBox,
+        liquidContacts:waves.trails?.contacts||emptyContacts,contactCount:waves.trails?.count||0,
         fftGrid:waves.fft?9:0,fftLengths:waves.fft?.lengths||[0,0],
         ...visual,...camera,offshore,frontShape:shaders.frontShape(visual,offshore&&!isolated),habitat:habitat.habitatId(settings.scene),plain,externalLight:isolated,irradiance:shaders.skyFill(visual,isolated),rmsSlope:waves.rmsSlope,crestShape:waves.crestShape,detail:profile.detail,areaLength:settings.length,areaId:['infinite','rectangle','ellipse','tank'].indexOf(settings.area),t,flip:-1,reflectionPass:offshore,impacts,field:0,windBand:offshore?7:0,mirror:1,envMap:2,hostColor:rgb(host.sky),hasMap:host.hasMap,
         boat,land:(scene||settings.mode==='current')&&settings.land,inheritSky,bolt,night:min(1,max(0,-visual.sun/8)),
@@ -620,6 +639,18 @@ export function renderer(canvas){
       const deferSky=offshore&&hasSky&&settings.opacity===1&&!state.wetFeather
       backdrop(scenery,bodies,hasSky,deferSky)
       if(settings.area==='tank'&&settings.tankLife)marinePass(state,bodies,false)
+      // The main framebuffer already contains the interior. Copy before the
+      // top and side draws to avoid a feedback loop or redrawing the scene.
+      const glass=settings.area==='tank'&&settings.tankRefraction>0&&settings.transmission>0&&
+        settings.opacity>0&&(bodies.length>0||settings.tankLife||scenery.boat||scenery.land)
+      if(glass){
+        captureTank()
+        state.tankImage=12
+      }else if(tankImage){
+        g.deleteTexture(tankImage)
+        tankImage=null
+        tankW=tankH=0
+      }
       const levelOfDetail=Number(offshore&&profile.detail===1)
       const facets=offshore&&settings.facetResponse===1
       const zones=zoneUniforms(settings)
@@ -641,11 +672,15 @@ export function renderer(canvas){
       grid()
       if(deferSky){g.disable(g.BLEND);skyAndLamps(scenery,true)}
       if(tank){
-        wall??=program(wallVertex,wallFragment)
+        if(glass){
+          const define=source=>source.replace('#version 300 es','#version 300 es\n#define TANK_REFRACTION 1')
+          wetWall??=program(define(wallVertex),define(wallFragment))
+        }else wall??=program(wallVertex,wallFragment)
         const shellDraw=walls[quality]??=upload(shell(...profile.grid))
         g.enable(g.BLEND)
         g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ONE,g.ONE_MINUS_SRC_ALPHA)
-        wall(state)
+        if(glass)wetWall(state)
+        else wall(state)
         shellDraw()
       }
       g.disable(g.BLEND)
@@ -700,6 +735,11 @@ export function renderer(canvas){
         g.depthMask(false)
         g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ONE,g.ONE_MINUS_SRC_ALPHA)
         if(impactsVisible){
+          if(state.splashCrown>0&&impacts.some((v,i)=>i%4===3&&v>.32&&t-impacts[i-1]<1.32)){
+            crown??=program(shaders.crownVertex,shaders.crownFragment)
+            crown(state)
+            g.drawArrays(g.TRIANGLES,0,shaders.crownCount)
+          }
           spray({...state,falling:false,bufferHeight:canvas.height,rainSide:1})
           g.drawArrays(g.POINTS,0,800)
         }

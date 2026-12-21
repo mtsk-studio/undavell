@@ -202,6 +202,12 @@ export interface NumericSettings {
   /** Metres per second along the wind. */
   current: number
   impact: number
+  /** Impact droplet size multiplier (0.25–5). Droplets use glintTint at every size. */
+  splashSize: number
+  /** Strength of the curved liquid sheet at strong impacts (0–2, default 0). */
+  splashCrown: number
+  /** Gather mist into fewer rounded drops tinted by shoal and glintTint (0–1, default 0). */
+  splashCohesion: number
   /** Persistent trail strength (0–2, default 1). Zero keeps only the immediate wake. */
   wakeTrail: number
   /** Time in seconds for a wake trail to fade (1–20, default 9). */
@@ -260,7 +266,21 @@ export interface NumericSettings {
   /** Relative height of the tank section. */
   waterline: number
   transmission: number
+  /** Side refraction strength (0–1). Zero skips the extra pass. */
+  tankRefraction: number
+  /** Loss of transmitted light per metre below the surface (0–5). */
+  tankFade: number
+  /** Suppress transmission through the top independently of the sides (0–1). */
+  surfaceSeal: number
   bubbles: number
+  /** Bubble diameter and spacing multiplier (0.3–5). */
+  bubbleSize: number
+  /** Bubble rise speed multiplier (0–4). */
+  bubbleSpeed: number
+  /** Flowing pigment on the top and sides of a tank (0–1). */
+  marbling: number
+  /** Foam around objects meeting the tank surface (0–2). */
+  contactFoam: number
 
   // Floating bodies
   /** Liquid density in kg/m³. */

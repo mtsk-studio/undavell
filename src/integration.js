@@ -76,9 +76,9 @@ const groups={
   Lighting:'hour sun sunPeak bearing intensity skylight skyTop sunColor halo sunSize sunSpread bloom glintSize glintExposure stars stormLift stormWindow stormTint',
   Weather:'weather cycle weatherCycle weatherEase windResponse storm stormSwell flash lightning rain rainStreaks rainImpact haze mist mistHeight mistDrift clouds cloudType cloudDepth cloudTower cloudScale cloudSpeed cloudShadow cloudHeight',
   Underwater:'underwater crossing underwaterView bed bedDepth bedRelief surfaceFilter waterTint visibility overheadGain diveFalloff shafts shaftTint shaftSpread caustics causticScale causticFocus causticSpeed floorTint bedGrain particles particleSize particleDrift plants rocks fish schoolSpeed schoolSpread swimSpeed',
-  Aquarium:'tankLife bed bedDepth bedRelief waterTint visibility diveFalloff shafts caustics causticScale causticSpeed floorTint coral fish schoolSpeed schoolSpread plants rocks bubbles transmission',
+  Aquarium:'tankLife bed bedDepth bedRelief waterTint transmission tankRefraction tankFade surfaceSeal marbling bubbles bubbleSize bubbleSpeed contactFoam visibility diveFalloff shafts caustics causticScale causticSpeed floorTint coral fish schoolSpeed schoolSpread plants rocks',
   Scene:'area width length centerX centerZ land landShadows motes vegetation fallsHeight flow boat heading shipSpeed shipX shipZ draft stability followBoat',
-  Physics:'physics gravity density drag bounce bodyDensity impact object objectColor drop wakeTrail wakeDuration wakeSpread wakeDrift',
+  Physics:'physics gravity density drag bounce bodyDensity impact splashSize splashCrown splashCohesion object objectColor drop wakeTrail wakeDuration wakeSpread wakeDrift',
   Currents:'zoneDrift',
   Quality:'quality renderScale reflectionScale frameRate'
 }

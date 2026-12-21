@@ -144,10 +144,11 @@ export function addWater(T,scene,options={}){
     return seaBand
   }
   const capture=new T.WebGLRenderTarget(512,320)
+  let tankCapture,tankClear
   const mirrorCamera=new T.PerspectiveCamera()
   const viewport=new T.Vector4(),scissor=new T.Vector4()
   let rendering=false
-  // Both offscreen passes must leave the caller's framebuffer intact even
+  // All offscreen passes must leave the caller's framebuffer intact even
   // when a host render hook throws. Never run a recursive scene capture.
   function drawPass(renderer,target,world,view){
     const old=renderer.getRenderTarget(),xr=renderer.xr.enabled
@@ -162,7 +163,7 @@ export function addWater(T,scene,options={}){
       renderer.xr.enabled=false
       if(shadows){shadows.autoUpdate=false;shadows.needsUpdate=false}
       renderer.setRenderTarget(target)
-      if(target===capture)renderer.clear()
+      if(target===capture||target===tankCapture)renderer.clear()
       renderer.render(world,view)
     }finally{
       rendering=false
@@ -202,6 +203,43 @@ export function addWater(T,scene,options={}){
   }
   let profile=renderProfile(settings.quality)
   let walls,previousTime
+  function tankPass(renderer,camera,width,height){
+    const enabled=!!(walls?.visible&&live.tankRefraction>0&&live.opacity>0&&live.transmission>0)
+    if(!enabled&&!tankCapture)return
+    if(!enabled){
+      tankCapture.dispose()
+      tankCapture=null
+      delete walls.material.defines.TANK_REFRACTION
+      walls.material.needsUpdate=true
+      assign({tankImage:null})
+      return
+    }
+    // Match the viewer's projection and aspect, with a separate pixel budget
+    // independent of planar reflections. No second world pass at zero.
+    const cap=Math.min(renderer.capabilities?.maxTextureSize||4096,profile.coastal*1.5)
+    const scale=Math.min(1,cap/Math.max(width,height))
+    const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale))
+    if(!tankCapture){
+      tankClear??=new T.Color()
+      tankCapture=new T.WebGLRenderTarget(w,h)
+      walls.material.defines.TANK_REFRACTION=1
+      walls.material.needsUpdate=true
+    }else if(w!==tankCapture.width||h!==tankCapture.height)tankCapture.setSize(w,h)
+    const background=scene.background,alpha=renderer.getClearAlpha()
+    renderer.getClearColor(tankClear)
+    const hidden=[sea,walls,sky,spindrift,washSpray,spray,crown,rain,motes].filter(node=>node?.visible)
+    try{
+      for(const node of hidden)node.visible=false
+      scene.background=null
+      renderer.setClearColor(0,0)
+      drawPass(renderer,tankCapture,scene,camera)
+    }finally{
+      scene.background=background
+      renderer.setClearColor(tankClear,alpha)
+      for(const node of hidden)node.visible=true
+    }
+    assign({tankImage:tankCapture.texture})
+  }
   function surfaceGeometry(){
     const layout=oceanMesh(...profile.grid),g=new T.BufferGeometry()
     g.setAttribute('grid',new T.BufferAttribute(layout.vertices,2))
@@ -322,7 +360,7 @@ export function addWater(T,scene,options={}){
     }
   }
   const display=[]
-  let spindrift,washSpray,lamps,underwater,school=[],previousProps='',spray,rain,silt
+  let spindrift,washSpray,lamps,underwater,school=[],previousProps='',spray,crown,rain,silt
   function impact(x,z,amount,when){
     if(![x,z,amount].every(Number.isFinite))throw new TypeError('Invalid impact')
     if(!wet(x,z))return
@@ -432,6 +470,17 @@ export function addWater(T,scene,options={}){
     }
     if(!spray)spray=points(800,shaders.sprayVertex,shaders.sprayFragment,{falling:{value:false}})
     spray.visible=!dive&&impacts.some((v,i)=>i%4===2&&time-v<1.4)
+    const sheet=spray.visible&&live.splashCrown>0&&impacts.some((v,i)=>i%4===3&&v>.32&&time-impacts[i-1]<1.32)
+    if(sheet&&!crown){
+      const geo=new T.BufferGeometry()
+      geo.setAttribute('position',new T.BufferAttribute(new Float32Array(shaders.crownCount*3),3))
+      crown=make(geo,shaders.crownVertex,shaders.crownFragment)
+      crown.material.transparent=true
+      crown.material.depthWrite=false
+      crown.material.forceSinglePass=true
+      crown.renderOrder=9
+    }
+    if(crown)crown.visible=sheet
     const drops=!dive&&included&&live.rain>0&&live.rainStreaks>0
     if(drops&&!rain)rain=points(800+shaders.rainSide('high')**2,shaders.sprayVertex,shaders.sprayFragment,{falling:{value:true}})
     if(rain){
@@ -647,7 +696,8 @@ export function addWater(T,scene,options={}){
     physics(step)
     trails.step(step,field,display,floating)
     const history=trailMap(field,live.quality==='auto'?'balanced':live.quality)
-    assign({trailTexture:uploadTrail(history),trailBox:history?.box||emptyTrail})
+    assign({trailTexture:uploadTrail(history),trailBox:history?.box||emptyTrail,
+      liquidContacts:field.trails.contacts,contactCount:field.trails.count})
     marineScene(dive)
     weatherPass(dive,included)
     if(live.area==='tank'&&!walls){
@@ -658,6 +708,7 @@ export function addWater(T,scene,options={}){
     }
     if(walls)walls.visible=!dive&&live.area==='tank'
     sea.visible=!dive
+    if(tankCapture||live.tankRefraction>0&&walls?.visible)tankPass(renderer,camera,bufferWidth,bufferHeight)
     if(dive){
       for(const node of banks.values())node.visible=false
       if(falls)falls.visible=mist.visible=false
@@ -685,7 +736,7 @@ export function addWater(T,scene,options={}){
     else m.projectionMatrixInverse.copy(camera.projectionMatrixInverse)
     const hidden=[]
     const oldBackground=scene.background,oldOverride=scene.overrideMaterial
-    const showCrests=spindrift?.visible,showDrops=washSpray?.visible,showRain=rain?.visible,showSpray=spray?.visible
+    const showCrests=spindrift?.visible,showDrops=washSpray?.visible,showRain=rain?.visible,showSpray=spray?.visible,showCrown=crown?.visible
     const shown=sea.visible
     try{
       axes(m)
@@ -706,6 +757,7 @@ export function addWater(T,scene,options={}){
       if(washSpray)washSpray.visible=false
       if(rain)rain.visible=false
       if(spray)spray.visible=false
+      if(crown)crown.visible=false
       if(motes)motes.visible=false
       if(walls)walls.visible=false
       for(const part of school)part.visible=false
@@ -727,6 +779,7 @@ export function addWater(T,scene,options={}){
       if(washSpray)washSpray.visible=showDrops
       if(rain)rain.visible=showRain
       if(spray)spray.visible=showSpray
+      if(crown)crown.visible=showCrown
       if(motes)motes.visible=pollen
       if(walls)walls.visible=live.area==='tank'
       if(school.length)marineScene(false)
@@ -842,5 +895,6 @@ export function addWater(T,scene,options={}){
       shadeTarget?.dispose()
       leafMap?.dispose()
       capture.dispose()
+      tankCapture?.dispose()
     }},env,()=>{evaluate(0);pilot.advance(live,field)})
 }

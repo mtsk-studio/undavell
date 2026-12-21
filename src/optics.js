@@ -576,6 +576,9 @@ uniform float depth,clarity,reflection,glitter,ripples,foam,shimmer,habitat,grav
 uniform sampler2D mirror;
 uniform vec4 impacts[8];
 uniform float caustics,areaId,width,areaLength,centerX,centerZ,transmission;
+uniform float surfaceSeal,marbling,contactFoam;
+uniform vec4 liquidContacts[8];
+uniform int contactCount;
 uniform bool hasMap;
 uniform sampler2D envMap;
 uniform bool boat;
@@ -761,6 +764,16 @@ void main(){
     if(habitat==5.)water*=vec3(.87,.96,1.);
   }
   water=filterBody(water,medium)*irradiance;
+  if(areaId==3.&&marbling>0.){
+    // Flow the pigment through world space before reflections are composited.
+    vec2 dye=p*.28+.17*b+.09*a+wind*t*.024;
+    float eddy=grain(dye*.76+.074*a);
+    float swirls=grain(2.37*dye+vec2(.31,-.36)*eddy+.05*c);
+    float strand=(.63*swirls+.37*eddy)*6.;
+    float aa=max(.012,fwidth(strand));
+    float vein=1.-smoothstep(.0,.05+aa,abs(fract(strand)-.5));
+    water*=1.+marbling*(clamp(1.46*(swirls-.5)+.71*(eddy-.5),-.76,.72)+vein*.015/(.05+aa));
+  }
   float lightSlope=smoothstep(-.16,.235,dot(normal.xz,light.xz));
   water*=.82+lightSlope*.31;
   float reflectance=clamp(reflection*(fresnel*.83+.043),.0,.982);
@@ -957,7 +970,26 @@ void main(){
   }
   if(!plain)result=mix(result,farColor,min(.95,fog*.925));
   result=surfaceFinish(result,facing,reflectance,.6*shoals+.4*flakes,plain?0.:min(.95,fog*.925));
-  float alpha=areaId==3.?opacity*(1.-transmission*.56*(1.-fresnel)):opacity;
+  float alpha=areaId==3.?opacity*(1.-transmission*(1.-surfaceSeal)*.56*(1.-fresnel)):opacity;
+  if(areaId==3.&&contactFoam>0.&&contactCount>0){
+    // A stationary contact can fizz without continually firing impact rings.
+    float rim=0.,shade=0.;
+    float aa=max(.002,length(fwidth(p))*.58);
+    for(int i=0;i<8;i++){
+      if(i>=contactCount)break;
+      vec4 touch=liquidContacts[i];
+      float d=length(p-touch.xy)-touch.z;
+      float span=clamp(touch.z*.29,.015,.084);
+      float eddy=1.-smoothstep(.0,span*1.9+aa,abs(d-.016));
+      rim=max(rim,eddy*touch.w*span/(aa+span));
+      shade=max(shade,(1.-smoothstep(.0,span*4.+aa,d))*touch.w);
+    }
+    float fizz=grain(p*4.28+.37*a+vec2(-.44,.18)*t);
+    float gas=contactFoam*rim*(.19+.81*smoothstep(.42,.8,fizz));
+    result*=1.-min(.47,.28*contactFoam*shade);
+    result=mix(result,foamTint*irradiance,clamp(gas,0.,1.));
+    alpha=mix(alpha,opacity,clamp(gas,0.,1.));
+  }
   if(shelf||hasDepthMap)alpha*=1.-shoreTransparency*clear*medium.clear*(1.-fresnel);
   alpha=mix(alpha,opacity,clamp(churnTrail*foamCover,0.,1.));
 #ifdef UNDAVELL_ZONES
@@ -1011,8 +1043,67 @@ void main(){
   color=vec4(paint,1.);
 }
 `
+// A ring of liquid fans out as a short-lived sheet. Each angular slice
+// leaves the surface at its own speed and falls back under local gravity.
+// All events use the same eight slots as the surface and droplet passes.
+export const crownCount=8*80*5*6
+export const crownVertex=view+`
+uniform vec4 impacts[8];
+uniform float gravity,splashCrown,splashCohesion;
+out vec3 sheet;
+out vec3 site;
+void main(){
+  int vertex=gl_VertexID,cell=vertex/6;
+  vec4 hit=impacts[cell/400];
+  float age=t-hit.z;
+  if(age<0.||age>=1.32||hit.w<.32){
+    gl_Position=vec4(2.,2.,2.,1.);
+    return;
+  }
+  int k=vertex%6;
+  float u=float(cell%80)+((k==1||k==2||k==4)?1.:0.);
+  float v=(float((cell/80)%5)+(k==2||k==4||k==5?1.:0.))*.2;
+  float a=u*(6.2831853/80.);
+  float phi=dot(hit.xy,vec2(2.37,-1.38))+hit.z*2.21;
+  float fingers=.52+.22*sin(a*5.+phi)+.17*sin(a*9.-phi)+.09*cos(a*13.+phi);
+  float spur=smoothstep(.28,.91,fingers);
+  spur=mix(spur,smoothstep(.5,.81,fingers),splashCohesion);
+  float lift=smoothstep(.32,.88,hit.w);
+  float launch=mix(1.72+2.17*spur,1.1+3.55*spur,splashCohesion)*sqrt(hit.w);
+  float rise=max(0.,age*(launch-.5*gravity*age))*lift*splashCrown;
+  float radial=(.14+age*(.65+.38*fingers)+v*v*(.056+.24*age))*sqrt(hit.w);
+  vec2 dir=vec2(cos(a),sin(a));
+  vec2 p=hit.xy+dir*radial;
+  site=vec3(p.x,mix(-.095,rise,v),p.y);
+  sheet=vec3(v,fingers,smoothstep(.001,.076,rise)*(1.-smoothstep(1.04,1.31,age)));
+  gl_Position=project(site);
+}
+`
+export const crownFragment=`#version 300 es
+precision highp float;
+in vec3 sheet;
+in vec3 site;
+uniform vec3 deep,shoal,glintTint,light,eye;
+uniform float splashCohesion;
+uniform float areaId,width,areaLength,centerX,centerZ,night,opacity;
+out vec4 color;
+void main(){
+  vec2 d=abs(site.xz-vec2(centerX,centerZ))*2./vec2(width,areaLength);
+  if(areaId==2.?dot(d,d)>1.:areaId>0.&&max(d.x,d.y)>1.)discard;
+  float rim=smoothstep(.91,1.,sheet.x);
+  vec3 face=normalize(cross(dFdx(site),dFdy(site)));
+  vec3 v=normalize(eye-site);
+  float grazing=1.-abs(dot(v,face));
+  float spec=pow(abs(dot(face,normalize(light+v))),14.);
+  vec3 body=mix(deep,shoal,.61+.36*sheet.y)*(1.-.29*splashCohesion);
+  vec3 gleam=glintTint*(rim*.44+.27*grazing*grazing+spec*.57);
+  float mask=sheet.z*smoothstep(-.07,.035,site.y);
+  color=vec4((body+gleam)*(1.-.62*night),mask*(.79+.19*rim)*opacity);
+}
+`
+
 export const sprayVertex=view+rainfall+`
-uniform float gravity,bufferHeight,rainStreaks,rainSide;
+uniform float gravity,bufferHeight,rainStreaks,rainSide,splashSize,splashCohesion;
 uniform vec4 impacts[8];
 out float alpha;
 out vec2 velocity;
@@ -1023,17 +1114,36 @@ void main(){
   float id=float(gl_VertexID);
   vec3 point;
   if(gl_VertexID<800){
-    float a=hash(vec2(id,3.)),b=hash(vec2(id,138.)),c=hash(vec2(id,27.));
     vec4 hit=impacts[gl_VertexID/100];
+    // The newest impact shifts older slots. Keep each flight continuous.
+    float seed=float(gl_VertexID%100)+hit.z;
+    float a=hash(vec2(seed,3.)),b=hash(vec2(seed,138.)),c=hash(vec2(seed,27.));
     float dt=t-hit.z;
     if(dt<0.||dt>1.32){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;alpha=0.;return;}
     float force=hit.w;
+    // Cohesive liquids separate into a smaller number of heavier drops.
+    if(float(gl_VertexID%100)>=100.-87.*splashCohesion){
+      gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;alpha=0.;return;
+    }
     vec2 dir=vec2(sin(a*6.283),cos(a*6.283));
     vec2 pos=hit.xy+dir*(dt*(.5+b*2.2)*force+.12*force);
     float h=dt*(1.75+3.1*c)*sqrt(force)-.5*gravity*dt*dt;
     point=vec3(pos.x,h,pos.y);
     alpha=.87*smoothstep(.0,.23,h);
-    gl_PointSize=clamp((3.+c*24.)/max(.01,distance(eye,point)),1.,8.);
+    gl_PointSize=clamp(clamp((3.+c*24.)/max(.01,distance(eye,point)),1.,8.)*splashSize,.5,32.);
+    if(splashCohesion>.0){
+      vec3 local=viewDir(point-eye);
+      float pixelScale=.5*bufferHeight/(lens.y*max(.1,local.z));
+      vec2 horizontal=dir*(.5+b*2.2)*force;
+      vec3 v=viewDir(vec3(horizontal.x,(1.75+3.1*c)*sqrt(force)-gravity*dt,horizontal.y));
+      vec2 path=(v.xy-local.xy*(v.z/max(.1,local.z)))*vec2(lens.x/lens.y,1.);
+      float stretch=1.+splashCohesion*min(.95,length(path)*.185);
+      velocity=normalize(path+vec2(.0001))*stretch;
+      float diameter=(.019+.024*b)*splashSize*sqrt(force)*pixelScale;
+      gl_PointSize=mix(gl_PointSize,clamp(diameter*stretch,1.,72.),splashCohesion);
+      spray=vec3(splashCohesion,1./gl_PointSize,-1.);
+      alpha=smoothstep(.0,.08,h)*(1.-smoothstep(1.15,1.31,dt));
+    }
   }else{
     float i=id-800.;
     vec2 local=vec2(mod(i,rainSide),floor(i/rainSide))-.5*rainSide;
@@ -1087,6 +1197,7 @@ flat in vec3 spray;
 uniform sampler2D field;
 uniform bool falling,offshore;
 uniform float storm,night,bolt;
+uniform vec3 glintTint,shoal;
 out vec4 color;
 void main(){
   vec2 p=gl_PointCoord-.5;
@@ -1096,6 +1207,17 @@ void main(){
     p.y=-p.y;
     vec2 mark=vec2(dot(p,axis),stretch*dot(p,vec2(-axis.y,axis.x)));
     float r2=dot(mark,mark);
+    if(spray.z<0.){
+      // A rounded edge and a small highlight face the viewer as the drop turns.
+      float r=sqrt(r2),aa=min(.19,max(.012,spray.y)*stretch);
+      float edge=smoothstep(.31,.47,r);
+      float spec=1.-smoothstep(.025,.16,length(mark-vec2(.23,.26)));
+      vec3 body=shoal*(.71+.34*mark.y)+glintTint*(.53*edge+.76*spec);
+      vec3 tint=mix(glintTint,body,spray.x)*(1.-.62*night);
+      float cover=mix(1.-smoothstep(.08,.5,r),1.-smoothstep(.44-aa,.44+aa,r),spray.x);
+      color=vec4(tint,alpha*cover);
+      return;
+    }
     if(falling){
       float coverage=1.-smoothstep(.009,.24,r2);
       color=vec4(spray,alpha*coverage*(.89+.22*mark.x));
@@ -1117,7 +1239,8 @@ void main(){
     color=vec4(tint,clamp(alpha*cover,0.,.86));
     return;
   }
-  color=vec4(.87,.95,1.,alpha*(1.-smoothstep(.08,.5,length(p))));
+  vec3 drop=vec3(.87,.95,1.)*glintTint;
+  color=vec4(drop,alpha*(1.-smoothstep(.08,.5,length(p))));
 }
 `
 

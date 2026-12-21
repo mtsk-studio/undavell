@@ -50,6 +50,32 @@ Create the water once. Call `update` once per frame with elapsed **seconds**, or
 
 The smaller `undavell-water.js` skips optional fittings on the built-in trawler. Use `undavell.js` for the full model. Both provide the same API.
 
+### Tune a liquid tank and its impacts
+
+The **Surface** panel separates the opacity of the top from the view through the glass. Raise **Side refraction** to see submerged objects bend, then adjust **Depth fade** to control how quickly they disappear. **Marbling** adds moving streaks. The bubble size and speed controls are independent of wave speed. Open **Motion** for droplet size, splash crown and drop cohesion. These settings travel with the exported water.
+
+```js
+const bath = addWater(THREE, scene, {
+  preset: 'acid-bath', mode: 'inherit', physics: 'physical',
+  transmission: 0.9, surfaceSeal: 0.98, tankRefraction: 1, tankFade: 0.8,
+  marbling: 0.85, bubbles: 0.8, bubbleSize: 2, bubbleSpeed: 1.5,
+  contactFoam: 1.5, splashSize: 4, splashCrown: 1.2, splashCohesion: 1
+})
+
+// Supply a contact point in world metres. Return null when clear of the liquid.
+let contact = null
+const detach = bath.addTrail(() => contact, { radius: 0.25 })
+contact = { x: 0, z: 0 }
+bath.ripple(contact.x, contact.z, 1.6) // Once on impact
+
+// Update and render the bath in your frame loop as above.
+// On removal, call detach() and then bath.dispose() when done.
+```
+
+Built-in floats supply contacts automatically. Tanks show up to eight simultaneous foam contacts, including stationary ones with wake trails disabled. The host owns any custom meshes, motion and collisions. Use a single impact per entry to let each splash settle.
+
+Side refraction uses a reduced-resolution scene pass in Three.js or a framebuffer copy of the tank interior in the standalone renderer. This screen-space approximation can only sample visible objects. Leave it at zero to skip the extra pass. The crown is a temporary sheet of geometry, drawn only for sufficiently strong impacts when enabled. Drop cohesion changes the appearance of the spray, while buoyancy and drag remain separate physics controls.
+
 ### Choose who lights the water
 
 In **Export → Include**, choose what travels with the water. Set `mode` explicitly when passing a recipe to Three.js because the recipe already includes a mode.

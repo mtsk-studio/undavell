@@ -27,6 +27,7 @@ const make=(tag,parent,text='')=>{
   parent.append(node)
   return node
 }
+const tankOptics=['transmission','tankRefraction','tankFade','surfaceSeal','marbling','bubbles','bubbleSize','bubbleSpeed','contactFoam']
 const groups={
   Surface:['style','mode','area','deep','shoal','clarity','depth','reflection','glitter','shimmer','opacity','quality'],
   Material:['rampAmount','absorbRed','absorbGreen','absorbBlue','scatterTint','scatterPower','ior','fresnelPower','mirrorTint','mirrorWarp','glintTint','glintLimit','breakBias','foamScale','foamEdge','foamCover','shadowTint','lightTint','iridescence','filmWidth'],
@@ -34,7 +35,7 @@ const groups={
   Finish:['gameFinish','filmGrade','exposure','waterContrast','waterChroma','ink','steps','inkWeight','brushScale','brushFlow','paintBreaks','skyBands','cloudInk','foamTint'],
   Shore:['shelf','shoreDepth','shelfWidth','shelfOffset','shelfAngle','shelfRoughness','shoreTransparency','shoreFoam','shoreFade','shoreDamping','shoreRange','depth','clarity','caustics'],
   Boat:['boat','heading','shipX','shipZ','wash','shipSpeed','followBoat','draft','stability','wakeStrength','wakeFoam','wakeSplit','sprayAmount'],
-  Motion:['height','scale','chop','ripples','wind','speed','foam','current','impact'],
+  Motion:['height','scale','chop','ripples','wind','speed','foam','current','impact','splashSize','splashCrown','splashCohesion'],
   Sky:['intensity','skylight','sunColor','bearing','sun','sunPeak','sunSize','halo','skyTop','stars','cycle'],
   Weather:['weather','windResponse','weatherEase','storm','rain','rainStreaks','rainImpact','flash','lightning','haze','cloudType','clouds','cloudScale','cloudSpeed','cloudShadow'],
   Physics:['physics','object','objectColor','drop','density','bodyDensity','gravity','drag','bounce'],
@@ -378,13 +379,13 @@ function studio(){
       if(cfg.mode==='complete'&&!tank)list.push('land','boat')
       if(cfg.area!=='infinite'){
         const shapes=['width','length','centerX','centerZ']
-        if(cfg.area==='tank')shapes.unshift('tankView','bedDepth','waterTint','transmission','bubbles')
+        if(tank)shapes.unshift('tankView','bedDepth','waterTint',...tankOptics)
         if(cfg.area==='tank'&&cfg.tankView==='section')shapes.splice(1,0,'waterline')
         list.splice(list.indexOf('area')+1,0,...shapes)
       }
     }
     if(name==='Dive'&&tank){
-      list=['tankLife',...(cfg.tankLife?['fish','schoolSpeed','schoolSpread','bed','coral','plants','rocks','bedRelief','visibility','floorTint','diveFalloff','causticScale','causticSpeed']:[]),'bedDepth','waterTint','transmission','bubbles','shafts','caustics']
+      list=['tankLife',...(cfg.tankLife?['fish','schoolSpeed','schoolSpread','bed','coral','plants','rocks','bedRelief','visibility','floorTint','diveFalloff','causticScale','causticSpeed']:[]),'bedDepth','waterTint','shafts','caustics',...tankOptics]
     }else if(name==='Dive'){
       const enter=make('button',fields,sea.view.altitude<0?'Return to surface':'Explore underwater')
       enter.disabled=!cfg.underwater
@@ -481,6 +482,7 @@ function studio(){
       }
     }
     const headers={ior:'Reflection angles',breakBias:'Foam',shadowTint:'Color & film',oceanBand:'Wave size balance',surfaceFilter:'Underwater light',gameStyle:'Game',ink:'Illustration',filmGrade:'Color grading',rainStreaks:'Precipitation',flash:'Lightning',haze:'Atmosphere',height:'Waves',wind:'Wind & current',deep:'Water color',reflection:'Reflections',skyTop:'Sky',stormLift:'Storm lighting',fish:'Marine life',wakeTrail:'Wake trails'}
+    if(tank)Object.assign(headers,{transmission:'Tank optics',bubbles:'Bubbles & foam',width:'Tank dimensions'})
     for(const key of list){
       if(only&&only!==key)continue
       if(headers[key]&&key!==list[0])make('h3',fields,headers[key])

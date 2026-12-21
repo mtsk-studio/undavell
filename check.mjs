@@ -33,6 +33,16 @@ for (const scene of Object.keys(source.scenes)) {
     }
   }
 }
+const tankControls = ['tankRefraction', 'tankFade', 'surfaceSeal', 'bubbleSize', 'bubbleSpeed',
+  'marbling', 'contactFoam', 'splashSize', 'splashCrown', 'splashCohesion']
+for (const name of tankControls) {
+  assert.ok(schema.properties[name], name + ' must appear in the settings schema')
+  for (const mod of [water, full]) {
+    assert.deepEqual(mod.ranges[name], source.ranges[name])
+    assert.ok(mod.waterTools[name]?.[0], name + ' needs editor help')
+    assert.equal(mod.presets['acid-bath'][name], source.presets['acid-bath'][name])
+  }
+}
 const options = water.recipe('ocean', 'cinematic', 'storm', { mode: 'inherit' })
 assert.equal(options.mode, 'inherit')
 assert.equal(options.style, 'fantasy')
