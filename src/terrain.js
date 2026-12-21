@@ -8,6 +8,9 @@ export function basinDepth(x,z,bedDepth){
   const q=Math.min(1,Math.max(0,(.8-pool(x,z))/10.8))
   return bedDepth*(.01+.99*q*q*(3-2*q))
 }
+export function spillRidge(x,z){
+  return .49*Math.exp(-.68*(x+2.9)**2-1.62*(z-1.67)**2)+.36*Math.exp(-.45*(x-2.1)**2-.71*(z-4.5)**2)
+}
 const cached=new Map()
 export function terrain(scene,small=false,grove=false){
   const key=scene+(grove?' grove':'')+(small?' low':' full')
@@ -296,8 +299,8 @@ export function terrain(scene,small=false,grove=false){
         }
       }
       if(!slot&&!side){
-        if(j%2===0)tree(x,12,depth+1,6+rand()*7,false)
-        canopy(x,h-1,depth-3,3.91)
+        if(j%2===0)tree(Math.sign(x)*max(10.85,abs(x)),10,depth+1,6+rand()*7,false)
+        canopy(Math.sign(x)*max(10.64,abs(x)),h-1,depth-3,3.91)
       }
     }
     for(const sign of [-1,1])for(let j=0;j<15;j++){
@@ -335,6 +338,60 @@ export function terrain(scene,small=false,grove=false){
     for(let i=0;i<28;i++){
       const x=signed()*12,z=39+rand()*6
       canopy(x,14+rand()*7,z,3.3,5)
+    }
+  }
+  if(fall){
+    // Cut a connected bed through both upstream channels. Constrain the
+    // bank geometry itself so the shadow and reflection see the same sill.
+    const lip=(x,side)=> (side?23.6:26)+.48*sin(x*1.01)+.18*cos(2.73*x)-.33*cos(1.81*x)
+      +.39*(Math.exp(-3.8*(x+1.54)**2)+.84*Math.exp(-2.74*(x-3.67)**2))-.83*smooth((x-2.9)/1.7)
+    for(let i=0;i<v.length;i+=6){
+      const x=v[i],y=v[i+1],z=v[i+2]
+      if(z<10||z>81||x>10||x< -13||v[i+3]>=2)continue
+      const side=x< -6.65
+      const r=abs(x+(side?8.52:0))
+      const back=lip(x,side)
+      // Keep ledges behind even the narrowest low-flow trajectory.
+      // The two shoots widen after leaving the lip.
+      const lane=side?1.43:6.03
+      const skirt=lane+.55+1.23*smooth((10-y)/9)
+      if(z<back&&r<skirt&&y>-.4){
+        const weight=smooth((skirt-r)/.6)
+        if(z<back-3.4&&y<3.2){
+          const sign=side?-1:x<0?-1:1
+          v[i]+=sign*(skirt-r)*weight
+        }else v[i+2]+=weight*(back+.62-z)
+      }
+      // Test both corridors. The tributary bends into the main channel,
+      // crossing the divider. Its centre follows a cubic, not a straight cut.
+      const reach=max(0,min(1,(z-23.6)/12))
+      const tributary=abs(x+8.52-9*reach**3)
+      const gap=min(abs(x)-6.03,tributary-1.52)
+      const cover=smooth((1.69-gap)/1.38)
+      if(z>back-3.4&&cover>0&&y>9.9){
+        const ceiling=10.05+.18*cos(1.9*x+z*.54)+.13*sin(2.73*z-x)
+        v[i+1]=min(y,y+(ceiling-y)*cover)
+      }
+    }
+    // Continuous bed and back wall under the wet rock lip. The river
+    // climbs over the two low ridges before it accelerates into the pool.
+    for(const side of [false,true]){
+      const across=side?42:132,along=side?28:90
+      for(let j=-1;j<=along;j++)for(let i=0;i<=across;i++){
+        const u=i/across-.5,q=max(0,j)/along
+        const p=(side?-8.52:0)+u*(side?3.35:13.1)
+        const x=p+(side?9*q**3:0),run=q*(side?12:53)
+        const ridge=spillRidge(p,run)
+        const z=lip(p,side)+run
+        // Roll the bed up at the exposed edges. Leave a notch where the
+        // branch joins so the divider never cuts across the incoming flow.
+        const meet=abs(x+8.52-9*max(0,min(1,(z-23.6)/12))**3)
+        const edge=smooth((abs(u)-.342)/.158)
+        const open=side?smooth((abs(x)-6)/1.48):smooth((meet-1.43)/1.21)
+        const rim=edge*open*(1.27+.22*cos(z*1.82)+.11*sin(x+z*4.6))*smooth(run/1.2)
+        const id=pt(x,j<0?-1:10.43+ridge+rim,z+.18,.41,.42,.55)
+        if(j>=0&&i)quad(id-across-2,id-across-1,id,id-1)
+      }
     }
   }
   const data={vertices:new Float32Array(v),indices:new Uint32Array(ix)}

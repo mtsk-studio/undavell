@@ -39,7 +39,8 @@ void trimLeaf(){
   if(kind<2.)return;
   if(vegetation<.001)discard;
   // Keep leaves that grow from side ledges out of the plunge curtain.
-  if(habitat==3.&&world.z>13.&&world.z<28.&&abs(world.x)<5.83&&world.y<fallsHeight*.94)discard;
+  if(habitat==3.&&world.z>12.&&world.z<39.&&
+    (abs(world.x)<6.23||abs(world.x+8.52)<1.44)&&world.y<fallsHeight+1.75)discard;
   if(kind<6.&&tint.z>.53+1.12*vegetation)discard;
   if(kind>=8.&&kind<10.&&tint.z>.52+1.12*vegetation)discard;
   if(kind>=6.&&kind<8.||kind>=12.)return;
@@ -386,10 +387,13 @@ export function cataract(){
   const vertices=[],indices=[]
   // Additional narrow ribbons peel off the two sheets at different velocities.
   for(let part=0;part<23;part++){
-    const across=part>=4?4:part<2?110:36,along=part>=4?27:part===1||part===2?40:18
+    // Concentrate upstream rings over the two ledges near the lip.
+    // Leave matching vertex counts across each river / curtain seam.
+    const across=part>=4?4:part<2?110:36,along=part>=4?27:part===0?32:part===3?18:40
     for(let j=0;j<=along;j++)for(let i=0;i<=across;i++){
       const k=vertices.length/6
-      vertices.push(i/across,j/along,part,1,1,1)
+      const v=j/along
+      vertices.push(i/across,part===0?v*v:v,part,1,1,1)
       if(i&&j)indices.push(k-across-2,k-across-1,k,k,k-1,k-across-2)
     }
   }
@@ -406,14 +410,19 @@ void main(){
   bool river=pos.z<.5||pos.z==3.;
   float u=pos.x-.5,v=pos.y;
   float strength=flow*(1.+storm*.42);
-  float w=mix(.52,1.14,smoothstep(.02,1.8,strength));
+  float w=mix(.54,.995,smoothstep(.02,1.53,strength));
   float seed=hash(vec2(pos.z,82.));
   float spread=hash(vec2(pos.z,9.));
   if(lace){
     float center=branch?(pos.z-20.5)*.31:(pos.z-11.)*.055;
     u=center+(seed-.5)*(branch?.09:.052)+u*(.025+spread*.052)*(branch?3.:1.);
   }
-  float x=(branch?-8.52:0.)+u*(branch?2.43:11.85)*w;
+  // Only the throat narrows at low flow. Above it the water follows
+  // the cut bank, with a little variation on each side of the reach.
+  float upstream=river?v*(branch?12.:53.):0.;
+  float shore=smoothstep(0.,branch?5.:8.,upstream);
+  float width=mix(w,.95+.048*sin(1.68*upstream+u*3.),shore);
+  float x=(branch?-8.52:0.)+u*(branch?2.43:11.85)*width;
   lipX=x;
   float lip=(branch?23.6:26.)+.48*sin(x*1.01)+.18*cos(2.73*x);
   float h=fallsHeight*(1.-.016*cos(x*1.54))+.044*sin(4.*x+t*1.87);
@@ -424,14 +433,27 @@ void main(){
   float stream=speed*(.96+.084*cos(x*1.76)+.052*sin(x*4.7));
   stream*=1.025-.24*channel;
   if(lace)stream*=1.06+.28*seed;
-  float travel=river?-v*(branch?12.:53.)/max(.18,stream):v*flight;
-  float path=travel-t;
+  // Cap spatial compression in the slow shallows. Slow the time
+  // coordinate with the same factor so features still advect at stream speed.
+  float travel=river?-upstream/max(.18,stream):v*flight;
+  float path=(travel-t)*(river?min(1.,stream/1.28):1.);
   float curl=sin(6.38*x+path*4.1)+.45*sin(13.1*x+path*9.5);
   world=vec3(x,h,lip);
   if(river){
-    world.z+=v*(branch?12.:53.);
-    if(branch)world.x+=9.*v*v*v;
+    float run=upstream;
+    world.z+=run;
+    vec2 d=vec2(x+2.9,run-1.67),e=vec2(x-2.1,run-4.5);
+    float ridge=.49*exp(-dot(d*d,vec2(.68,1.62)))+.36*exp(-dot(e*e,vec2(.45,.71)));
+    world.y+=ridge*(fallsHeight/11.)*smoothstep(0.,.53,run);
+    if(branch){
+      world.x+=9.*v*v*v;
+      // Tuck the feeder under the main sheet at their confluence.
+      world.y-=.63*smoothstep(0.,1.3,world.x+5.93*w);
+    }
     world.y+=.049*curl*smoothstep(0.,.18,v);
+    // Sink outer vertices into the bed, leaving the centre at full height.
+    float margins=smoothstep(.387,.5,abs(u))*smoothstep(0.,.86,run);
+    world.y-=margins*fallsHeight*.097;
   }else{
     float fan=branch?.9:1.83;
     world.x+=v*v*(u*fan+.36*wind.x*storm)+.075*v*curl;
@@ -457,7 +479,7 @@ void main(){
   bool river=uvw.z<0.;
   bool lace=uvw.z>=2.;
   float flight=max(0.,uvw.z-(lace?2.:0.));
-  float along=uvw.y-t;
+  float along=(uvw.y-t)*(river?min(1.,max(.18,flow*(1.+storm*.42)*2.6)/1.28):1.);
   // Transport the painted strands with their point on the lip. They fan
   // out with the sheet instead of sliding across it as the mesh deforms.
   float x=mix(world.x,lipX,.84*ink);
@@ -473,14 +495,14 @@ void main(){
   float fanned=pow(edge,7.);
   if(lace){
     if(edge>.12+.78*puff+.48*(wisp-.3)||puff+.44*mist<.62+.35*flight)discard;
-  }else if(edge>.91+.17*(mist-.4)+.13*(strand-.4)+.17*(puff-.45))discard;
+  }else if(!river&&edge>.91+.17*(mist-.4)+.13*(strand-.4)+.17*(puff-.45))discard;
   float channel=exp(-4.27*(x+1.54)*(x+1.54))+.74*exp(-3.25*(x-3.67)*(x-3.67));
   float top=1.-smoothstep(0.,.54,flight);
   float thick=clamp(.28+.42*flow+.25*broad-fanned*.45-chute*.33,.0,1.);
   float curl=1.-smoothstep(0.,.084,abs(.81*strand+.37*ripple-.63));
   float aeration=clamp(.18+flight*.61+.17*flow+.34*chute+.16*curl+
     (broad-.51)*.79+(ripple-.48)*.92+(strand-.49)*1.05+(mist-.5)*.68,0.,1.);
-  if(river)aeration*=.12+.32*exp(uvw.y*1.18);
+  if(river)aeration=aeration*(.12+.32*exp(uvw.y*1.18))+.27*smoothstep(.72,.94,edge)*strand;
   else aeration*=.78+.22*smoothstep(0.,.26,flight);
   float white=smoothstep(.025,1.08,aeration);
   if(!river){

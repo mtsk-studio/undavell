@@ -57,7 +57,8 @@ export function studioAudio(sea,button){
       oscillator.start(at)
       oscillator.stop(at+length+.01)
     }
-    let lastTime=-1,next=0
+    let lastTime=-1,next=0,previousScene=''
+    const beachWash=layer('bandpass',1580,.71),breeze=layer('bandpass',920,.82,2.4)
     function mix(){
       const cfg=sea.conditions,t=sea.time
       const active=enabled&&!document.hidden&&sea.playing&&cfg.speed>0&&sea.environmentEnabled&&
@@ -71,6 +72,14 @@ export function studioAudio(sea,button){
       const view=sea.view,wet=tank?0:clamp(.45-view.altitude*1.5)
       const wind=tank?0:cfg.storm,rain=tank?0:cfg.rain
       const gust=.62+.27*Math.sin(t*.76)+.11*Math.cos(t*1.91)
+      const scene=tank?'tank':cfg.scene
+      if(scene!==previousScene){previousScene=scene;next=t+.28}
+      const palm=scene==='oasis'
+      // A beach's receding wash, wind through fronds, the weight of the
+      // plunge and the aquarium pump follow different acoustic envelopes.
+      const breaker=Math.pow(.5+.5*Math.cos(.91*t+.39*Math.sin(t*.47)),3)
+      beachWash(beach?.154*breaker*(1.+wind):falls?.062*Math.min(1.4,cfg.flow):0,980+1210*breaker)
+      breeze(palm?.031*gust:marsh?.017*gust:tank?.018:0,tank?128:657+413*gust)
       const wave=.52+.29*Math.sin(t*1.34)+.19*Math.sin(t*2.03+.46)
       const away=tank?1:1/Math.sqrt(1+.018*Math.max(0,view.altitude-4))
       const shore=tank?.072:ocean?.53:beach?.67:marsh?.17:falls?.29:.21
@@ -109,7 +118,7 @@ export function studioAudio(sea,button){
         }
       }
       lastTime=t
-      out.gain.setTargetAtTime(.54*away,ctx.currentTime,.11)
+      out.gain.setTargetAtTime(clamp(Number(button.dataset.gain??54)/100)*away,ctx.currentTime,.11)
     }
     return mix
   }

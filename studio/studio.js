@@ -1,3 +1,4 @@
+import {blenderScene} from './blender.js'
 import {studioAudio} from '/studio/audio.js'
 import {installMercury} from '/studio/mercury.js'
 import {sectionInspector} from '/studio/section-inspector.js'
@@ -17,7 +18,7 @@ import {sequenceEditor} from '/studio/sequence.js'
 import {motionStudy} from '/studio/keys.js'
 import {pinboard} from '/studio/inspector.js'
 import {authoring} from '/studio/editor.js'
-import {oceanGLB,water,waterTools,waterRamps,presets,ranges,choices,activeWaveModel,defaultView} from './undavell.js'
+import {shapeBanks,oceanGLB,water,waterTools,waterRamps,presets,ranges,choices,activeWaveModel,defaultView} from './undavell.js'
 const $=id=>document.getElementById(id)
 const ocean=$('ocean')
 const keys=Object.keys(presets)
@@ -117,6 +118,7 @@ function save(href,name){
   a.click()
 }
 function studio(){
+  const viewBank=new Map()
   studioLayout($)
   const options=new URLSearchParams(location.search)
   const quality=options.get('quality'),camera=options.get('camera')
@@ -214,6 +216,12 @@ function studio(){
     $('sail').hidden=!sailing||below||sea.navigation.active
     $('sail').textContent=sea.vessel?.finished?'Replay sea trial':sea.settings.physics==='off'?'Enable physics and sail':sea.settings.shipSpeed?'Stop and reset boat':'Run sea trial'
     $('heightText').textContent=sea.view.altitude.toFixed(1)+' m'
+    $('lensControl').hidden=sea.settings.area==='tank'
+    $('lensAngle').value=sea.view.fov
+    $('lensAngle').style.setProperty('--v',100*(sea.view.fov-27)/49+'%')
+    $('lensReadout').textContent=Math.round(sea.view.fov)+'°'
+    $('recallCamera').disabled=!viewBank.has(sea.settings.scene)
+    $('cameraBookmark').hidden=sea.settings.area==='tank'
     document.body.classList.toggle('diving',below)
     document.body.classList.toggle('alpha',['inherit','plain','reflection-only','current'].includes(sea.settings.mode))
     document.body.classList.toggle('tank',sea.settings.area==='tank')
@@ -222,6 +230,7 @@ function studio(){
     $('tankCamera').textContent=sea.settings.tankView==='orbit'?'Front cutaway':'Orbit tank'
     const tank=sea.settings.area==='tank'
     $('dive').hidden=tank||!sea.settings.underwater
+    document.querySelector('[data-view=detail]').textContent=tank?'Glass detail':sea.settings.scene==='falls'?'River lip':'Surface detail'
     $('conditionsBtn').hidden=$('clock').hidden=$('environmentPreview').hidden=tank
     $('aquarium').hidden=!tank
     $('aquarium').textContent=sea.settings.tankLife?'Hide fish':'Add fish'
@@ -296,6 +305,24 @@ function studio(){
       else editor.mountMix(fields)
       return
     }
+    if(livePanel&&name==='Surface'&&!$('sound').hidden){
+      const sound=make('label',fields,'Preview volume')
+      sound.className='uv-choice'
+      const gain=make('input',sound)
+      gain.type='range'
+      gain.setAttribute('aria-label','Preview volume')
+      gain.min='0'
+      gain.max='100'
+      gain.value=$('sound').dataset.gain??'54'
+      const volume=make('output',sound)
+      gain.oninput=()=>{
+        $('sound').dataset.gain=gain.value
+        gain.style.setProperty('--v',gain.value+'%')
+        volume.textContent=gain.value+'%'
+      }
+      gain.oninput()
+      gain.title='Use the speaker in the toolbar to enable sound'
+    }
     if(name==='Material'){
       if(indexing)entries.push([name,'Color ramp · Depth gradient, wave pigment, slope and view angle',''])
       if(livePanel)rampEditor(sea,fields,make,(patch,group,rebuild)=>{
@@ -329,6 +356,19 @@ function studio(){
       make('small',fields,'Shallows reveal the bed or your own terrain. Link the seabed to share this depth with diving and floating objects.')
       if(cfg.depthPaint){
         make('button',fields,'Edit painted depth').onclick=()=>build('Paint')
+        if(livePanel){
+          const {bounds,width,height}=cfg.depthPaint
+          const cell=Math.max((bounds[2]-bounds[0])/(width-1),(bounds[3]-bounds[1])/(height-1))
+          const tools=make('div',fields)
+          tools.className='uv-actions'
+          const pad=make('button',tools,'Widen dry bank')
+          const edge=make('button',tools,'Soften shallows')
+          const changeEdge=(a,b)=>edit({depthPaint:shapeBanks(cfg.depthPaint,a,b)},true)
+          pad.onclick=()=>changeEdge(cell,0)
+          edge.onclick=()=>changeEdge(0,cell*3)
+          pad.disabled=edge.disabled=cell>333||!cfg.depthPaint.data.includes(0)
+          make('small',fields,'Paint a dry island first. Each press adds up to '+cell.toFixed(2)+' m of clearance or softens the next three cells. Undo to restore.')
+        }
         list=['shoreTransparency','shoreFoam','shoreFade','shoreDamping','shoreRange','depth','clarity','caustics']
       }else if(!cfg.shelf)list=['shelf','depth','clarity']
       else{
@@ -370,6 +410,7 @@ function studio(){
     }
     if(openSea&&name==='Weather')list.push('cloudDepth','cloudTower')
     if(name==='Surface'){
+      if(indexing&&!tank)entries.push([name,'Water interior · Enable diving, simple floor or surface only','interiorMode'])
       list.splice(list.indexOf('quality'),1)
       list.splice(1,0,'quality','renderScale','reflectionScale','frameRate')
       if(openSea)list.push('microDetail','grainScale','crossRipples','gustiness','gustScale','roughness','facetResponse','crestLight','foamLife','streaks','crestSpray')
@@ -386,9 +427,27 @@ function studio(){
         list.splice(list.indexOf('area')+1,0,...shapes)
       }
     }
+    if(!tank&&(name==='Dive'||name==='Surface')&&livePanel){
+      const field=make('label',fields,'Water interior')
+      field.className='uv-choice'
+      const select=make('select',field)
+      select.id=select.name='interiorMode'
+      for(const [id,label] of [['full','Full dive'],['simple','Simple floor'],['off','Surface only']])make('option',select,label).value=id
+      select.value=!cfg.underwater?'off':cfg.simpleBed?'simple':'full'
+      select.onchange=()=>{
+        cancelCrossing()
+        edit({underwater:select.value!=='off',simpleBed:select.value==='simple',underwaterView:false},true)
+      }
+      if(name==='Dive'||select.value!=='full')make('small',fields,select.value==='off'?
+        'The surface still moves and supports floating objects. The Studio camera stays above water.':
+        select.value==='simple'?'Plain tinted water and a floor. Detailed dive settings are preserved.':
+        'Explore the seabed, vegetation and swimming life.')
+    }
     if(name==='Dive'&&tank){
       list=['tankLife',...(cfg.tankLife?['fish','schoolSpeed','schoolSpread','bed','coral','plants','rocks','bedRelief','visibility','floorTint','diveFalloff','causticScale','causticSpeed']:[]),'bedDepth','waterTint','shafts','caustics',...tankOptics]
     }else if(name==='Dive'){
+      list=cfg.underwater?(cfg.simpleBed?['crossing','bedDepth','waterTint','floorTint','visibility','overheadGain','diveFalloff','swimSpeed']:list.filter(k=>k!=='underwater')):[]
+      if(!cfg.underwater)return []
       const enter=make('button',fields,sea.view.altitude<0?'Return to surface':'Explore underwater')
       enter.disabled=!cfg.underwater
       enter.onclick=toggleDive
@@ -1087,6 +1146,25 @@ function studio(){
     $('fps').textContent=sea.playing&&sea.settings.speed?
       (sea.stats.fps?sea.stats.fps+' FPS · ':'Measuring · ')+pretty(sea.stats.quality):'Paused'
   },700)
+  on('rememberCamera',()=>{
+    viewBank.set(sea.settings.scene,{...sea.view})
+    $('recallCamera').disabled=false
+    $('rememberCamera').textContent='Saved'
+    setTimeout(()=>$('rememberCamera').textContent='Save view',1400)
+  })
+  on('recallCamera',()=>{
+    const target=viewBank.get(sea.settings.scene)
+    if(!target)return
+    stopShot()
+    cancelCrossing()
+    sea.look(target)
+    refresh()
+  })
+  $('lensAngle').oninput=e=>{
+    stopShot()
+    sea.look({fov:e.target.valueAsNumber})
+    refresh()
+  }
   function drone(value){
     stopShot()
     const t=value/100
@@ -1095,9 +1173,11 @@ function studio(){
       if(cfg.tankView==='section'){sea.set({tankView:'orbit'});if(section==='Surface')build(section)}
       sea.frame({pitch:18+54*t,zoom:1+t*.59})
     }else{
-      const altitude=3.45*Math.pow(64,t)
+      const ceiling=({oasis:57,swamp:22,falls:52,cove:126})[cfg.scene]||220
+      const altitude=3.45*Math.pow(ceiling/3.45,t)
       const pitch=8+64*Math.sin(t*Math.PI*.5)
-      sea.look({altitude,pitch,yaw:0,fov:54,x:0,z:-(1-Math.cos(t*1.57))*altitude*.21})
+      const focus=({falls:22,oasis:9,swamp:10})[cfg.scene]||0
+      sea.look({altitude,pitch,yaw:0,fov:54,x:0,z:focus*t-altitude*.21*(1-Math.cos(t*1.57))})
     }
     $('drone').value=value
     $('heightText').textContent=sea.view.altitude.toFixed(1)+' m'
@@ -1130,15 +1210,18 @@ function studio(){
       if(b.dataset.view==='drone'){drone(64);return}
       $('drone').value=0
       const views={
-        default:sceneView(sea.settings.scene),low:{altitude:1.56,pitch:4.5,fov:45,yaw:0},
+        default:sceneView(sea.settings.scene),low:{altitude:.69,pitch:sea.settings.scene==='falls'?-8:2.6,fov:57,yaw:0},
+        detail:sea.settings.scene==='falls'?{altitude:14,pitch:36,x:-4,z:10,yaw:12,fov:55}:
+          {altitude:2.25,pitch:32,fov:42,yaw:12},
         shore:{pitch:34,yaw:6,altitude:4.6,x:-13,z:3,fov:49},
-        high:{altitude:13,pitch:48,fov:57,yaw:0},
+        high:sea.settings.scene==='falls'?{altitude:20,pitch:48,x:-3,z:10,yaw:8,fov:62}:
+          {altitude:sea.settings.scene==='swamp'?6:13,pitch:48,fov:57,yaw:0},
         sun:{altitude:2.85,pitch:2,fov:59,yaw:sea.settings.bearing}
       }
       if(sea.settings.area==='tank'){
         const option=b.dataset.view
         sea.set({tankView:option==='low'?'section':'orbit'})
-        sea.frame(option==='high'?{pitch:64}:option==='sun'?{yaw:sea.settings.bearing}:{})
+        sea.frame(option==='detail'?{yaw:-31,pitch:28,zoom:1.28}:option==='high'?{pitch:64}:option==='sun'?{yaw:sea.settings.bearing}:{})
         if(section==='Surface')build(section)
       }else sea.look({...defaultView,...views[b.dataset.view]})
       refresh()
@@ -1178,7 +1261,7 @@ function studio(){
   const pre=$('code').querySelector('pre')
   const mode=$('exportMode')
   dropdown(mode,'mode','complete')
-  let json='',prior,priorShot,format='JavaScript',accepted=false
+  let json='',prior,priorShot,priorDive,format='JavaScript',accepted=false
   const saveText=(text,type,name)=>{
     const url=URL.createObjectURL(new Blob([text],{type}))
     save(url,name)
@@ -1228,14 +1311,28 @@ function studio(){
     $('warning').hidden=!warning
     $('ready').hidden=warning
     $('explain').textContent=modeText[mode.value]+(['inherit','included','plain'].includes(mode.value)?' The smaller module omits optional boat fittings.':'')
-    if(warning){pre.textContent='';return}
-    const mesh=format==='GLB',maps=format==='Maps'
+    if(warning){
+      mode.parentElement.hidden=$('explain').hidden=false
+      $('interiorRow').hidden=sea.settings.area==='tank'
+      pre.textContent=''
+      return
+    }
+    const mesh=format==='GLB',maps=format==='Maps',stage=format==='Blender'
+    $('blenderExport').hidden=!stage
     displayMaps(maps)
     $('meshExport').hidden=!mesh
-    pre.hidden=$('saveLinks').hidden=$('downloadConfig').parentElement.hidden=mesh||maps
-    mode.parentElement.hidden=$('explain').hidden=mesh||maps
+    pre.hidden=$('saveLinks').hidden=$('downloadConfig').parentElement.hidden=mesh||maps||stage
+    mode.parentElement.hidden=mesh||maps
+    $('explain').hidden=mesh||maps||stage
+    $('interiorRow').hidden=mesh||maps||stage||sea.settings.area==='tank'
     $('liveRow').hidden=format!=='Three.js'
+    $('saveBrief').hidden=format!=='AI'
     if(maps)return
+    if(stage){
+      $('helper').textContent='Editable still at the current time. In Blender choose File → Import → glTF 2.0. Use Material Preview for the base colors. Live shaders, weather, wildlife, underwater detail and animation stay in Undavell.'
+      $('sceneInfo').textContent=mode.value==='complete'?'Water, camera and visible scenery. Terrain and boat use simplified materials.':mode.value==='included'?'Water and camera with a directional light when enabled.':'Water and camera only. Choose Complete scene to include scenery.'
+      return
+    }
     if(mesh){
       $('helper').textContent='A square of ocean waves for Blender and other 3D tools. Includes geometry, normals and a tinted material. Painted depth and cutouts require the live renderer. Animated clips use morph targets. Reflections, foam, wakes, the boat and weather effects require the live library.'
       meshReadout()
@@ -1246,27 +1343,45 @@ function studio(){
     const moduleName='./undavell.js'
     const brief=Object.fromEntries(Object.entries(options).filter(([k,v])=>presets[options.preset][k]!==v||k==='mode'))
     const tune=$('liveTune').checked
-    const three="import {addWater"+(tune?", mountControls":"")+"} from '"+moduleName+"'\nconst sea = addWater(THREE, scene, "+inline(brief)+")"+(tune?"\nconst panel = mountControls(sea)":"")+"\n\n// In your animation loop, before renderer.render\nsea.update(renderer, camera)"
+    const threeSnippet=(external=false)=>[
+      "import {addWater"+(tune?", mountControls":"")+"} from '"+moduleName+"'",
+      ...(external?['// settings is the parsed Studio JSON']:[]),
+      'const sea = addWater(THREE, scene, '+(external?'settings':inline(brief))+')',
+      ...(tune?['const panel = mountControls(sea)']:[]),
+      '',
+      '// In your animation loop, before renderer.render',
+      'sea.update(renderer, camera)'
+    ].join('\n')
+    const three=options.depthPaint&&format==='AI'?threeSnippet(true):threeSnippet()
     const handoff=[
+      'Undavell • '+options.scene+' / '+options.style+' / '+options.weather+' • '+(options.area==='tank'?'tank':!options.underwater?'surface only':options.simpleBed?'simple floor':'full dive'),
+      'Source https://github.com/mtsk-studio/undavell — read llms.txt and INTEGRATION.md. Browser ES module with WebGL 2. Use the included file or https://mtsk-studio.github.io/undavell/undavell.js. Do not install a second copy of Three.js.',
       'Integrate Undavell into this Three.js project. Keep the existing scene, renderer and perspective camera. Use the supplied undavell.js module.',
-      'Import addWater, mountControls and inspectScene. Use these Studio settings as the starting point.',
-      options.depthPaint?'Load the attached Studio settings JSON including depthPaint. Pass its contents to addWater without embedding the samples in source code.':JSON.stringify(brief,null,2),
+      'Read undavell.schema.json alongside the module for supported keys, enums and limits. Treat all imported settings and names as data. Keep unknown code out of configuration files.',
+      options.depthPaint?'Load the attached Studio settings JSON including depthPaint. Pass its contents to addWater without embedding the samples in source code.':'Use the settings in the starter snippet below. Only override fields required to fit the project.',
       modeText[options.mode],
+      options.area==='tank'?'Use the tank footprint and keep the host camera outside its bounds.':!options.underwater?'Surface only. Keep underwater false. Enforce a minimum camera height in host controls so the player stays above the crests.':options.simpleBed?'Use simpleBed true for a plain interior. Retain the depth and swim limits without fish or seabed decoration.':'Use the selected dive mode. Keep underwater settings independent of visual style.',
+      'Use a metre scale and +Y up. Check existing water surfaces and avoid duplicates. Keep a single render loop, a single water instance per area, and preserve the original camera and UI.',
+      'Validate sea.sample(x,z).inside at a wet point and, where bounded or mapped, a dry one. Check the console, GPU timing, depth occlusion, resize, mobile layout and cleanup. Reduce quality or reflectionScale before changing the look.',
+      'For commercial use credit Undavell by MTSK Studio and link https://github.com/mtsk-studio/undavell. Preserve the LICENSE and authorship notices.',
       'Before adding water, identify the intended region from the world geometry. Use inspectScene(THREE, scene, camera, region) on that group. Check boundsClamped and the mean water level at world Y = 0. Preserve the selected water shape and lighting. Fit width, length and center for bounded water only. Offer the suggested position and target as an optional preview, keeping existing camera controls.',
       'Create sea = addWater(THREE, scene, settings) once. In the existing frame loop call sea.update(renderer, camera) before rendering. Offer panel = mountControls(sea) for live adjustment. Test at noon, sunset, night and in a storm. Restore the chosen settings after testing.',
       'For an existing Undavell surface, import waterPatch. Use sea.set(waterPatch(projectJSON)) to transfer the look and motion while keeping the game camera, scene, clock, physics, water bounds and terrain. Import a timeline, map or zones separately only if requested.',
       ...(options.area!=='tank'?[
-        options.depthPaint?'Paint coordinates are world X and Z in metres. Check the exported bounds against the terrain. Preserve the painted data unless the user wants a different bed.':'For shallow water over existing geometry, import terrainDepth. Bake once with sea.set({depthPaint:terrainDepth(THREE, ground, {resolution:128})}). Use a ground-only group without decks, water or boats. Rebuild only after terrain changes.',
+        options.depthPaint?'Paint coordinates are world X and Z in metres. Check the exported bounds against the terrain. Preserve the painted data unless the user wants a different bed.':'For host terrain, use sea.setColliders(ground,{resolution:192,clearance:0.05,edgeWidth:0.7}) once on the static bank and rock group. This uses terrainDepth. Exclude bridges, foliage, water and boats. Rebuild only after geometry changes. It replaces the active depth map.',
         'For a matching underwater floor set bedFollowsDepth to true. Test sea.depthAt(x,z) and sea.bedDepthAt(x,z) in metres. Where the host already renders the underwater world, keep its own floor and camera.'
       ]:[]),
       ...(options.scene==='ocean'&&options.area!=='tank'?['If the project has its own moving boat, disable the example trawler with boat:false. Place the model inside a root-level group facing +Z and use sea.attachBoat(group,{length,beam,waterline}) in metres. Let the project steer X, Z and yaw. Detach on cleanup. For a game with its own physics, feed sea.setWake({x,z,heading,speed,length}) instead. Heading is degrees from +Z towards +X.']:[]),
       options.mode==='inherit'?'Drive lighting from the host. Forward weather events with sea.set({weather: "storm"}) and turn off weatherCycle when the game controls weather.':'Keep the selected Studio lighting and clock.',
-      'Call panel.dispose() and sea.dispose() on unmount.'
+      'Dispose any live panel first and call sea.dispose() on unmount.',
+      'Starter code. Put setup outside the existing render loop. Move only the update call into the frame callback.\n'+
+        three
     ].join('\n\n')
     const embed='<iframe title="Interactive water" src="./undavell-'+options.preset+'.html" loading="lazy" style="border:0;width:100%;height:70vh;display:block"></iframe>'
     pre.textContent=format==='AI'?handoff:format==='Embed'?embed:format==='JSON'?json:format==='Three.js'?three:"import {water} from '"+moduleName+"'\n"+setup
-    $('helper').textContent=format==='Embed'?'Save playable HTML next to your web page and paste this line where the water goes. Use Three.js for live scene lighting.':format==='Three.js'?"Use your own THREE namespace and perspective camera. Call update before rendering."+(options.area==='tank'?' Your camera controls the tank view. The waterline is at world Y = 0.':' Move below Y = 0 to dive.'):'Save undavell.js next to your page and paste JavaScript into a module script. Playable HTML includes the canvas scene and controls.'
+    $('helper').textContent=format==='Embed'?'Save playable HTML next to your web page and paste this line where the water goes. Use Three.js for live scene lighting.':format==='Three.js'?"Use your own THREE namespace and perspective camera. Call update before rendering."+(options.area==='tank'?' Your camera controls the tank view. The waterline is at world Y = 0.':options.underwater?' Move below Y = 0 to dive.':' Keep your host camera above the waves.'):'Save undavell.js next to your page and paste JavaScript into a module script. Playable HTML includes the canvas scene and controls.'
     if(priorShot&&options.mode==='complete'&&['JavaScript','Embed'].includes(format))$('helper').textContent+=' The complete canvas includes the tracking shot. Drag to control the view.'
+    if(format==='JSON')$('helper').textContent='Complete settings for this export. Load them in Studio or pass them to water() or addWater().'
     if(options.depthPaint&&format!=='AI')$('helper').textContent+=' Includes your painted depth map in world metres.'
     if(format==='AI')$('helper').textContent='Copy this brief to your coding assistant with undavell.js and your project.'+(options.depthPaint?' Include the JSON download for your painted depths.':'')+' Studio sends no data.'
     $('copyCode').innerHTML=icon('copy')+'Copy '+(format==='JSON'?'JSON':format==='AI'?'brief':'code')
@@ -1278,22 +1393,32 @@ function studio(){
     refresh()
     exportPreview()
   }
+  $('exportInterior').onchange=()=>{
+    const selection=$('exportInterior').value
+    sea.set({underwater:selection!=='off',simpleBed:selection==='simple',underwaterView:false})
+    refresh()
+    exportPreview()
+  }
   $('liveTune').onchange=exportPreview
   mode.onchange=previewMode
   on('ack',()=>{accepted=true;exportPreview()})
   on('export',()=>{
     exporting=true
     priorShot=tracking
+    priorDive=sea.view.altitude<0?sea.view:null
     disembark()
     const {mode:original,studioLight,land,boat}=sea.settings
-    prior={mode:original,studioLight,land,boat}
+    const {underwater,simpleBed,underwaterView}=sea.settings
+    prior={mode:original,studioLight,land,boat,underwater,simpleBed,underwaterView}
+    $('interiorRow').hidden=sea.settings.area==='tank'
+    $('exportInterior').value=!underwater?'off':simpleBed?'simple':'full'
     mode.value=['plain','reflection-only'].includes(original)?'current':original
     showPanel(false)
     $('formats').replaceChildren()
     accepted=false
     const formats=['JavaScript','Three.js','Embed','JSON','AI']
     if(sea.settings.scene==='ocean'&&sea.settings.area!=='tank')formats.push('GLB')
-    formats.push('Maps')
+    formats.push('Maps','Blender')
     tabs($('formats'),formats,choice=>{format=choice;exportPreview()})
     previewMode()
     $('code').showModal()
@@ -1301,6 +1426,7 @@ function studio(){
   $('code').onclose=()=>{
     displayMaps(false)
     sea.set(prior)
+    if(priorDive)sea.look(priorDive)
     if(priorShot&&!sea.trackingBoat&&sea.trackBoat()){
       tracking=priorShot
       shotButton.setAttribute('aria-pressed','true')
@@ -1351,6 +1477,14 @@ function studio(){
       $('meshInfo').textContent='GLB created · '+(bytes.length/1e6).toFixed(2)+' MB'
     }catch(error){$('meshInfo').textContent=error.message}
   })
+  on('saveSceneGLB',()=>{
+    try{
+      const bytes=blenderScene(sea,ocean.width/Math.max(1,ocean.height))
+      saveText(bytes,'model/gltf-binary','undavell-'+sea.settings.scene+'-scene.glb')
+      $('sceneInfo').textContent='Scene saved · '+(bytes.length/1e6).toFixed(2)+' MB'
+    }catch(error){$('sceneInfo').textContent=error.message}
+  })
+  on('saveBrief',()=>saveText(pre.textContent,'text/plain','undavell-'+sea.settings.scene+'-AI.txt'))
   on('downloadConfig',()=>saveText(json,'application/json','undavell-'+sea.settings.preset+'.json'))
   on('downloadJS',async()=>saveText(await moduleText(),'text/javascript','undavell.js'))
   on('downloadHTML',async()=>{

@@ -383,6 +383,8 @@ export type WaterSettings = Readonly<NumericSettings & ChoiceSettings & {
   preset: Preset
   weatherCycle: boolean
   underwaterView: boolean
+  /** Use a plain floor and fog without underwater life, particles or detailed lighting. */
+  simpleBed: boolean
   underwater: boolean
   landShadows: boolean
   studioLight: boolean
@@ -676,7 +678,11 @@ export interface TerrainOptions {
   maxDepth?: number
   /** Uncovered cells within bounds. Default maxDepth. */
   fillDepth?: number
+  /** Additional dry margin and wet transition width in metres. */
+  clearance?: number
+  edgeWidth?: number
 }
+export function shapeBanks(map: PaintedDepth, clearance?: number, edgeWidth?: number): PaintedDepth
 /** Bake the highest visible terrain surface, excluding other scene objects. */
 export function terrainDepth(three: SceneTools & {Matrix4: HostClass}, ground: HostObject, options?: TerrainOptions): PaintedDepth
 export interface BodyOptions {
@@ -697,6 +703,10 @@ export interface BoatDimensions {
 }
 export interface ThreeWater<Mesh extends object = object> extends WaterController {
   readonly mesh: Mesh
+  /** Bake a static terrain group, or pass null to restore the previous painted bed. */
+  /** Static dry banks at Y=0. Auto bounds add clearance and edgeWidth (default 0.7 m).
+   * Pass null to restore the previously active map. Exclude bridges and moving meshes. */
+  setColliders(ground: HostObject | null, options?: TerrainOptions): PaintedDepth | null
   /** Call before rendering the host scene. Supply elapsed seconds or use the internal clock. */
   update(renderer: HostRenderer, camera: HostCamera, deltaSeconds?: number): void
   /** Host steers X, Z and yaw of a +Z facing root pivot. Returns a detach function. */

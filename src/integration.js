@@ -75,7 +75,7 @@ const groups={
   Shore:'depth shelf shoreDepth shelfWidth shelfOffset shelfAngle shelfRoughness shoreDamping shoreRange shoreFade shoreFoam shoreTransparency bedFollowsDepth',
   Lighting:'hour sun sunPeak bearing intensity skylight skyTop sunColor halo sunSize sunSpread bloom glintSize glintExposure stars stormLift stormWindow stormTint',
   Weather:'weather cycle weatherCycle weatherEase windResponse storm stormSwell flash lightning rain rainStreaks rainSize rainImpact haze mist mistHeight mistDrift clouds cloudType cloudDepth cloudTower cloudScale cloudSpeed cloudShadow cloudHeight',
-  Underwater:'underwater crossing underwaterView bed bedDepth bedRelief surfaceFilter waterTint visibility overheadGain diveFalloff shafts shaftTint shaftSpread caustics causticScale causticFocus causticSpeed floorTint bedGrain particles particleSize particleDrift plants rocks fish schoolSpeed schoolSpread swimSpeed',
+  Underwater:'underwater simpleBed crossing underwaterView bed bedDepth bedRelief surfaceFilter waterTint visibility overheadGain diveFalloff shafts shaftTint shaftSpread caustics causticScale causticFocus causticSpeed floorTint bedGrain particles particleSize particleDrift plants rocks fish schoolSpeed schoolSpread swimSpeed',
   Aquarium:'tankLife bed bedDepth bedRelief waterTint transmission tankRefraction tankFade surfaceSeal marbling bubbles bubbleSize bubbleSpeed contactFoam visibility diveFalloff shafts caustics causticScale causticSpeed floorTint coral fish schoolSpeed schoolSpread plants rocks',
   Scene:'area width length centerX centerZ land landShadows motes vegetation fallsHeight flow boat heading shipSpeed shipX shipZ draft stability followBoat',
   Physics:'physics gravity density drag bounce bodyDensity impact splashSize splashPigment splashCrown splashCohesion object objectColor drop wakeTrail wakeDuration wakeSpread wakeDrift',
@@ -97,7 +97,7 @@ const captions={
   gameFacets:'Facets',gamePixel:'Pixel grid',gameSparkle:'Star glints',gameFoam:'Foam accents',gameDepth:'Depth gradient',
   clarity:'Clarity (m)',shelf:'Depth shelf',shoreDepth:'Near depth (m)',shelfWidth:'Shelf width (m)',shelfOffset:'Shelf start (m)',shelfAngle:'Shelf direction (°)',
   shelfRoughness:'Shore variation',depth:'Optical depth (m)',bedDepth:'Floor depth (m)',bedFollowsDepth:'Depth map drives seabed',surfaceFilter:'Overhead wave filtering',
-  crossing:'Surface connection',underwaterView:'Underwater camera',tankLife:'Aquarium',transmission:'Glass clarity',fish:'Fish',area:'Shape',width:'Width (m)',length:'Length (m)',
+  simpleBed:'Simple interior',crossing:'Surface connection',underwaterView:'Underwater camera',tankLife:'Aquarium',transmission:'Glass clarity',fish:'Fish',area:'Shape',width:'Width (m)',length:'Length (m)',
   centerX:'Center X',centerZ:'Center Z',shipX:'Boat X',shipZ:'Boat Z',shipSpeed:'Boat speed (m/s)',heading:'Heading (°)',draft:'Draft (m)',stability:'Hull stability',
   wakeStrength:'Wake height',wash:'Hull foam',sprayAmount:'Hull spray',renderScale:'Render resolution',reflectionScale:'Reflection resolution',physics:'Physics',quality:'Quality'
 }
@@ -121,6 +121,10 @@ function inContext(cfg,group,key,hasCanvas){
   if(key==='boat'||key==='land')return ['complete','current'].includes(cfg.mode)
   if(key==='fallsHeight'||key==='flow')return cfg.scene==='falls'
   if(['vegetation','motes','landShadows'].includes(key))return ['oasis','swamp','falls'].includes(cfg.scene)
+  if(group==='Underwater'&&key!=='underwater'){
+    if(!cfg.underwater)return false
+    if(cfg.simpleBed&&!['simpleBed','crossing','underwaterView','waterTint','floorTint','bedDepth','overheadGain','diveFalloff','visibility','swimSpeed'].includes(key))return false
+  }
   if(key==='underwaterView')return !hasCanvas&&cfg.crossing==='separate'
   if(key==='bounce')return cfg.physics==='cartoon'
   if(key==='sun')return cfg.hour<0
@@ -430,7 +434,7 @@ export function mountControls(sea,parent=document.body){
       editNumber(field(name,'colorRamp stop',group,true),name,stop.at,[0,1,.001],at=>change({at}))
     })
   }
-  const repaint=['quality','area','mode','style','weather','weatherCycle','boat','physics','crossing','shelf','waveModel','tankLife']
+  const repaint=['quality','area','mode','style','weather','weatherCycle','boat','physics','crossing','underwater','simpleBed','shelf','waveModel','tankLife']
   function refresh(){
     if(disposed)return
     fields.replaceChildren()

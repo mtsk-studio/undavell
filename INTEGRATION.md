@@ -175,3 +175,15 @@ The GLB captures geometry. Reflections, foam shading and interactive wakes requi
 Start with `quality: 'balanced'` and `waveModel: 'auto'`. For a slower device try `quality: 'low'`, `waveModel: 'standard'` or `reflectionScale: 0.5`. In Three.js, `reflection: 0` skips the mirror pass. Measure in your actual scene, since a mirror pass also draws visible host objects. Canvas users can inspect `sea.stats`.
 
 Use [runtime types](src/index.d.ts), [baking types](src/bake.d.ts) and the [settings schema](https://mtsk-studio.github.io/undavell/undavell.schema.json) for exact fields. The runtime exports `ranges`, `choices` and `timelineKeys` for building your own controls.
+
+## Static rocks and interior cost
+
+```js
+// After groundGroup finishes loading, once per terrain change
+sea.setColliders(groundGroup, { resolution: 192, clearance: 0.05, edgeWidth: 0.7 })
+sea.set({ underwater: true, simpleBed: true, bedDepth: 2 })
+```
+
+Pass only solid banks and rocks. The bake projects the highest point at each X/Z onto a static depth field, with mean water level at Y = 0. Exposed rock cuts out the water. Submerged rock leaves a shallow column. Set clearance in metres for the dry margin and edgeWidth for the transition. This temporarily replaces painted depth and enables bed following. Call `sea.setColliders(null)` to restore the previous field. Do not include bridges or moving objects. For your own terrain solver use `sea.set({depthPaint: map})` instead.
+
+Set `underwater: false` to remove the dive pass. Constrain your own camera and player. For an undecorated flat floor use `underwater: true, simpleBed: true, bedFollowsDepth: false`. Full dive uses `simpleBed: false`. See the [Studio guide](docs/AUTHORING.md#surface-collisions-and-export) for exports, including the Blender snapshot and the AI handoff.

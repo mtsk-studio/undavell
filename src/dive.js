@@ -136,7 +136,7 @@ float net(vec2 p){
 `
 export const submerged=aquatic+`
 in vec2 screen;
-uniform bool offshore;
+uniform bool offshore,simpleBed;
 uniform float gravity;
 ${rainfall}
 ${spectralSurface}
@@ -495,6 +495,24 @@ void main(){
   float height=bedDepth-depthEye;
   float d=min(2000.,height/max(.001,-ray.y));
   bool bank=false;
+  if(simpleBed){
+    // Keep mapped banks solid. No bed textures, shafts or visibility march
+    // through suspended particles in the shallow, plain interior.
+    bank=mappedBed?bankHit(ray,d):ray.y<0.;
+    d=max(.001,d);
+    float w=max(.0001,d*dot(forward,ray));
+    gl_FragDepth=bank?clamp(.5+.5*(bedProjection.y/w-bedProjection.x),0.,1.):1.;
+    vec3 flatColor=aqua;
+    if(bank){
+      float visible=exp(-d*diveFalloff/max(.05,visibility));
+      flatColor=mix(aqua,floorTint*mix(waterTint,vec3(1.),.39)*(.19+.62*daylight),visible);
+    }else if(ray.y>0.){
+      float direct=smoothstep(.07,.86,ray.y)*exp(-depthEye/max(.1,visibility));
+      flatColor=mix(aqua,mix(waterTint,vec3(1.),.54)*(.17+.87*daylight),direct*min(1.,overheadGain));
+    }
+    color=vec4(diveExposure(flatColor*irradiance),1.);
+    return;
+  }
   if(mappedBed){
     bank=bankHit(ray,d);
   }else if(habitat==5.&&areaId!=3.&&bedKind!=3.){

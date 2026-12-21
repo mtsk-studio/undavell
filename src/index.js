@@ -650,6 +650,6 @@ export {addWater} from './three.js'
 
 export {recipe,stylePatch,oceanLooks,gameLooks,gamePatch,gameLookKey,scenes,waterTypes,conditions,conditionKey,weatherPatch,timePatch,dayTimes} from './catalog.js'
 export {mountControls,inspectScene,waterPatch} from './integration.js'
-export {terrainDepth} from './shore.js'
+export {terrainDepth,shapeBanks} from './shore.js'
 
 export {oceanGLB} from './mesh.js'

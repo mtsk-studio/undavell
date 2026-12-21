@@ -235,10 +235,18 @@ vec3 gameSurface(vec3 shaded,vec2 uv,vec3 v,vec3 normal,float distanceM,
   }
   // Matte low-poly and pixel water reflect through their own angular
   // patches and square flares. Keep wake, contact and atmospheric shading.
+#ifdef UNDAVELL_MATTE
+  const float mirrorWeight=0.;
+#else
   float mirrorWeight=1.-max(gamePixel,gameFacets);
+#endif
   reflected*=mirrorWeight;
   fleck*=mirrorWeight;
+#ifdef UNDAVELL_MATTE
+  vec3 result=filterBody(body,medium);
+#else
   vec3 result=mix(filterBody(body,medium),clamp(shaded,.0,1.),reflected);
+#endif
   result=mix(result,vec3(dot(result,vec3(.24,.64,.12))),.45*grey);
   vec3 pearl=foamTint*mix(lightMix,vec3(1.),.11);
   result=mix(result,pearl,clamp(lines*gameLines,.0,1.));
@@ -282,6 +290,10 @@ vec3 gameSurface(vec3 shaded,vec2 uv,vec3 v,vec3 normal,float distanceM,
     hazeMix*=mix(1.,min(column,3.),min(1.,mist));
   }
   result=mix(result,horizon(.16),min(1.,hazeMix));
+#ifdef UNDAVELL_MATTE
+  return result;
+#else
   return mix(shaded,result,gameStyle);
+#endif
 }
 `

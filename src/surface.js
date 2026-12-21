@@ -75,7 +75,7 @@ const defaults={
   intensity:1,sunSize:1,halo:1,sunColor:'#fff7e9',cloudSpeed:1,cloudScale:1,cloudType:'cumulus',
   storm:0,rain:0,flash:true,cycle:0,stars:.85,skyTop:'#0c50ab',cloudShadow:.5,
   glow:'#22f6e6',emission:.12,steps:5,opacity:1,
-  coral:.62,underwater:true,bedDepth:9,bed:'sand',fish:27,plants:.72,shafts:.8,particles:.5,
+  coral:.62,simpleBed:false,underwater:true,bedDepth:9,bed:'sand',fish:27,plants:.72,shafts:.8,particles:.5,
   visibility:24,waterTint:'#006986',caustics:1,swimSpeed:1.6,rocks:.48,
   ...originals['tropical-cove']
 }

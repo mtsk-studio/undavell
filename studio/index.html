@@ -90,20 +90,26 @@
 <label>Time of day <input id="hourText" aria-label="Exact time, 24 hour" type="text" inputmode="numeric" placeholder="HH:MM" autocomplete="off" maxlength="5" spellcheck="false" title="Enter a time such as 06:24 or 1820"></label>
 <input id="hour" aria-label="Time of day" type="range" min="0" max="1439" step="1">
 <div class="markers"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+<div id="nudgeTime" class="uv-actions" aria-label="Adjust time"><button id="backHour">−1 h</button><button id="backMinute">−1 min</button><button id="nextMinute">+1 min</button><button id="nextHour">+1 h</button></div>
 <label>Time preset<select id="timePreset" aria-label="Time preset"></select></label>
 <label>Weather<select id="skyWeather" aria-label="Day weather"></select></label>
+<output id="skySummary"></output>
 <label>Day duration<select id="daySpeed"><option value="240">Slow · 4 min</option><option value="90" selected>Normal · 90 s</option><option value="30">Fast · 30 s</option><option value="12">Preview · 12 s</option></select></label>
 <label><input type="checkbox" id="autoSky"> Cycle weather through the day</label>
 <button id="runDay" class="pill light">Play full day</button><p id="clockNote"></p></section>
 <div id="cameras" class="floating" hidden>
+<div class="uv-title">Camera views</div>
 <button data-view="default">Scene view <svg><use href="#undo"/></svg></button>
 <button id="tracking" hidden aria-pressed="false" title="Follow the trawler in a 16-second loop. Drag to take control.">Tracking shot <span>16 s</span></button>
 <button data-view="low">Waterline</button>
 <button data-view="high">From above</button>
+<button data-view="detail">Surface detail</button>
 <button data-view="shore" hidden>Shoreline</button>
 <button data-view="sun">Facing the sun</button>
 <button data-view="drone">Drone view</button>
 <label id="droneLabel">Drone height <output id="heightText">3.5 m</output><input type="range" aria-label="Drone height" id="drone" min="0" max="100" value="0"></label>
+<label id="lensControl">Field of view <output id="lensReadout"></output><input aria-label="Camera field of view" id="lensAngle" type="range" min="27" max="76" step="1"></label>
+<div class="uv-actions" id="cameraBookmark"><button id="rememberCamera" title="Store this angle for this scene until you close the page">Save view</button><button id="recallCamera" disabled>Recall view</button></div>
 <button id="sail" hidden>Run sea trial</button>
 <button id="capture">Save image <svg><use href="#download"/></svg></button>
 </div>
@@ -176,12 +182,18 @@
 <dialog id="code" aria-labelledby="exportTitle" class="floating">
 <div class="row"><h2 id="exportTitle">Export scene</h2><button id="closeCode" aria-label="Close code"><svg><use href="#close"/></svg></button></div>
 <label class="modeLabel">Include<select id="exportMode"></select></label>
+<label id="interiorRow" class="modeLabel">Water interior<select id="exportInterior"><option value="full">Full dive</option><option value="simple">Simple floor</option><option value="off">Surface only</option></select></label>
 <p id="explain"></p>
 <div id="warning" hidden><strong id="warnTitle">Water only</strong><p id="warnBody"></p><button id="ack">Continue with water only</button></div>
 <div id="ready">
 <p id="helper"></p>
 <div class="tabs" id="formats"><button aria-pressed="true">JavaScript</button><button aria-pressed="false">JSON</button></div>
 <label id="liveRow" hidden><input id="liveTune" type="checkbox"> Show live controls in my project</label>
+<button id="saveBrief" class="pill light" hidden>Save AI brief</button>
+<section id="blenderExport" hidden aria-label="Blender snapshot">
+<p id="sceneInfo" role="status"></p>
+<button id="saveSceneGLB" class="pill light"><svg><use href="#download"/></svg>Save scene GLB</button>
+</section>
 <section id="mapExport" hidden aria-label="Water texture maps">
   <fieldset id="mapFields">
     <div class="map-view">

@@ -88,4 +88,13 @@ assert.equal(options.style, 'fantasy')
 assert.equal(options.weather, 'storm')
 assert.equal(typeof water.addWater, 'function')
 assert.equal(typeof packedBake.waterMaps, 'function')
+for (const mod of [source, full, water]) {
+  const simple = mod.recipe('falls', 'anime', 'day', { simpleBed:true, bedDepth:2 })
+  assert.equal(mod.waterPatch(JSON.stringify(simple), 'scene').simpleBed, true)
+  const banks = mod.shapeBanks({ width:3, height:2, bounds:[0,0,2,1], data:[0,2,2,0,2,2] }, 1)
+  assert.deepEqual(banks.data, [0,0,2,0,0,2])
+}
+for (const control of ['exportInterior', 'lensAngle', 'saveBrief', 'saveSceneGLB']) {
+  assert.ok(html.includes('id="' + control + '"'), control)
+}
 console.log('Checked the standalone Studio, schema, exports and', total, 'recipes in both bundles')

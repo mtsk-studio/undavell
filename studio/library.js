@@ -146,6 +146,7 @@ export function library(sea,api){
       swimSpeed:cfg.swimSpeed,impact:cfg.impact,splashCrown:cfg.splashCrown,
       splashCohesion:cfg.splashCohesion,splashSize:cfg.splashSize,splashPigment:cfg.splashPigment,windResponse:cfg.windResponse,
       rainImpact:cfg.rainImpact,rainSize:cfg.rainSize,rainStreaks:cfg.rainStreaks,lightning:cfg.lightning,flash:cfg.flash,...sky}
+    if(cfg.area!=='tank'&&destination!=='tank')Object.assign(keep,{underwater:cfg.underwater,simpleBed:cfg.simpleBed,crossing:cfg.crossing})
     const defaults=recipe(cfg.scene,cfg.style,palette)
     if(cfg.density!==defaults.density)keep.density=cfg.density
     // Transfer hand-edited finish settings without overwriting the distinct
@@ -360,6 +361,8 @@ export function library(sea,api){
     if($('day').hidden)return
     if(!scrubFrame)slider.value=live.hour<0?720:Math.round(live.hour*60)%1440
     if(document.activeElement!==$('skyWeather'))$('skyWeather').value=live.weather
+    const summary='Sun '+Math.round(live.sun)+'°   ·   Clouds '+Math.round(live.clouds*100)+'%   ·   Rain '+Math.round(live.rain*100)+'%'
+    if($('skySummary').textContent!==summary)$('skySummary').textContent=summary
     $('autoSky').checked=cfg.weatherCycle
     $('runDay').textContent=cfg.cycle?'Stop day cycle':'Play full day'
     $('clockNote').textContent=editor.getAttribute('aria-invalid')==='true'?'Enter a time between 00:00 and 23:59.':
@@ -441,6 +444,14 @@ export function library(sea,api){
     if(timeEdited)commitTime()
     editor.removeAttribute('aria-invalid')
     clockRefresh()
+  }
+  for(const [key,delta] of [['backHour',-60],['backMinute',-1],['nextMinute',1],['nextHour',60]]){
+    $(key).onclick=()=>{
+      if(scrubFrame){cancelAnimationFrame(scrubFrame);scrub()}
+      const h=sea.conditions.hour
+      const minute=Math.round((h<0?12:h)*60)
+      applyClock({hour:((minute+1440+delta)%1440)/60,cycle:0})
+    }
   }
   $('skyWeather').onchange=()=>setWeather($('skyWeather').value)
   $('autoSky').onchange=()=>applyClock({weatherCycle:$('autoSky').checked,weather:sea.conditions.weather})

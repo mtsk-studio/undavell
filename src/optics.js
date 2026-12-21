@@ -56,6 +56,13 @@ uniform float halo,sunSize,intensity,styleId,emission,steps,opacity;
 uniform float gameLines,gameScale;
 uniform float gameCells,gameFacets,gamePixel,gameSparkle,gameFoam,gameDepth;
 uniform vec3 gameTint;
+#ifdef UNDAVELL_INK_ONLY
+#define ink 1.
+#define gameStyle 0.
+#elif defined(UNDAVELL_GAME_ONLY)
+#define ink 0.
+#define gameStyle 1.
+#endif
 vec2 gameSeed(vec2 cell){
   vec2 n=fract(mat2(.32719,.71981,.63713,.21337)*cell);
   n+=dot(n,vec2(n.y+13.23,n.x+27.34));
@@ -637,13 +644,22 @@ void main(){
   gl_Position=project(pos);
 }
 `
-// Two independent program bits. Stay on the ripple path through zero
+// Stay on the ripple path through zero
 // for animated tracks, so a looping curve never forces a new compile.
 export function surfaceFeatures(s){
+  // Coast, tank and inland scenes benefit more from sharing a program
+  // across styles than from compiling an extra endpoint for every preset.
   if(s.scene!=='ocean'||s.area==='tank')return 0
   const ripples=s.crossRipples>0||s.timeline?.tracks.some(k=>k.key==='crossRipples'&&!k.muted)
   const deck=s.cloudHeight>0&&s.mode!=='plain'&&s.mode!=='inherit'&&(s.mode!=='current'||s.studioLight)
-  return (ripples?1:0)+(deck?2:0)
+  // Constant finish endpoints let the driver remove unused optical paths.
+  // Stay on the general shader during blends or animated finish edits.
+  let paint=0
+  if(!s.timeline?.tracks.some(k=>!k.muted&&['ink','gameStyle','gameFacets','gamePixel'].includes(k.key))){
+    if(s.ink===1&&s.gameStyle===0)paint=4
+    if(s.gameStyle===1&&s.ink===0)paint=(s.gameFacets===1||s.gamePixel===1)?16:8
+  }
+  return paint+(ripples?1:0)+(deck?2:0)
 }
 export const waterVertex=waveSurface+waterGrid
 const deckVertex=waveSurface+'\n#define UNDAVELL_DECK\n'+shadowSource+waterGrid
@@ -1218,7 +1234,8 @@ void main(){
 export function waterShader(high,facets=false,zones=false,offshore=true,ramped=false,features=0){
   // Specialize the natural endpoint so the compiler can remove the
   // alternative artistic glint calculation when it cannot contribute.
-  const flags=(features&1?'\n#define UNDAVELL_CROSS_RIPPLES':'')+(features&2?'\n#define UNDAVELL_DECK':'')+
+  const flags=(features&4?'\n#define UNDAVELL_INK_ONLY':features&24?'\n#define UNDAVELL_GAME_ONLY':'')+
+    (features&16?'\n#define UNDAVELL_MATTE':'')+(features&1?'\n#define UNDAVELL_CROSS_RIPPLES':'')+(features&2?'\n#define UNDAVELL_DECK':'')+
     (high?'\n#define UNDAVELL_RESOLVE_GLINTS':'')+(facets?'\n#define UNDAVELL_FACET_LIGHT':'')+
     (zones?'\n#define UNDAVELL_ZONES':'')+(offshore?'\n#define UNDAVELL_OPEN_SEA':'')
   // Remove the palette code altogether for scenes using only shoal/deep.

@@ -318,3 +318,22 @@ Under **Surface**, start with Automatic and watch the FPS readout while moving. 
 Automatic starts at Balanced and can reduce canvas detail under load. Ultra increases mesh and image detail over High while keeping the same FFT size. **Render resolution** (`renderScale`, 50–150%) and **Frame rate** (`frameRate`, `'auto'`, `'30'`, `'60'` or `'native'`) apply to standalone playback. Three.js owns its drawing buffer and render loop.
 
 Both renderers support **Mirror resolution** (`reflectionScale`, 25–150%). Lower it first for expensive reflections. Try Standard waves if FFT takes too much CPU time. The standalone canvas caps at 8.29 MP and the mirror at 4.19 MP, subject to device limits. Actual frame rates depend on hardware and scene complexity.
+
+## Surface, collisions and export
+
+In **Customize → Surface** or **Dive**, set **Water interior**. Full dive retains detailed underwater effects. Simple floor keeps a tinted interior and depth limit with no marine meshes or suspended particles. Set Bed depth to a short distance for a shallow swim. Surface only disables diving while keeping waves, wakes and floating objects. These options skip runtime work. The downloaded module still supports all three. The glass tank uses its own walls and aquarium switch.
+
+In **Shore**, paint zero depth for dry land. Widen dry bank adds a margin roughly one grid interval wide. Soften shallows tapers the wet side across roughly three intervals. Both operate on your existing map and support Undo. A dry shape smaller than a grid cell may need a tighter map. Changing Shore damping and Shore range adjusts the wave response in the shallows.
+
+Use **Camera → Save view** to keep one angle per scene for this session. **Recall** returns to it. **Field of view** changes the lens. The drone height slider follows the scene's height range. The clock buttons step one minute or one hour, including across midnight. Preview volume affects only the Studio sound mix. Enable it from the speaker.
+
+### Which file do I need?
+
+- JavaScript creates a canvas. Download undavell.js and run the snippet in a browser module over HTTP.
+- Three.js adds water to an existing world. Put the update call inside your loop. Show live controls includes a settings panel for this integration.
+- Embed gives an iframe for the matching playable HTML. Keep its file name and relative path, or change src.
+- JSON is the editable settings file. It carries water configuration, painted depth, zones and timeline. Use Studio projects for saved camera and editor state.
+- AI provides a local text handoff with setup and verification steps. Save the brief and settings JSON together.
+- GLB is an Open Sea patch. Choose a still or a short morph animation. Maps writes normal, displacement, foam, flow and depth data for material authoring. Use non-color data and the included scale information.
+- Blender gives a separate GLB still in all six scenes. Pick Complete scene to include eligible scenery and boats. Import via File → Import → glTF 2.0 and switch to Material Preview. Select the imported camera for framing. This is a finite editable approximation in metres. The top surface uses sampled heights and UVs. Terrain, foliage and waterfall sheets are simplified. The snapshot excludes the live sky, reflections, foam, wildlife, underwater decoration, sound and simulation. Build lighting and transparent materials in Blender. Use playable HTML for the live look.
+- Water interior in Export is a temporary override for web output. Close Export to restore the Studio setting. Save JSON writes settings. Copy code copies the current snippet. Save undavell.js provides the runtime. Save playable HTML packs a standalone example. Use Copy credit to get the commercial credit line and see the license for the terms.

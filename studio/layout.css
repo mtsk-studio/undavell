@@ -50,3 +50,59 @@ body.panel-docked.narrow-preview:has(#panel:not([hidden])) #swim{bottom:calc(var
     background:#b5f6ed;color:#073b42;font:600 14px "Segoe UI",sans-serif;height:37px;padding:3px 8px;cursor:pointer}
   body.panel-docked #panel .foot{padding-top:3px}
 }
+
+/* Shared inspector and preview controls */
+#panel,#day,#cameras,#code{--focus:#8bf0db;--edge:#b5e9ec28;--soft:#abd6de12}
+#panel #tabs{gap:3px;padding:5px;border:1px solid var(--edge);border-radius:14px;background:#031927a6}
+#panel #tabs button{color:#bcd4df;transition:color .13s,background-color .13s}
+#panel #tabs button:hover,#cameras button:hover,#formats button:hover{color:white;background:var(--soft)}
+#panel #tabs button[aria-pressed=true],#formats button[aria-pressed=true]{color:#062934;background:#a8f3e4;font-weight:650}
+#fields h3,.uv-title{font-weight:650;font-size:12px;color:var(--focus);letter-spacing:.02em}
+#fields .uv-choice,#lensControl{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#fields .uv-choice{border-radius:10px;padding:8px 11px;border:1px solid var(--edge);background:var(--soft);font-size:13px}
+#fields .uv-choice select{max-width:145px;border-radius:8px;padding:7px 8px;color:#e6faff;background:#103346;border:1px solid var(--edge)}
+#fields .uv-choice input{flex:1 1 40%;max-width:46%;min-width:45px;margin:0 10px;accent-color:var(--focus)}
+#fields .uv-choice output{font-variant-numeric:tabular-nums;color:var(--focus);min-width:36px;text-align:right}
+#fields .uv-choice+small{margin-top:-9px}
+#fields .parameter:focus-within{background:#94f4dd0a;border-radius:9px}
+.uv-actions{display:flex;gap:6px}
+.uv-actions button,#cameras .uv-actions button{flex:1;min-width:0;border:1px solid var(--edge);font-size:12px;font-weight:600;background:var(--soft);border-radius:9px;min-height:34px;padding:0 5px;justify-content:center}
+.uv-actions button:disabled{opacity:.48}
+#day,#code,#cameras{background:#071f2ff7;border:1px solid #b9ebfd38;box-shadow:0 14px 42px #0315214a}
+#cameras{width:min(280px,92vw);padding:12px}
+#cameras button{min-height:36px;font-size:13px}
+#cameras #droneLabel,#lensControl{margin:6px 0 0;padding:10px 10px 3px;font-size:13px;border-top:1px solid var(--edge)}
+#lensReadout,#skySummary{color:var(--focus);font-variant-numeric:tabular-nums}
+#lensAngle{width:100%;accent-color:var(--focus);margin:0;cursor:pointer;height:20px}
+#cameraBookmark{margin:10px 0}
+#cameras .uv-title{padding:5px 10px 9px;border-bottom:1px solid var(--edge);margin-bottom:5px}
+#day #nudgeTime{margin:12px 0}
+#day #nudgeTime button:hover{background-color:#a8f3e429}
+#skySummary{display:block;font-size:12px;background:#67d8ca10;border-radius:9px;padding:9px 10px;margin:10px 0}
+#code{width:min(482px,94vw)}
+#code #formats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:5px}
+#code #formats button{font-size:12px;line-height:1.1;transition:none}
+#code #helper{line-height:1.45}
+#code .modeLabel select{max-width:66%}
+#code pre{border:1px solid var(--edge);background:#031724;line-height:1.5}
+#saveBrief{width:100%;margin-top:10px}
+#saveLinks{gap:8px}
+#saveLinks button{background:var(--soft);border:1px solid var(--edge);border-radius:9px;flex:1;padding:6px;min-height:38px}
+.picker .rail{display:inline-flex;gap:3px;align-items:center;max-width:calc(100vw - 2 * var(--pad));background:#041e30d9;border:1px solid #bbeafa4a;border-radius:16px;padding:4px;box-shadow:0 3px 18px #00142520}
+.picker .rail button,.picker .rail #gameLook{border:0;box-shadow:none;border-radius:11px;background-color:transparent;min-height:36px;height:36px;font-size:13px;color:#edfaff}
+.picker .rail #waterKind{background-color:#9fefe7;color:#062d38;font-weight:650}
+.picker .rail #gameLook,.picker .rail button:hover{background-color:#ffffff14}
+.picker .rail #gameLook{cursor:pointer}
+.picker .rail #waterKind:hover{background-color:#c4fff6}
+@media(max-width:550px){
+  .picker .rail button,.picker .rail #gameLook{font-size:12px;padding-inline:8px}
+  .picker .rail button{gap:7px}
+  #code{padding:16px}
+  #code #formats button{font-size:11px}
+  #day{padding:15px}
+  #cameras{max-height:calc(100dvh - 134px)}
+}
+@media(max-width:359px){
+  .picker .rail{flex-wrap:wrap}
+  .picker .rail button,.picker .rail #gameLook{font-size:11px;padding-inline:6px}
+}

@@ -9,6 +9,7 @@ import {advance,makeBody,drops,prop} from './dynamics.js'
 import {rampUniforms,rampPath,rampRow,rampResolution} from './ramp.js'
 import {trailMap,wakeTrails} from './trails.js'
 import {zoneUniforms,zonesInView,flowAt} from './zones.js'
+import {terrainDepth} from './shore.js'
 import {inside,climate,resolve,sample,spectrum,waveChange,rad} from './surface.js'
 import {shoreline,copyDepthMap,depthAt,bedDepthAt,depthUniforms,paintGrid} from './bathymetry.js'
 import {surfaceMap,windMap,coastline,sailboat} from './world.js'
@@ -104,6 +105,7 @@ export function addWater(T,scene,options={}){
     trailVersion=version
     return trailTexture
   }
+  let priorBed=null
   let seaBand
   let depthGrid=null,depthTexture=null
   const wet=(x,z)=>inside(live,x,z)&&depthAt(live,depthGrid,x,z)>0
@@ -488,18 +490,21 @@ export function addWater(T,scene,options={}){
       rain.visible=drops
       rain.geometry.setDrawRange(800,shaders.rainSide(live.quality)**2)
     }
-    if(dive&&!silt)silt=points(1600,marine.seaLifeVertex,marine.seaLifeFragment,{species:{value:3}})
+    if(dive&&!live.simpleBed&&live.particles>0&&!silt)silt=points(1600,marine.seaLifeVertex,marine.seaLifeFragment,{species:{value:3}})
     if(silt){
-      silt.visible=dive&&live.particles>0
+      silt.visible=dive&&!live.simpleBed&&live.particles>0
       silt.geometry.setDrawRange(0,Math.round(live.particles*1600))
     }
   }
   function marineScene(dive){
     const bounded=live.area==='tank'&&live.tankLife
-    if((bounded||dive)&&!underwater){
+    if(dive&&!underwater){
       underwater=make(skyGeo.clone(),shaders.skyVertex,marine.submerged)
       underwater.material.depthWrite=false
       underwater.renderOrder=-990
+    }
+    const detailed=bounded||dive&&!live.simpleBed
+    if(detailed&&!school.length){
       for(const species of [0,1,2,4,5]){
         const data=marine.marineMesh(species)
         const g=new T.InstancedBufferGeometry()
@@ -512,11 +517,13 @@ export function addWater(T,scene,options={}){
     }
     if(underwater){
       underwater.visible=dive
-      underwater.material.depthWrite=!!uniforms.mappedBed.value
+      underwater.material.depthWrite=live.simpleBed||!!uniforms.mappedBed.value
+    }
+    if(school.length){
       school.forEach((node,i)=>{
         const count=[live.fish,live.plants&&live.bed!=='abyss'?(bounded?121:484):0,live.rocks&&live.bed!=='abyss'?(bounded?64:256):0,
           bounded&&live.bed!=='abyss'?1:0,bounded&&live.coral&&live.bed!=='abyss'?18:0][i]
-        node.visible=(dive||bounded)&&!!count
+        node.visible=detailed&&!!count
         node.geometry.instanceCount=count
       })
     }
@@ -813,6 +820,33 @@ export function addWater(T,scene,options={}){
     addTrail:trails.add,
     clearTrails:trails.clear,
     setDepthMap,
+    setColliders(ground,options={}){
+      if(disposed)throw Error('Surface disposed')
+      if(ground===null){
+        if(priorBed&&settings.depthPaint===priorBed.map)this.set(priorBed.settings)
+        priorBed=null
+        return null
+      }
+      if(ground===scene)throw TypeError('Select just the solid terrain group')
+      if(settings.area==='tank')throw RangeError('Terrain banks require an open surface')
+      // Leave wet samples beyond the last rock. A tightly fitted bounding box
+      // would truncate the transition and ignore clearance on the outer faces.
+      const {edgeWidth=.7,clearance=0}=options
+      let {bounds}=options
+      if(bounds===undefined&&ground?.isObject3D){
+        ground.updateWorldMatrix(true,true)
+        const {min,max}=new T.Box3().setFromObject(ground)
+        const border=edgeWidth+clearance
+        bounds=[min.x-border,min.z-border,max.x+border,max.z+border]
+      }
+      const map=terrainDepth(T,ground,{maxDepth:Math.max(settings.depth,settings.bedDepth),
+        fillDepth:Math.min(settings.depth,options.maxDepth??settings.depth),...options,bounds,edgeWidth,clearance})
+      const original=priorBed&&priorBed.map===settings.depthPaint?priorBed.settings:
+        {depthPaint:settings.depthPaint,bedFollowsDepth:settings.bedFollowsDepth}
+      this.set({depthPaint:map,bedFollowsDepth:true})
+      priorBed={settings:original,map:settings.depthPaint}
+      return map
+    },
     flowAt:(x,z)=>flowAt(live,x,z),
     depthAt:(x,z)=>depthAt(live,depthGrid,x,z),
     bedDepthAt:floorAt,
@@ -892,7 +926,7 @@ export function addWater(T,scene,options={}){
       trailTexture=null
       if(uniforms.trailTexture)uniforms.trailTexture.value=null
       depthTexture?.dispose()
-      depthTexture=depthGrid=null
+      depthTexture=depthGrid=priorBed=null
       if(uniforms.depthField)uniforms.depthField.value=null
       map.dispose()
       shadowCaster?.material.dispose()

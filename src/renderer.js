@@ -505,12 +505,9 @@ export function renderer(canvas){
       }
     }
     function marinePass(state,bodies,diving){
-      marineWorld??={
-        water:program(shaders.skyVertex,marine.submerged),
-        life:program(marine.seaLifeVertex,marine.seaLifeFragment),
-        meshes:[0,1,2].map(k=>upload(marine.marineMesh(k)))
-      }
-      const {life,meshes,water}=marineWorld
+      marineWorld??={meshes:[]}
+      if(diving)marineWorld.water??=program(shaders.skyVertex,marine.submerged)
+      const {meshes,water}=marineWorld
       const bounded=state.tankLife&&state.areaId===3
       if(diving){
         g.clear(g.DEPTH_BUFFER_BIT)
@@ -526,7 +523,9 @@ export function renderer(canvas){
         g.depthFunc(g.LESS)
         g.enable(g.DEPTH_TEST)
         propsPass(state,bodies)
+        if(state.simpleBed)return
       }
+      const life=marineWorld.life??=program(marine.seaLifeVertex,marine.seaLifeFragment)
       if(state.bed!=='abyss'){
         if(bounded){
           meshes[4]??=upload(marine.marineMesh(4))
@@ -538,10 +537,10 @@ export function renderer(canvas){
             meshes[5](18)
           }
         }
-        if(state.rocks){life({...state,species:2});meshes[2](bounded?64:256)}
-        if(state.plants){life({...state,species:1});meshes[1](bounded?121:484)}
+        if(state.rocks){life({...state,species:2});(meshes[2]??=upload(marine.marineMesh(2)))(bounded?64:256)}
+        if(state.plants){life({...state,species:1});(meshes[1]??=upload(marine.marineMesh(1)))(bounded?121:484)}
       }
-      if(state.fish){life({...state,species:0});meshes[0](state.fish)}
+      if(state.fish){life({...state,species:0});(meshes[0]??=upload(marine.marineMesh(0)))(state.fish)}
       if(diving&&state.particles){
         g.bindVertexArray(null)
         g.enable(g.BLEND)

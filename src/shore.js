@@ -97,5 +97,42 @@ export function terrainDepth(T,ground,options={}){
   ground.traverseVisible(bake)
   if(!touched)throw RangeError('No ground covered the selected area. Check the bounds and resolution.')
   for(let i=0;i<data.length;i++)if(data[i]===Infinity)data[i]=fillDepth
-  return normalizePaint({width,height,bounds:[left,near,right,far],data})
+  return shapeBanks({width,height,bounds:[left,near,right,far],data},options.clearance,options.edgeWidth)
+}
+
+// Two passes over the static map. Distances are in metres even on a
+// rectangular grid. Never deepen an existing shoal or mutate its samples.
+export function shapeBanks(source,clearance=0,edgeWidth=0){
+  const base=normalizePaint(source)
+  if(!base)throw TypeError('Supply a painted depth map')
+  if(![clearance,edgeWidth].every(n=>Number.isFinite(n)&&n>=0&&n<=1000))
+    throw RangeError('Bank distances must be between 0 and 1000 metres')
+  if(clearance===0&&edgeWidth===0)return base
+  const {width:w,height:h,bounds:b}=base
+  const dx=(b[2]-b[0])/(w-1),dz=(b[3]-b[1])/(h-1),diagonal=Math.hypot(dx,dz)
+  const data=new Float32Array(base.data),distance=new Float32Array(data.length)
+  for(let i=0;i<data.length;i++)distance[i]=data[i]===0?0:Infinity
+  for(const step of [1,-1]){
+    for(let i=step>0?0:data.length-1;i>=0&&i<data.length;i+=step){
+      const x=i%w,j=i-w*step
+      const back=x-step>=0&&x-step<w,next=x+step>=0&&x+step<w
+      let d=distance[i]
+      if(back)d=Math.min(d,distance[i-step]+dx)
+      if(j>=0&&j<data.length){
+        d=Math.min(d,distance[j]+dz)
+        if(back)d=Math.min(d,distance[j-step]+diagonal)
+        if(next)d=Math.min(d,distance[j+step]+diagonal)
+      }
+      distance[i]=d
+    }
+  }
+  for(let i=0;i<data.length;i++){
+    const d=distance[i]-clearance
+    if(d<=1e-6)data[i]=0
+    else if(d<edgeWidth){
+      const u=d/edgeWidth
+      data[i]*=u*u*(3-2*u)
+    }
+  }
+  return normalizePaint({width:w,height:h,bounds:b,data})
 }

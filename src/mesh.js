@@ -214,7 +214,7 @@ export function gridSampler({waves,phase,drift,crestShape,fft},segments,step,lef
 }
 
 // GLB 2.0 uses little-endian words and a UTF-8 JSON chunk padded with spaces.
-function binaryScene(doc,parts,length){
+export function binaryScene(doc,parts,length){
   const json=new TextEncoder().encode(JSON.stringify(doc))
   const jsonSize=(json.length+3)&~3
   const bytes=new Uint8Array(28+jsonSize+length)
