@@ -23,6 +23,16 @@
 <body>
 <canvas id="ocean" tabindex="0" aria-label="Interactive sea. Drag or use arrow keys to look around, scroll to zoom, click the water to make ripples. Press Space to pause."></canvas>
 <div class="shade"></div>
+<div id="loading">
+  <button id="mercuryMark" type="button" aria-label="Ripple the Undavell logo" title="Ripple the Undavell logo">
+    <img src="/studio/mercury.webp" width="288" height="216" alt="" draggable="false" fetchpriority="high">
+  </button>
+  <div class="loadingName">Undavell</div>
+  <div class="loadingState" role="status">
+    <progress aria-labelledby="loadingText"></progress>
+    <span id="loadingText">Preparing water…</span>
+  </div>
+</div>
 <svg aria-hidden="true" width="0" height="0" style="position:absolute">
 <defs>
 <symbol id="pause" viewBox="0 0 24 24"><path d="M7 5v14M17 5v14" stroke-width="4"/></symbol>
@@ -236,7 +246,6 @@
 <div class="credit"><a href="https://github.com/mtsk-studio/undavell/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Commercial projects require credit</a><button id="copyCredit" type="button">Copy credit</button></div>
 <div id="saveLinks" class="row"><button id="downloadJS">Save undavell.js</button><button id="downloadHTML">Save playable HTML</button></div>
 </div></dialog>
-<div id="loading" role="status">Preparing the water…</div>
 <script type="module" src="/studio/studio.js"></script>
 </body>
 </html>

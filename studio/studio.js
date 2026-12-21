@@ -1,3 +1,4 @@
+import {installMercury} from '/studio/mercury.js'
 import {sectionInspector} from '/studio/section-inspector.js'
 import {rampEditor} from '/studio/ramp-editor.js'
 import {studioLayout,sectionMenu} from '/studio/layout.js'
@@ -1378,9 +1379,21 @@ function studio(){
     if(target==='Mix'&&options.get('compare')==='1')$('openComparison').click()
   }
   sea.render()
+  const mark=$('mercuryMark')
+  const image=mark.querySelector('img')
+  const showMark=()=>document.querySelector('.brand svg')?.replaceWith(mark)
+  if(image.naturalWidth)showMark()
+  else image.addEventListener('load',showMark,{once:true})
   $('loading').hidden=true
 }
-try{studio()}catch(e){
-  $('loading').textContent='Unable to render water. '+e.message
-  console.error(e)
+function bootStudio(){
+  try{studio()}catch(e){
+    $('gallery').close()
+    $('loading').querySelector('progress').hidden=true
+    $('loadingText').textContent='Unable to render water. '+e.message
+    console.error(e)
+  }
 }
+// Give the browser a paint before synchronous shader compilation.
+requestAnimationFrame(()=>setTimeout(bootStudio,0))
+installMercury($('mercuryMark'))

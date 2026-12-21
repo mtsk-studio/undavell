@@ -12,9 +12,13 @@ const html = await text('Undavell.html')
 const schema = JSON.parse(await text('undavell.schema.json'))
 assert.ok(html.includes(await text('undavell.js')))
 assert.match(html, /id="mapJobSource"/)
+assert.match(html, /id="mercuryMark"[^>]*>\s*<img src="data:image\/webp;base64,/)
+assert.match(html, /<progress aria-labelledby="loadingText">/)
 assert.doesNotMatch(html, /(?:src|href)="\/(?:studio|src)\//)
 for (const file of ['undavell.js', 'undavell-water.js', 'undavell-bake.js']) {
-  assert.match(await text(file), /^\/\*! Undavell by MTSK Studio/)
+  const code = await text(file)
+  assert.match(code, /^\/\*! Undavell by MTSK Studio/)
+  assert.doesNotMatch(code, /installMercury|mercuryMark/)
 }
 for (const [original, bundled] of [[source, full], [source, water], [bake, packedBake]]) {
   assert.deepEqual(Object.keys(bundled), Object.keys(original))
