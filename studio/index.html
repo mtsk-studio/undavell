@@ -93,10 +93,10 @@
 <button id="capture">Save image <svg><use href="#download"/></svg></button>
 </div>
 <section class="picker" aria-label="Scene and water">
-<button id="catalog" class="glass pill"><svg><use href="#grid"/></svg>Water library</button>
+<button id="catalog" aria-haspopup="dialog" aria-controls="gallery" class="glass pill"><svg><use href="#grid"/></svg>Water library</button>
 <button id="drive" class="glass" title="Drive boat (B)" aria-controls="helm" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 2v8m0 4v8M2 12h8m4 0h8M5 5l5.6 5.6m2.8 2.8L19 19M5 19l5.6-5.6m2.8-2.8L19 5"/></svg>Drive boat</button>
 <h1 aria-live="polite"><button id="name" aria-haspopup="dialog" aria-controls="gallery" title="Choose a scene">Tropical cove</button></h1>
-<div class="rail"><button id="waterKind" class="pill glass">Real-world</button><select id="gameLook" hidden class="glass" aria-label="Game look"></select><button id="conditionsBtn" class="pill glass" title="Weather conditions">Clear</button></div>
+<div class="rail"><button id="waterKind" aria-haspopup="dialog" aria-controls="gallery" title="Choose a water type" class="pill glass">Real-world</button><select id="gameLook" hidden class="glass" aria-label="Game look"></select><button id="conditionsBtn" aria-haspopup="dialog" aria-controls="gallery" class="pill glass" title="Choose weather">Clear</button></div>
 </section>
 <div id="swim" class="glass" hidden><output id="metres"></output><button data-swim="up" aria-label="Rise" title="Rise (E)">↑</button><button data-swim="down" aria-label="Descend" title="Descend (Q)">↓</button><button data-swim="forward">Swim</button></div>
 <div class="hint"><svg><use href="#mouse"/></svg>Drag to look around <span></span> Click for ripples</div>
@@ -152,7 +152,7 @@
 <input type="file" id="loadSettings" accept=".json,application/json" hidden>
 </dialog>
 <dialog id="gallery" aria-labelledby="galleryTitle" class="floating">
-<div class="row"><h2 id="galleryTitle">Water library</h2><button id="closeGallery" aria-label="Close library"><svg><use href="#close"/></svg></button></div>
+<div class="row"><h2 id="galleryTitle">Water library</h2><button id="closeGallery" aria-label="Close picker"><svg><use href="#close"/></svg></button></div>
 <div id="stages" class="tabs"></div>
 <div id="variants" role="group" aria-label="Game looks" hidden></div>
 <div id="tiles"></div>

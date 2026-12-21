@@ -59,6 +59,7 @@ export function library(sea,api){
   gameMenu.onchange=()=>applyGame(gameMenu.value)
   const extraNames={atlantic:'Atlantic daylight',passage:'Silver passage',swell:'Ocean swell',toon:'Toon surf'}
   const names=['Water type','Scene','Weather']
+  const prompts=['Choose a water type','Choose a scene','Choose weather']
   const builtins=$('builtins')
   make('option',builtins,'Choose a preset…').disabled=true
   for(const [id,label] of Object.entries(extraNames))make('option',builtins,label).value=id
@@ -116,7 +117,7 @@ export function library(sea,api){
   $('keepMotion').onchange=()=>{
     const control=$('fields').querySelector('[name=keepMotion]')
     if(control)control.checked=locked()
-    show(stage)
+    show(stage,$('stages').hidden)
     $('keepMotion').focus()
   }
   function studioLight(s){
@@ -154,7 +155,7 @@ export function library(sea,api){
     }
     return keep
   }
-  function chooseType(style,look){
+  function chooseType(style,look,direct=false){
     const current=sea.settings
     if(look&&(current.scene!=='ocean'||current.area==='tank')){
       apply('ocean',style,palette,true,look,sceneOptions(style))
@@ -164,7 +165,7 @@ export function library(sea,api){
       refresh()
       title()
     }
-    if(look){if(lib.open)lib.close()}
+    if(look||direct){if(lib.open)lib.close()}
     else show(1)
   }
   $('stages').onkeydown=event=>{
@@ -174,18 +175,22 @@ export function library(sea,api){
     event.preventDefault()
     show(next[event.key])
   }
-  function show(which){
+  // Only the library and first visit guide users through all three steps.
+  // The labels on the preview edit one choice and return to the same view.
+  function show(which,direct=false){
     const current=sea.settings
     const tank=current.area==='tank'
     if(tank&&which===2)which=1
     stage=which
+    $('galleryTitle').textContent=direct?prompts[which]:'Water library'
+    $('stages').hidden=direct
     const live=sea.conditions
     const openSea=current.scene==='ocean'&&current.area!=='tank'
     const jobs=[]
     const token=++generation
     tiles.replaceChildren()
     variants.replaceChildren()
-    variants.hidden=which!==1||current.style!=='game'
+    variants.hidden=direct||which!==1||current.style!=='game'
     if(!variants.hidden){
       const key=gameLookKey(current)
       for(const [id,label] of Object.entries(gameNames)){
@@ -197,7 +202,7 @@ export function library(sea,api){
       }
     }
     $('stages').replaceChildren()
-    names.slice(0,tank?2:3).forEach((name,i)=>{
+    if(!direct)names.slice(0,tank?2:3).forEach((name,i)=>{
       const b=make('button',$('stages'),(i+1)+'  '+name)
       b.setAttribute('aria-pressed',String(i===which))
       b.onclick=()=>show(i)
@@ -227,12 +232,16 @@ export function library(sea,api){
       }else jobs.push({settings,frame,key,enabled})
     }
     if(which===0){
-      // A common frame makes the types comparable from any starting scene.
+      // The guided picker compares types in Open Sea. A direct edit
+      // previews the result in the user's existing scene and weather.
       for(const [id,[,label,hint]] of Object.entries(waterTypes)){
-        const config=openSea&&current.area==='infinite'
-          ?id===current.style&&!activeLook?current:{...current,...previewStyle(id)}
+        const config=direct||openSea&&current.area==='infinite'
+          ?id===current.style&&(direct||!activeLook)?current:{...current,...previewStyle(id)}
           :recipe('ocean',id,palette,sceneOptions(id))
-        card(label,hint,id===current.style,config,()=>chooseType(id))
+        card(label,hint,id===current.style,config,()=>{
+          if(direct&&id===current.style)lib.close()
+          else chooseType(id,undefined,direct)
+        })
       }
     }else if(which===1){
       const style=current.style,options=sceneOptions(style)
@@ -241,7 +250,7 @@ export function library(sea,api){
         const config=selected?current:recipe(id,style,palette,options)
         card(label,'',selected,config,()=>{
           if(!selected)apply(id,style,palette,true,undefined,sceneOptions(style))
-          if(id==='tank')lib.close()
+          if(direct||id==='tank')lib.close()
           else show(2)
         })
       }
@@ -252,7 +261,7 @@ export function library(sea,api){
         const config={...current,...patch,...studioLight(current)}
         const thunder=config.scene==='ocean'&&config.style==='fantasy'&&id==='storm'&&config.land
         card(weatherLabels[id],thunder?'Thunder Strait · strong swells':weatherNotes[id],id===live.weather,config,()=>{
-          setWeather(id)
+          if(!direct||id!==current.weather||current.weatherCycle||current.timeline?.enabled)setWeather(id)
           lib.close()
         })
       }
@@ -261,7 +270,10 @@ export function library(sea,api){
     tiles.dataset.stage=which
     if(!lib.open)lib.showModal()
     lib.scrollTop=0
-    $('stages').children[which].focus({preventScroll:true})
+    const focus=direct?tiles.querySelector('[aria-pressed="true"]')||tiles.firstElementChild:$('stages').children[which]
+    focus.focus({preventScroll:true})
+    if(direct&&focus.getBoundingClientRect().bottom>lib.getBoundingClientRect().bottom)
+      focus.scrollIntoView({block:'nearest',inline:'nearest'})
     // One thumbnail per frame. A detached, paused renderer keeps the working scene untouched.
     function paint(){
       if(!lib.open||generation!==token||!jobs.length)return
@@ -293,11 +305,11 @@ export function library(sea,api){
     if(jobs.length)requestAnimationFrame(paint)
   }
   on('catalog',()=>show(0))
-  on('waterKind',()=>show(0))
-  on('name',()=>show(1))
-  on('conditionsBtn',()=>show(2))
+  on('waterKind',()=>show(0,true))
+  on('name',()=>show(1,true))
+  on('conditionsBtn',()=>show(2,true))
   on('closeGallery',()=>lib.close())
-  lib.onclose=()=>{generation++}
+  lib.onclose=()=>{if(!lib.open)generation++}
   const slider=$('hour'),editor=$('hourText'),shortcut=$('timePreset')
   let scrubFrame=0,finishScrub=false,timeEdited=false
   for(const w of choices.weather)make('option',$('skyWeather'),weatherLabels[w]).value=w

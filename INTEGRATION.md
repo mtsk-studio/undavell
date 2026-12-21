@@ -4,6 +4,18 @@
 
 The hosted ES modules below follow the live Studio. To keep behavior fixed, serve local copies from the same release as your settings. Keep the notices with the files and see [LICENSE](LICENSE) for usage and credit terms.
 
+## Install a fixed preview
+
+To keep the runtime version fixed, download the [v0.9.0-alpha.1 package](https://github.com/mtsk-studio/undavell/releases/download/v0.9.0-alpha.1/undavell-0.9.0-alpha.1.tgz) into your project folder. This is a GitHub prerelease. It predates the latest tank and splash controls on the live Studio. Choose the live module or build the current source if your settings use those controls.
+
+Leave the file compressed and run this command from your project folder.
+
+```sh
+npm install ./undavell-0.9.0-alpha.1.tgz
+```
+
+You can then import `water`, `recipe` or `addWater` from `'undavell/water'` in a bundled project. The package also includes TypeScript declarations and a separate `undavell/bake` module for generating maps.
+
 ## Add water to a page
 
 Save this as an HTML page and serve it over HTTP or HTTPS.
@@ -75,6 +87,17 @@ bath.ripple(contact.x, contact.z, 1.6) // Once on impact
 Built-in floats supply contacts automatically. Tanks show up to eight simultaneous foam contacts, including stationary ones with wake trails disabled. The host owns any custom meshes, motion and collisions. Use a single impact per entry to let each splash settle.
 
 Side refraction uses a reduced-resolution scene pass in Three.js or a framebuffer copy of the tank interior in the standalone renderer. This screen-space approximation can only sample visible objects. Leave it at zero to skip the extra pass. The crown is a temporary sheet of geometry, drawn only for sufficiently strong impacts when enabled. Drop cohesion changes the appearance of the spray, while buoyancy and drag remain separate physics controls.
+
+### Leave a wake behind a moving object
+
+```js
+const stop = sea.addTrail(
+  () => touchingWater ? { x: paddle.position.x, z: paddle.position.z } : null,
+  { radius: 0.25, strength: 0.7 }
+)
+```
+
+Your app supplies the paddle and the `touchingWater` flag. Call `stop()` when removing it. For a complete boat, see the [hull and wake guide](BOAT.md).
 
 ### Choose who lights the water
 

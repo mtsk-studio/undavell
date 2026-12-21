@@ -330,6 +330,10 @@ body:has(#panel:not([hidden])) #nightNote,body:has(#day:not([hidden])) #nightNot
 #gallery{background:linear-gradient(155deg,#0a293cf5,#061e2df5);padding:24px 26px}
 #gallery h2{letter-spacing:-.04em}
 #gallery #stages{margin:18px 0 21px}
+#gallery{overscroll-behavior:contain}
+.picker button,#gallery button{touch-action:manipulation}
+#gallery #stages[hidden]~#tiles{margin:18px 0 4px}
+#gallery #tiles button:focus-visible{outline:2px solid #9afae0;outline-offset:2px;scroll-margin-block:10px}
 #stages button{min-height:35px}
 #fields{overscroll-behavior:contain}
 #fields .parameter>span{font-size:12px}

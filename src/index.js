@@ -353,17 +353,20 @@ export function water(canvas,options={}){
       const style=canvas.style.touchAction
       canvas.style.touchAction='none'
       on(canvas,'pointerdown',e=>{
-        if(!e.isPrimary||e.button!==0)return
+        if(drag||!e.isPrimary||e.button!==0)return
         const box=canvas.getBoundingClientRect()
         const point=event=>[(event.clientX-box.left)/box.width,(event.clientY-box.top)/box.height]
         const grabbing=this.grab(...point(e))
         canvas.setPointerCapture(e.pointerId)
-        drag={x:e.clientX,y:e.clientY,point,...(cabin||view),moved:false,grabbing}
+        // Pointer deltas use screen pixels. Copy only the lens and angles
+        // from the camera so world coordinates can never replace the anchor.
+        const {yaw,pitch,fov}=cabin||view
+        drag={pointer:e.pointerId,startX:e.clientX,startY:e.clientY,point,yaw,pitch,fov,moved:false,grabbing}
       })
       on(canvas,'pointermove',e=>{
-        if(!drag||!e.isPrimary)return
+        if(!drag||drag.pointer!==e.pointerId)return
         if(drag.grabbing){this.moveHeld(...drag.point(e));return}
-        const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+        const dx=e.clientX-drag.startX,dy=e.clientY-drag.startY
         if(!drag.moved&&Math.hypot(dx,dy)<4)return
         drag.moved=true
         const scale=drag.fov/canvas.clientHeight
@@ -379,16 +382,21 @@ export function water(canvas,options={}){
           change()
         }else look({pitch:drag.pitch-dy*scale,yaw:drag.yaw-dx*scale})
       })
+      const finish=e=>{
+        if(!drag||drag.pointer!==e.pointerId)return
+        drag=null
+        this.release()
+      }
       on(canvas,'pointerup',e=>{
-        if(!drag||!e.isPrimary)return
+        if(!drag||drag.pointer!==e.pointerId)return
         if(!drag.grabbing&&!drag.moved){
           const hit=this.pick(...drag.point(e))
           if(hit)ripple(...hit)
         }
-        drag=null
-        this.release()
+        finish(e)
       })
-      on(canvas,'lostpointercapture',()=>{drag=null;this.release()})
+      on(canvas,'pointercancel',finish)
+      on(canvas,'lostpointercapture',finish)
       on(canvas,'wheel',e=>{
         e.preventDefault()
         if(cabin){
