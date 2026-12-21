@@ -256,7 +256,8 @@ vec3 naturalSky(vec3 ray){
     float branch=abs(dx-line-max(0.,.161-y)*.84)+.001;
     float lineDist=min(abs(dx-line),branch);
     float flash=(6.*exp(-lineDist*1190.)+.63*exp(-lineDist*79.))*smoothstep(.001,.039,y)*(1.-smoothstep(.125,.286,y))*s;
-    sky+=bolt*vec3(.62,.78,1.)*(flash+.042+.44*opening*(.46+lit));
+    sky+=gameFork(dx,y,dot(ray.xz,dir));
+    sky+=bolt*vec3(.62,.78,1.)*(flash*(1.-gameStyle)+.042+.44*opening*(.46+lit));
   }
   sky+=vec3(1.,.971,.84)*mist*storm*film*opening*(.15+.36*transmit)*halo*intensity*(1.-night);
   // Fade the sky to the same in-scattered light as the distant sea.
@@ -1347,7 +1348,11 @@ vec3 maritime(vec3 ray){
         vec3 lacquer=mix(paint*paint,vec3(.013,.113,.31),cool*.86);
         lacquer=mix(lacquer,vec3(.91,.19,.024),orange*.8);
         if(glass)lacquer=mix(vec3(.014,.043,.08),vec3(.064,.28,.42),glancing);
-        color=mix(color,lacquer*(.47+.65*bounce)*(.54+.46*intensity),gameStyle*.67*(1.-.68*storm));
+        float matte=max(gameFacets,gamePixel);
+        float key=mix(bounce,floor(bounce*4.+.37)/4.,matte);
+        vec3 hull=lacquer*(.47+.65*key)*(.54+.46*intensity);
+        hull*=mix(vec3(1.),vec3(.56,.72,1.),.77*night)*(1.-.58*storm);
+        color=gamePaint(mix(color,hull,gameStyle*(.67+.27*matte)*(1.-.29*storm)));
       }
     }
     if(ink>0.&&!lamp){

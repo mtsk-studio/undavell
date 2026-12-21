@@ -1,3 +1,4 @@
+import {studioAudio} from '/studio/audio.js'
 import {installMercury} from '/studio/mercury.js'
 import {sectionInspector} from '/studio/section-inspector.js'
 import {rampEditor} from '/studio/ramp-editor.js'
@@ -906,7 +907,7 @@ function studio(){
     sea.look(start)
     function advance(now){
       const view=sea.view
-      if(sea.settings.scene!==scene||sea.settings.style!=='anime'||!sea.settings.underwater||
+      if(sea.settings.scene!==scene||!sea.settings.underwater||
         sea.settings.crossing!=='connected'||Object.keys(view).some(k=>view[k]!==expected[k]))return cancelCrossing()
       elapsed+=Math.max(0,Math.min(43,now-previous))
       previous=now
@@ -930,10 +931,8 @@ function studio(){
     cancelCrossing()
     const from=sea.view
     if(sea.view.altitude<0){
-      if(sea.settings.style==='anime'){
-        const {altitude,pitch,fov}=sceneView(sea.settings.scene)
-        sea.look({altitude,pitch,fov})
-      }else sea.surface()
+      const {altitude,pitch,fov}=sceneView(sea.settings.scene)
+      sea.look({altitude,pitch,fov})
     }else if(!sea.dive()){
       const info=$('dive')
       info.querySelector('span').textContent='Too shallow'
@@ -941,7 +940,7 @@ function studio(){
       setTimeout(()=>{info.title='Dive or return to the surface (U)';refresh()},2000)
       return
     }
-    if(sea.settings.style==='anime'&&sea.settings.crossing==='connected'&&
+    if(sea.settings.crossing==='connected'&&
       !matchMedia('(prefers-reduced-motion: reduce)').matches&&Math.abs(from.altitude)<12&&
       from.x===sea.view.x&&from.z===sea.view.z){
       glide(from,sea.view)
@@ -964,10 +963,13 @@ function studio(){
     lastSwim=now
     requestAnimationFrame(swim)
     if(sea.view.altitude<0||sea.settings.crossing==='connected'&&sea.view.altitude<3.5){
-      const pace=sea.settings.swimSpeed*dt
       const diff=(a,b)=>Number(movement.has(a))-Number(movement.has(b))
       const wasDiving=sea.view.altitude<0
-      sea.swim(diff('w','s')*pace,diff('d','a')*pace,diff('e','q')*pace)
+      const x=diff('w','s'),z=diff('d','a'),y=diff('e','q')
+      const wave=sea.conditions
+      const drag=wasDiving&&wave.physics==='physical'?1+.21*wave.storm*wave.windResponse*Math.exp(sea.view.altitude*.25):1
+      const pace=wave.swimSpeed*dt/(Math.max(1,Math.hypot(x,y,z))*drag)
+      sea.swim(x*pace,z*pace,y*pace)
       if(wasDiving!==(sea.view.altitude<0)&&section==='Dive')build(section)
       refresh()
     }
@@ -1425,6 +1427,7 @@ function studio(){
     if(target==='Shore'&&options.get('measure')==='1')$('measureWater')?.click()
     if(target==='Mix'&&options.get('compare')==='1')$('openComparison').click()
   }
+  studioAudio(sea,$('sound'))
   sea.render()
   for(const [id,slot] of [['mercuryMark','svg'],['mercuryName','span']]){
     const button=$(id),image=button.querySelector('img')

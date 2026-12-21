@@ -12,6 +12,7 @@ const html = await text('Undavell.html')
 const schema = JSON.parse(await text('undavell.schema.json'))
 assert.ok(html.includes(await text('undavell.js')))
 assert.match(html, /id="mapJobSource"/)
+assert.match(html, /id="sound" aria-pressed="false"/)
 assert.match(html, /id="mercuryMark"[^>]*>\s*<img src="data:image\/webp;base64,/)
 assert.match(html, /id="mercuryName"[^>]*>\s*<img src="data:image\/webp;base64,/)
 assert.match(html, /<progress aria-labelledby="loadingText">/)
@@ -19,19 +20,35 @@ assert.doesNotMatch(html, /(?:src|href)="\/(?:studio|src)\//)
 for (const file of ['undavell.js', 'undavell-water.js', 'undavell-bake.js']) {
   const code = await text(file)
   assert.match(code, /^\/\*! Undavell by MTSK Studio/)
-  assert.doesNotMatch(code, /installMercury|mercuryMark/)
+  assert.doesNotMatch(code, /installMercury|mercuryMark|studioAudio|AudioContext/)
 }
 for (const [original, bundled] of [[source, full], [source, water], [bake, packedBake]]) {
   assert.deepEqual(Object.keys(bundled), Object.keys(original))
 }
 assert.deepEqual(schema.properties.preset.enum, Object.keys(source.presets))
+for (const id of Object.keys(source.gameLooks)) {
+  const colors = new Set()
+  for (const scene of Object.keys(source.scenes)) {
+    const settings = source.recipe(scene, 'game', 'day')
+    const look = source.gamePatch(settings, id)
+    colors.add(look.deep)
+    assert.equal(source.gameLookKey({...settings,...look}), id)
+    assert.deepEqual(water.gamePatch(settings,id), look)
+    assert.deepEqual(full.gamePatch(settings,id), look)
+    assert.equal(look.physics, undefined)
+    assert.equal(look.weather, undefined)
+  }
+  assert.equal(colors.size, Object.keys(source.scenes).length)
+}
 let total = 0
 for (const scene of Object.keys(source.scenes)) {
   for (const style of Object.keys(source.waterTypes)) {
     for (const light of Object.keys(source.conditions)) {
       const expected = source.recipe(scene, style, light)
-      if (style === 'anime') {
-        assert.equal(expected.physics, 'physical')
+      assert.equal(expected.physics, 'physical')
+      assert.equal(expected.gravity, 9.81)
+      assert.equal(expected.bedDepth, {ocean:42, cove:9, falls:4.5, swamp:1.2, oasis:2.6, tank:4}[scene])
+      if (style === 'anime' || style === 'game') {
         for (const [key, [min,, step]] of Object.entries(source.ranges)) {
           const offset = (expected[key] - min) / step
           assert.ok(Math.abs(offset - Math.round(offset)) < 1e-5, scene + ' slider ' + key)

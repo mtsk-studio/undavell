@@ -149,7 +149,16 @@ void main(){
   if(gameStyle>0.){
     vec3 bright=dyeWater(mix(deep,shoal,.19+.8*attenuation))+.42*net*caustics*focus;
     bright+=foamTint*(.65*bubbleEdge(ribbon)*foamCover+.31*seam);
-    body=mix(body,bright*shade*(1.-.68*night)*(1.-.41*storm)*irradiance,.72*gameStyle);
+    vec2 mark=waterMark(vec2(u,below-.11*t),t);
+    float graphic=max(gamePixel,gameFacets);
+    float tone=clamp(.93*h+.31*(.5-mark.x),.0,1.);
+    tone=mix(tone,.2*floor(tone*5.+.48),graphic);
+    vec3 paint=mix(shoal,gameTint,smoothstep(.0,.45,tone));
+    paint=mix(paint,deep,smoothstep(.31,1.,tone));
+    float glimmer=mark.y*(.15+.36*ribbon)*gameLines*caustics;
+    paint+=foamTint*(glimmer+.61*step(.55,ribbon)*foamCover+.23*seam);
+    bright=mix(bright,paint,.27+.68*max(.69*gameCells,graphic));
+    body=gamePaint(mix(body,bright*shade*(1.-.68*night)*(1.-.41*storm)*irradiance,(.72+.23*graphic)*gameStyle));
   }
   float accents=0.;
   if(ink>0.){
@@ -229,6 +238,9 @@ void main(){
   // The wall tint attenuates the actual interior instead of hiding the fish
   // behind an independently shaded water slab.
   if(tankLife)clear=mix(clear,(1.-pow(1.-transmission,1.6))*(.87+.11*attenuation),.83);
+  // Retain the graphic tint over the empty parts of a stocked tank.
+  // A fully transparent wall is still possible at full transmission.
+  if(tankLife)clear*=1.-gameStyle*max(gameFacets,gamePixel)*.8*(1.-transmission);
   clear*=medium.clear*exp(-tankFade*below);
   float alpha=opacity*min(1.,1.-clear+max(accents,.36*ribbon+.24*seam)+specks*.47);
   float facing=clamp(dot(face,-ray),0.,1.);

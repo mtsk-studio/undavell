@@ -1,17 +1,6 @@
 // Optional illustration in display space. The existing reflection and hull
 // passes supply occlusion, wake history and the local sky at this viewpoint.
 export const gameWater=`
-uniform float gameLines,gameScale;
-uniform float gameCells,gameFacets,gamePixel,gameSparkle,gameFoam,gameDepth;
-uniform vec3 gameTint;
-
-// A pair of stable offsets per patch. No texture tile moves with the camera.
-vec2 gameSeed(vec2 cell){
-  vec2 n=fract(mat2(.32719,.71981,.63713,.21337)*cell);
-  n+=dot(n,vec2(n.y+13.23,n.x+27.34));
-  return fract(vec2(n.x*n.y,(n.x+.371)*(n.y+.821)));
-}
-
 // Measure the gaps between three nearby wavelets. The first gap traces
 // a caustic. A small second gap thickens just the joints where rays meet.
 vec3 cellLight(vec2 p,float clock,float mist){
@@ -244,15 +233,20 @@ vec3 gameSurface(vec3 shaded,vec2 uv,vec3 v,vec3 normal,float distanceM,
     body=mix(vec3(value),body,mix(1.,waterChroma,.72));
     body=max(vec3(.0),((body-.32)*mix(1.,waterContrast,.64)+.32)*sqrt(exposure));
   }
+  // Matte low-poly and pixel water reflect through their own angular
+  // patches and square flares. Keep wake, contact and atmospheric shading.
+  float mirrorWeight=1.-max(gamePixel,gameFacets);
+  reflected*=mirrorWeight;
+  fleck*=mirrorWeight;
   vec3 result=mix(filterBody(body,medium),clamp(shaded,.0,1.),reflected);
   result=mix(result,vec3(dot(result,vec3(.24,.64,.12))),.45*grey);
   vec3 pearl=foamTint*mix(lightMix,vec3(1.),.11);
   result=mix(result,pearl,clamp(lines*gameLines,.0,1.));
   float sparkle=(1.-.94*motif)*fleck*glitter*shimmer*(.41+.53*face)*sun;
-  float bright=clamp(shine*.59,0.,1.);
+  float bright=mirrorWeight*clamp(shine*.59,0.,1.);
   float lightTick=plain?0.:(1.-.86*grey)*(.64*sparkle+.19*bright+.41*brushEdge(bright,.46)+crest);
   if(!plain&&gameSparkle>0.){
-    if(gamePixel<1.)stars+=(1.-gamePixel)*gameStar(q-.27*tilt/gameScale,clock,v,face,detailFade);
+    if(mirrorWeight>0.)stars+=mirrorWeight*gameStar(q-.27*tilt/gameScale,clock,v,face,detailFade);
     float direct=1.-smoothstep(.21,.8,max(rain,grey));
     float shineMask=gameSparkle*(.47+.53*sun)*direct*(1.-.84*night)*glitter*shimmer*intensity;
     lightTick+=shineMask*(1.44*stars+.42*fleck*grainShade);

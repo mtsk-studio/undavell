@@ -179,6 +179,19 @@ export function water(canvas,options={}){
       frame.eye[0]+=dx
       frame.eye[2]+=dz
     }
+    // Follow orbital motion with a light touch. Fade out before the
+    // crossing and floor. Scripted coordinates remain stable and editable.
+    if(view.altitude<-.52&&live.area!=='tank'&&live.physics==='physical'&&environmentEnabled){
+      const [x,y,z]=frame.eye
+      const floor=viewDepth(view.x,view.z)
+      const room=Math.min(-y-.52,floor+y-.30)
+      if(room>0){
+        const wave=sample(field,x,z,t)
+        const force=clamp(live.storm*live.windResponse,0,1)
+        const gain=(.083+.28*force)*Math.exp(y*(live.scene==='ocean'?.15:.49))
+        frame.eye[1]+=clamp(wave.height*gain,-room*.5,room*.5)
+      }
+    }
     return frame
   }
   function draw(){
@@ -306,14 +319,13 @@ export function water(canvas,options={}){
       }
     }else if(below&&config.scene==='oasis'&&!tank&&config.bed!=='abyss'){
       floor=basinDepth(next.x,next.z,config.bedDepth)
-      const limit=config.style==='anime'?.36:1
+      const limit=.36
       if(floor<limit){
         next.x=view.x
         next.z=view.z
         floor=basinDepth(next.x,next.z,config.bedDepth)
         if(floor<limit){
-          if(config.style==='anime'){look({...next,altitude:.55});return}
-          next.x=0;next.z=8;floor=config.bedDepth
+          look({...next,altitude:.55});return
         }
       }
     }
@@ -419,16 +431,16 @@ export function water(canvas,options={}){
       if(!config.underwater)return false
       const start=config.area==='tank'?{x:config.centerX,z:config.centerZ}:{}
       let depth=viewDepth(start.x??view.x,start.z??view.z)
-      if(config.style==='anime'&&config.scene==='oasis'&&config.area!=='tank'&&
+      if(config.scene==='oasis'&&config.area!=='tank'&&
         !linkedBed(live,host.depthGrid)&&config.bed!=='abyss'){
         depth=Math.min(depth,basinDepth(view.x,view.z,config.bedDepth))
       }
       if(depth<.36)return false
-      const illustrated=config.style==='anime'&&config.area!=='tank'
+      const open=config.area!=='tank'
       // Enter within the lighted part of the water column. The floor is
       // still reachable by swimming, including in deep offshore water.
-      const entry=illustrated?Math.min(3.6,.53*depth,.32*config.visibility):Math.min(depth*.7,Math.max(.25,depth-1))
-      look({...start,altitude:-entry,pitch:illustrated&&config.scene==='ocean'?-12:4,fov:65})
+      const entry=open?Math.min(3.6,.53*depth,.32*config.visibility):Math.min(depth*.7,Math.max(.25,depth-1))
+      look({...start,altitude:-entry,pitch:open&&config.scene==='ocean'?-12:4,fov:65})
       return view.altitude<0
     },
     surface(){

@@ -20,6 +20,43 @@ const profiles={
   ultra:   {grid:[480,400],detail:1,  shadow:2048,pixels:8294400,mirror:1,  soft:.82,coastal:1536,cadence:1}
 }
 for(const p of Object.values(profiles)){Object.freeze(p.grid);Object.freeze(p)}
+// Preserve launch heights while the ring buffer of surface events shifts.
+// Both renderers use the same eight slots and skip idle slots.
+export function impactSampler(){
+  const values=new Float32Array(16),keys=new Map()
+  return (settings,waves,impacts,t)=>{
+    values.fill(0)
+    if(settings.physics!=='physical'){keys.clear();return values}
+    if(t-impacts[30]>1.35&&keys.size===0)return values
+    // Never seek the shared FFT back in time to locate an old impact.
+    const incident={...waves,impacts:null,fftFrame:t}
+    for(const [key,hit] of keys)if(t-hit.time>1.35||t<hit.time)keys.delete(key)
+    for(let i=0;i<32;i+=4){
+      const age=t-impacts[i+2]
+      if(age<0||age>=1.35||impacts[i+3]<=0)continue
+      const x=impacts[i],z=impacts[i+1],time=impacts[i+2]
+      const level=sample(incident,x,z,t).height
+      const key=x+'/'+z+'/'+time
+      if(!keys.has(key)){
+        if(keys.size>=8)keys.delete(keys.keys().next().value)
+        keys.set(key,{time,y:age<.001?level:sample(incident,x,z,time).height})
+      }
+      values[i/2]=level
+      values[i/2+1]=keys.get(key).y
+    }
+    return values
+  }
+}
+export function flatFinish(settings){
+  return settings.gameStyle===1&&settings.ink===0&&
+    (settings.gameFacets===1||settings.gamePixel===1)
+}
+export function shadowKey(state,profile,size,light,t){
+  const moving=state.vegetation>0&&state.storm>.1
+  const gust=moving?Math.floor(t*(profile.detail<.6?3:profile.detail<1?6:10)):0
+  return [size,state.scene,state.gameStyle>0,state.fallsHeight,state.vegetation,gust,
+    state.wind,Math.round(state.storm*8),...light.map(v=>Math.round(v*125))].join('/')
+}
 export function renderProfile(quality){
   return profiles[quality]||profiles.balanced
 }
@@ -279,8 +316,10 @@ export function renderer(canvas){
     }
     function shoreBatch(state){
       const small=state.detail<.6
-      return banks[state.scene+small]??=upload(habitat.shoreMesh(state.scene,small))
+      const grove=state.scene==='swamp'&&state.gameStyle>0
+      return banks[state.scene+small+grove]??=upload(habitat.shoreMesh(state.scene,small,grove))
     }
+    const impactLevels=impactSampler()
     let leaves,cast,atlas,target,zBuffer,mapSize=0,sunKey='',sunDir
     function projectShade(state,profile){
       state.shadeSize=0
@@ -300,7 +339,9 @@ export function renderer(canvas){
       }
       if(!state.landShadows)return
       const size=Math.min(limit,profile.shadow)
-      const key=[size,state.scene,state.fallsHeight,state.vegetation,...state.light.map(v=>Math.round(v*125))].join('/')
+      // Quantize shadow refresh separately from camera rendering. Low and
+      // Balanced avoid a second geometry pass on every animated frame.
+      const key=shadowKey(state,profile,size,state.light,state.t)
       if(sunKey!==key){
         cast??=program(habitat.shadowVertex,habitat.shadowFragment)
         target??=create('Framebuffer')
@@ -553,7 +594,7 @@ export function renderer(canvas){
       copyView(lower,4)
       g.disable(g.DEPTH_TEST)
       g.bindVertexArray(null)
-      const illustrated=settings.style==='anime'&&settings.area!=='tank'
+      const illustrated=settings.area!=='tank'
       const edge=[0,0,0]
       if(illustrated){
         // Reconstruct the curved edge of the water on the near side of
@@ -621,7 +662,10 @@ export function renderer(canvas){
       }
       // Rough sky reflections are already filtered over neighbouring
       // texels. Spend the full resolution on the visible waves and glints.
-      const [mw,mh]=isolated?[1,1]:mirrorSize(settings,quality,canvas.width,canvas.height,false,limit)
+      // Fully matte Game motifs discard the reflection sample. Keep the
+      // sampler complete but skip the extra scene draw and mip chain.
+      const mirrorOff=isolated||flatFinish(settings)
+      const [mw,mh]=mirrorOff?[1,1]:mirrorSize(settings,quality,canvas.width,canvas.height,false,limit)
       // The camera and hull travel together. Reusing the last mirror for
       // a fraction of a metre is safe during steady tracking. Rotations,
       // jumps, waterline changes and edits still refresh immediately.
@@ -631,11 +675,11 @@ export function renderer(canvas){
         Math.hypot(camera.eye[0]-lastMirrorEye[0],camera.eye[2]-lastMirrorEye[2])>(tracking?.47:0)
       const resizeNeeded=w!==mw||h!==mh
       const cadence=profile.cadence
-      if(resizeNeeded||!isolated&&settings.reflection>0&&(lastScene!==key||moved||mirrorFrame++%cadence===0||bolt>.05||settings.force)){
+      if(resizeNeeded||!mirrorOff&&settings.reflection>0&&(lastScene!==key||moved||mirrorFrame++%cadence===0||bolt>.05||settings.force)){
         g.bindFramebuffer(g.FRAMEBUFFER,frame)
         if(resizeNeeded)resize(mw,mh)
         g.viewport(0,0,w,h)
-        if(!isolated&&settings.reflection>0)backdrop(state,bodies,true)
+        if(!mirrorOff&&settings.reflection>0)backdrop(state,bodies,true)
         g.bindFramebuffer(g.FRAMEBUFFER,null)
         g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,offshore?g.LINEAR_MIPMAP_LINEAR:g.LINEAR)
         if(offshore)g.generateMipmap(g.TEXTURE_2D)
@@ -748,6 +792,7 @@ export function renderer(canvas){
         g.enable(g.BLEND)
         g.depthMask(false)
         g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ONE,g.ONE_MINUS_SRC_ALPHA)
+        state.impactLevels=impactLevels(settings,waves,impacts,t)
         if(impactsVisible){
           if(state.splashCrown>0&&impacts.some((v,i)=>i%4===3&&v>.32&&t-impacts[i-1]<1.32)){
             crown??=program(shaders.crownVertex,shaders.crownFragment)

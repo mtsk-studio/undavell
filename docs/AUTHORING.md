@@ -8,6 +8,16 @@ Start with **Game → Open Sea → Clear** at noon. Open **Customize**. To compa
 
 On a wide display, drag the divider or focus it and press Left or Right. Hold Shift for a larger step. Press Enter or double-click to reset the width. Use the button beside **My looks** to float the inspector over a full-width view. The browser remembers the layout locally when storage is available. On compact screens use the section picker and expand the drawer for long lists.
 
+## Try a Game finish in another scene
+
+Choose **Game**, then a finish. Use the scene name to change locations while keeping the weather and time. Each scene supplies the deep, middle, shallow and foam colors for that finish. Custom edits travel with you. **Faceted surf** uses lit planes and **Pixel tide** uses square highlights. Reduce **Facets** or **Pixel grid** to mix smooth reflections back in.
+
+For code, call `gamePatch` with the destination settings. For example, `const pool = recipe('falls', 'game', 'day')` followed by `sea.set({...pool, ...gamePatch(pool, 'bubble')})` sets the pool, waterfall and dive together. Save the resulting settings to keep that exact palette.
+
+All new Studio recipes start with **Physical** motion. Open **Physics** to change buoyancy and drag, **Motion** for splash size and cohesion, and **Dive** for floor depth, visibility and swim speed. The starting floor depths in metres are 42 for Open Sea, 9 for Tropical cove, 4.5 for Waterfall, 1.2 for Forest swamp, 2.6 for Palm oasis and 4 for Glass tank. These are adjustable design depths. Bathymetry and the oasis bank can make the local water shallower.
+
+Use **Scene sound** beside Play to hear the preview. Studio synthesizes the sound locally after you enable it. It follows weather, the location and whether the camera is submerged. Pause silences it. Sound stays in Studio and is excluded from settings, library bundles and movie exports.
+
 ## Compare two finishes
 
 1. In **Material → Optical recipe**, choose **Blue water**. In **Mix**, choose **Capture A**.

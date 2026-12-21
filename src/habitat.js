@@ -19,7 +19,9 @@ void main(){
   if(habitat==3.)world.y*=mix(1.,fallsHeight/11.,smoothstep(17.,23.,pos.z));
   if(attr.x>=2.&&attr.x<6.||attr.x>=8.&&attr.x<12.){
     float anchor=fract(attr.x*.5)*2.;
-    world.xz+=wind*(.047+.26*storm)*anchor*anchor*sin(t*(1.1+1.6*storm)+pos.x*.48+pos.z*.28);
+    float phase=pos.x*.48+pos.z*.28;
+    float gust=sin(t*1.1+phase)+storm*.53*sin(2.78*t+phase*1.7);
+    world.xz+=wind*(.047+.26*storm)*anchor*anchor*gust;
   }
   if(attr.x>=12.)world.y+=.023*sin(pos.x*1.73+t*1.1+pos.z);
   gl_Position=project(world);
@@ -70,7 +72,7 @@ void main(){
 }
 `
 export const bankFragment=view+foliage+`
-uniform float mist,gameCells;
+uniform float mist;
 out vec4 color;
 // Paint a light and a shadow shape on each material. Use different
 // pigments in shade, so the forest keeps its blues even at low light.
@@ -289,8 +291,27 @@ void main(){
     }else{
       art=mix(vec3(.04,.28,.24),vec3(.65,.85,.21),clamp(.17+.25*n.y+.7*key,0.,1.));
     }
+    if(habitat==4.&&!stone){
+      // Break up the large shaded crowns with clusters of lit leaf tips.
+      // Tall wet roots have an ochre cambium and a mossy tide mark.
+      vec2 pos=world.xz+vec2(.36,.61)*world.y;
+      if(tint.x>=6.&&tint.x<8.){
+        float groove=grain(world.xz*1.38+world.y*.052)+.22*grain(pos*1.6);
+        float bark=grain(world.xz*4.16+world.y*.16);
+        float side=.21+.23*abs(tint.z)+.23*groove+.48*key+.28*(bark-.5);
+        art=bankPaint(vec3(.20,.119,.145),vec3(.44,.239,.129),vec3(.76,.48,.24),side);
+        art*=.68+.24*smoothstep(.32,.47,bark)+.21*key;
+        float moss=(1.-smoothstep(.0,.46,world.y-.33*groove-.37*bark))*smoothstep(.27,.61,groove);
+        art=mix(art,vec3(.45,.67,.196)*(.55+.6*key),moss*.78);
+      }else{
+        float leaf=.55*grain(pos*.62)+.45*grain(pos*2.17);
+        float dapple=clamp(.58*key+.35*leaf+.21*n.y+.11*occlusion,.0,1.);
+        art=bankPaint(vec3(.024,.216,.224),vec3(.166,.533,.238),vec3(.72,.86,.16),dapple);
+        art+=vec3(.23,.19,.045)*smoothstep(.55,.69,leaf+.11*key)*smoothstep(.15,.63,key);
+      }
+    }
     art*=pageLight*(.74+.26*occlusion);
-    base=mix(base,art,(stone?.82:dune?.54:.49)*gameStyle);
+    base=mix(base,art,(stone?.88:dune?.57:habitat==4.?.81:.65)*gameStyle);
     if(dune&&gameCells>0.){
       // Warm dry sand beside the lagoon, with cool reflected fill on
       // shaded faces. Keep the farther dune ridges and their wind combs.
@@ -354,7 +375,7 @@ void main(){
     air=mix(air,pigment*(.54+.46*sun)*(1.-.4*vapor),(.35*wash+.21*game)*(1.-night)*(1.-wetCover));
     fog*=1.+.19*wash-.12*game;
   }
-  base=mix(base,air,clamp(fog,0.,.95));
+  base=mix(gamePaint(base),air,clamp(fog,0.,.95));
   base+=sunTint()*back*daylight*.095*(1.-vapor)+bolt*vec3(.19,.25,.32)*(.51+.49*high);
   color=vec4(base,1.);
 }
@@ -540,6 +561,18 @@ void main(){
       water=mix(water,core*lightLevel,gameFinish*.23*(1.-white));
       water=mix(water,foam*lightLevel,gameFinish*(.35*crash+.37*glimmer));
       water+=gameFinish*sunTint()*sun*intensity*.066*top*curl*(1.-storm);
+      if(gameStyle>0.){
+        vec2 mark=waterMark(vec2(lipX*.91,along*2.7),t);
+        float geometry=max(gamePixel,gameFacets);
+        float tone=mix(.47*jet+.53*mark.x,mark.x,geometry);
+        vec3 chuteColor=mix(deep,gameTint,.4+.54*tone);
+        chuteColor=mix(chuteColor,shoal,smoothstep(.31,.91,tone)*.83);
+        float head=mix(smoothstep(.47,.77,band),step(.73,tone),geometry);
+        float bubbles=clamp(.50*head+.61*crash+.32*float(lace)+.58*gameLines*mark.y,.0,1.);
+        vec3 painted=mix(chuteColor,foam,clamp(gameFoam*bubbles,.0,1.));
+        painted*=lightLevel*(.83+.14*sun+.12*top);
+        water=gamePaint(mix(water,painted,gameStyle*(.41+.49*max(.74*gameCells,geometry))));
+      }
     }
   }
   if(styleId==2.){

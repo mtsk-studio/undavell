@@ -64,15 +64,17 @@ export function advance(body,s,field,time,dt,splash,wet=(x,z)=>inside(s,x,z)&&(!
       torque+=column*side*.25
     }
   }
-  const offshore=s.scene==='ocean'&&s.area!=='tank'
-  const flow=offshore&&s.physics==='physical'&&fraction>0
+  const flow=s.physics==='physical'&&fraction>0
     ?verticalFlow(field,s,x,z,time,clamp(Math.max(f*r,level.height-body.y),0,s.bedDepth)):0
   const entrySpeed=flow-body.vy
   const touching=body.submerged===0&&fraction>0&&(entrySpeed>.84||body.held&&body.above)
   body.above=body.y-r>level.height
   const cartoon=s.physics==='cartoon'
   if(touching){
-    splash(x,z,clamp(entrySpeed*.16,.35,2))
+    // Match the disturbance to displaced volume and impact speed relative
+    // to the rising or falling water. Keep stylized overrides independent.
+    const displacement=s.physics==='physical'?Math.sqrt(r/.67)*Math.cbrt(s.bodyDensity/415):1
+    splash(x,z,clamp(entrySpeed*.16*displacement,.35,2))
     if(!body.held&&cartoon&&body.vy<-2.6)body.vy*=-s.bounce
     body.spin+=clamp(body.vy*.034,-.45,.45)*(x<0?-1:1)
   }

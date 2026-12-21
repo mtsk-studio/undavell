@@ -18,6 +18,7 @@ nav{gap:13px;pointer-events:auto}
 .glass,.floating{border:var(--border);backdrop-filter:blur(22px) saturate(1.25);box-shadow:0 4px 20px #00152615;background:#03203870;border-radius:30px}
 .group{padding:2px 5px;gap:1px}
 .group button,#restore,.row button[aria-label]{width:40px;border-radius:50%}
+#sound[aria-pressed=true]{color:#85f6f0;background:#5dd6d620}
 .group button:hover,.group button[aria-expanded=true],.row button[aria-label]:hover,#cameras button:hover{background:#fff2}
 .pill{height:46px;padding:0 21px;border-radius:30px}
 .light{background:#fcffff;color:#102731;box-shadow:0 3px 16px #09272d12}

@@ -137,18 +137,31 @@ export function library(sea,api){
   }
   // Reuse the current sky in a new setting, including a running clock or a
   // manually positioned sun. A scene's depth, terrain and hull stay local.
-  function sceneOptions(style){
+  function sceneOptions(style,destination=sea.settings.scene){
     const cfg=sea.settings
     const {mode,...sky}=cfg.area==='tank'&&outdoor?outdoor:skyState()
     const keep={frameRate:cfg.frameRate,renderScale:cfg.renderScale,reflectionScale:cfg.reflectionScale,weatherTrack:cfg.weatherTrack,
       waveModel:cfg.waveModel,fftEnergy:cfg.fftEnergy,fftSpread:cfg.fftSpread,skylight:cfg.skylight,
+      physics:cfg.physics,gravity:cfg.gravity,drag:cfg.drag,bodyDensity:cfg.bodyDensity,bounce:cfg.bounce,
+      swimSpeed:cfg.swimSpeed,impact:cfg.impact,splashCrown:cfg.splashCrown,
+      splashCohesion:cfg.splashCohesion,splashSize:cfg.splashSize,windResponse:cfg.windResponse,
       rainImpact:cfg.rainImpact,rainStreaks:cfg.rainStreaks,lightning:cfg.lightning,flash:cfg.flash,...sky}
+    const defaults=recipe(cfg.scene,cfg.style,palette)
+    if(cfg.density!==defaults.density)keep.density=cfg.density
     // Transfer hand-edited finish settings without overwriting the distinct
     // default artwork of each scene with the current scene's preset.
     if(style===cfg.style){
-      const initial=recipe(cfg.scene,style,palette,oceanLooks[activeLook])
-      const swatch=gameLookKey(cfg)
-      if(swatch&&swatch!=='lagoon')Object.assign(keep,gameLooks[swatch])
+      const initial={...(activeLook?recipe(cfg.scene,style,palette,oceanLooks[activeLook]):defaults)}
+      if(style==='game'){
+        const swatch=gameLookKey(cfg)||Object.keys(gameLooks).find(id=>{
+          const g=gameLooks[id]
+          return ['gamePixel','gameCells','gameFacets','gameScale','gameDepth'].filter(k=>cfg[k]===g[k]).length>=4
+        })
+        if(swatch){
+          Object.assign(initial,gamePatch(cfg,swatch))
+          Object.assign(keep,gamePatch({scene:destination},swatch))
+        }
+      }
       for(const key of [...Object.keys(waterTools),...Object.keys(gameLooks.lagoon),'ink','steps','inkWeight','brushScale','brushFlow','paintBreaks','skyBands','cloudInk','foamTint','sunPeak']){
         if(cfg[key]!==initial[key])keep[key]=cfg[key]
       }
@@ -196,8 +209,8 @@ export function library(sea,api){
       for(const [id,label] of Object.entries(gameNames)){
         const b=make('button',variants,label)
         b.setAttribute('aria-pressed',String(key===id))
-        b.style.setProperty('--deep',gameLooks[id].deep)
-        b.style.setProperty('--shoal',gameLooks[id].shoal)
+        b.style.setProperty('--deep',gamePatch(current,id).deep)
+        b.style.setProperty('--shoal',gamePatch(current,id).shoal)
         b.onclick=()=>{applyGame(id);show(1)}
       }
     }
@@ -244,12 +257,12 @@ export function library(sea,api){
         })
       }
     }else if(which===1){
-      const style=current.style,options=sceneOptions(style)
+      const style=current.style
       for(const [id,[label]] of Object.entries(scenes)){
         const selected=id===current.scene
-        const config=selected?current:recipe(id,style,palette,options)
+        const config=selected?current:recipe(id,style,palette,sceneOptions(style,id))
         card(label,'',selected,config,()=>{
-          if(!selected)apply(id,style,palette,true,undefined,sceneOptions(style))
+          if(!selected)apply(id,style,palette,true,undefined,sceneOptions(style,id))
           if(direct||id==='tank')lib.close()
           else show(2)
         })

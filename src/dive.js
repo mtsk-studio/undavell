@@ -1,16 +1,23 @@
-import {view,spectralSurface} from './optics.js'
+import {view,spectralSurface,rainfall} from './optics.js'
 import {waveCount} from './surface.js'
 import {depthGLSL} from './bathymetry.js'
 
 // The seabed is world-anchored. Its two wave textures use the same coordinates
 // as the surface pass. Distance and depth attenuate the red channel first.
 const aquatic=view+`
-uniform float bedRelief,habitat,coral;
+uniform float bedRelief,habitat,coral,rainImpact,windResponse,areaId;
+// Short waves stir the upper column most strongly. Rain and wind lose
+// influence with depth. Sheltered basins respond over a shorter distance.
+float agitation(float depth){
+  if(areaId==3.||externalLight)return 0.;
+  float windSea=storm*windResponse*exp(-max(.0,depth)*(habitat==0.?.15:.53));
+  return min(1.,windSea+.39*rain*rainImpact*exp(-max(.0,depth)*1.7));
+}
 uniform float bedDepth,visibility,shafts,caustics,particles,bedKind,plants,rocks,swim;
 uniform vec3 waterTint,shaftTint,floorTint;
 uniform float causticScale,causticSpeed,overheadGain,diveFalloff,particleSize;
 uniform float causticFocus,shaftSpread,bedGrain,particleDrift,schoolSpeed,schoolSpread;
-uniform float areaId,width,areaLength,centerX,centerZ;
+uniform float width,areaLength,centerX,centerZ;
 uniform bool tankLife,mappedBed;
 uniform float depth;
 ${depthGLSL}
@@ -49,6 +56,10 @@ float relief(vec2 p){
   return min(1.65,bedDepth*.18)*bedRelief*(ridge-.54)+.037*sin(p.x*5.+p.y*3.);
 }
 vec3 diveExposure(vec3 c){
+  if(gameStyle>0.){
+    c=gamePaint(c);
+    if(!externalLight&&areaId!=3.)c+=gameStyle*nightLift*night*.14*sqrt(max(c,.0))*vec3(.46,.76,1.);
+  }
   if(styleId!=3.||night<=0.||externalLight||areaId==3.)return c;
   float reach=exp(-max(.0,-eye.y)*.047);
   vec3 dim=max(c,vec3(.0));
@@ -56,6 +67,12 @@ vec3 diveExposure(vec3 c){
   return mix(c,mix(.36*dim,lifted,nightLift),night*ink);
 }
 vec3 mist(float h){
+  if(gameStyle>0.){
+    float lightLoss=1.-exp(-.93*h/max(3.,visibility));
+    vec3 color=mix(waterTint,gameTint,.38*gameStyle);
+    color=mix(color,color*vec3(.18,.34,.59),lightLoss);
+    return color*(.85+.16*light.y)*(1.-.61*night)*(1.-.38*weather());
+  }
   if(styleId==3.&&ink>0.){
     float reach=habitat==0.?21.:max(2.,visibility*.69);
     vec3 duskTint=mix(waterTint,waterTint*vec3(.19,.39,.62),smoothstep(.0,reach*1.9,h));
@@ -74,7 +91,8 @@ vec3 submergedSun(){
   return normalize(vec3(lateral.x,sqrt(max(.0001,1.-dot(lateral,lateral))),lateral.y));
 }
 vec3 waterPath(float distanceInWater){
-  float metres=max(0.,distanceInWater)*diveFalloff;
+  float silt=habitat==4.?.89:habitat==5.?.48:.31;
+  float metres=max(0.,distanceInWater)*diveFalloff*(1.+silt*agitation(-eye.y));
   vec3 absorption=vec3(absorbRed,absorbGreen,absorbBlue);
   // Distance visibility supplies the base haze. Artist absorption is
   // additional, with only one application on each distinct leg of the ray.
@@ -88,6 +106,7 @@ float focusLight(vec3 point,vec3 sun,float footprint){
   float span=max(.0,-point.y)/max(.35,sun.y);
   vec2 uv=(point.xz+sun.xz*span)*(.062/causticScale);
   float time=t*causticSpeed;
+  uv+=.039*agitation(-point.y)*sin(time*2.3+uv.yx*9.);
   float level=clamp(log2(max(1.,footprint*31.7/causticScale)),0.,6.);
   vec4 a=textureLod(field,mat2(.887,.462,-.462,.887)*uv+.012*time*wind,level);
   vec2 curl=(a.rg-.5)*(.026+.03*smoothstep(.0,11.,span));
@@ -98,6 +117,12 @@ float focusLight(vec3 point,vec3 sun,float footprint){
   float focus=pow(smoothstep(.035,.88,web),causticFocus)*(.67+web*.55)*sqrt(causticFocus);
   float gate=(1.-smoothstep(1.8,5.,level))*(.59+.41*smoothstep(.02,.65,span));
   if(styleId==3.)focus=mix(focus,.26*focus+.43*smoothstep(.18,.29,focus)+.38*smoothstep(.55,.66,focus),ink);
+  if(gameStyle>0.&&gate>.0){
+    vec2 mark=waterMark(uv*causticScale*14.,time);
+    float weight=max(gameCells,max(gameFacets,gamePixel));
+    float netLight=gameLines*(.13*mark.x+1.33*mark.y);
+    focus=mix(focus,netLight,gameStyle*(.43+.57*weight));
+  }
   return caustics*focus*gate*exp(-.059*span)*(.18+.82*sun.y)*(1.-weather()*.83);
 }
 float net(vec2 p){
@@ -112,6 +137,7 @@ float net(vec2 p){
 export const submerged=aquatic+`
 in vec2 screen;
 uniform bool offshore;
+${rainfall}
 ${spectralSurface}
 uniform float surfaceFilter,grainScale,rippleSpeed,ripples;
 uniform float detail;
@@ -277,6 +303,31 @@ vec3 diveCeiling(vec3 ray,vec3 aqua,float eyeDepth,float pixel,float daylight){
       ahead*=mix(vec3(1.),vec3(.21,.34,.12),smoothstep(.44,.65,shade)*ink);
     }
   }
+  if(gameStyle>0.){
+    vec2 mark=waterMark(surface+.34*normal.xz-.094*t*wind,t);
+    float fade=1.-smoothstep(.052,.62,footprint);
+    vec3 band=shaftTint*daylight*fade*gameLines*mark.y*.42*(1.-.65*weather());
+    beneath=mix(beneath,beneath*(.62+.55*mark.x)+band,gameStyle*fade);
+    ahead+=gameStyle*band;
+    if(habitat==4.&&!externalLight){
+      float cover=grain(surface*.18)+.32*grain(surface*.44);
+      ahead*=mix(vec3(1.),vec3(.24,.46,.12),smoothstep(.41,.62,cover)*gameStyle);
+    }
+  }
+  if(rain*rainImpact>.0&&areaId!=3.&&!externalLight&&footprint<.09){
+    // Use the surface shader's drop identity, drift, local impact height,
+    // and spreading ring. The diver sees the underside of the same event.
+    vec2 grid=(surface+elevation*rainDrift())/rainSpacing;
+    vec3 seed=shower(floor(grid));
+    float rate=.66+.37*seed.x;
+    float cycle=t*rate+seed.y+elevation/rainColumn;
+    float life=clamp(fract(cycle)*2.41/rate,.0,1.);
+    float radius=rainSpacing*length(fract(grid)-landing(seed,floor(cycle)));
+    float ring=1.-smoothstep(.002,.017+.43*footprint,abs(radius-.183*sqrt(life)));
+    float splash=ring*(1.-life)*dropAmount(seed.z,floor(cycle))*rainImpact*(1.-smoothstep(.017,.09,footprint));
+    beneath+=shaftTint*.38*splash*daylight;
+    ahead*=1.-.27*splash;
+  }
   vec3 source=mix(beneath,ahead,pass);
   source*=mix(vec3(1.),vec3(.78,1.,1.06),.53);
   vec3 bounded=source/(1.+max(vec3(0.),source-.83)*.87);
@@ -404,6 +455,10 @@ vec3 diveBed(vec3 ray,vec3 sun,vec3 aqua,float d,float pixel,float daylight){
     if(bedKind==4.)bottom+=soil*vec3(.49,.5,.31)*daylight*ink;
     if(habitat==5.&&bedKind==0.)bottom+=soil*.36*daylight*ink;
   }
+  if(gameStyle>0.){
+    float lift=habitat==4.?.61:habitat==5.?.32:.16;
+    bottom=gamePaint(bottom+soil*lift*daylight*gameStyle);
+  }
   bottom*=floorContact(p,sun,depthHere,d);
   bottom=bottom*waterMask+aqua*(1.-waterMask)*(.46+.27*daylight);
   if(bedKind==2.)bottom+=glow*.22;
@@ -415,6 +470,17 @@ void main(){
   float depthEye=-eye.y;
   float daylight=(1.-night*.86)*intensity*(1.-storm*.73)*(1.-.41*rainCover()*(1.-storm));
   vec3 aqua=scatteredWater(mist(depthEye));
+  if(gameStyle>0.){
+    float rise=smoothstep(-.50,.66,ray.y);
+    aqua*=mix(vec3(1.),mix(vec3(.49,.58,.72),vec3(1.19,1.27,1.13),rise),gameStyle);
+  }
+  float stirring=agitation(depthEye);
+  if(stirring>.001){
+    vec2 patchPos=eye.xz+ray.xz*min(visibility,6.)-wind*.31*t;
+    float hazeLayer=grain(.16*patchPos+ray.y*.37);
+    vec3 tint=habitat==4.?vec3(.59,.44,.16):vec3(.34,.54,.62);
+    aqua=mix(aqua,tint*daylight,.31*stirring*particles*max(.0,hazeLayer));
+  }
   if(styleId==3.&&ink>0.){
     // Ambient skylight falls off toward the unlit part of the water column.
     float rise=smoothstep(-.57,.61,ray.y);
@@ -563,9 +629,10 @@ void main(){
     vec3 center=vec3((phase-.5)*34.+(a-.5)*6.*schoolSpread+dir*path,
       -bedDepth*(.17+.55*seed(school+9.))+.55*c*schoolSpread+.18*sin(swimTime*1.2+id),
       4.+seed(school+16.)*11.+(b-.5)*4.2*schoolSpread+1.42*sin(bend+.28*a));
-    if(!bounded&&styleId==3.){
+    if(!bounded){
       float room=bedDepth-relief(center.xz);
       if(habitat==0.)center.y=-bedDepth*(.066+.61*seed(school+9.))+.4*c*schoolSpread+.17*sin(swimTime+id);
+      center.xz+=.42*wind*agitation(-center.y)*sin(swimTime*1.18+bend);
       if(habitat==4.)albedo*=vec3(.79,.66,.4);
       if(habitat==0.)albedo=mix(albedo,albedo*vec3(.46,.99,1.64),step(.5,phase));
       float fishScale=smoothstep(.08,2.8,room)*.58+.27;
@@ -628,14 +695,15 @@ void main(){
     home.xz=eye.xz+mod(home.xz-eye.xz+12.,24.)-12.;
     float top=min(.0,eye.y+span*.5);
     home.y=top-mod(top-home.y,span);
+    home.xz+=wind*agitation(-home.y)*(.31*sin(t*1.82+home.z)+.43*sin(t*.94+home.x));
     world=home;
     gl_PointSize=clamp((.96+2.4*seed(id+3.5))*particleSize*4./max(1.6,length(home-eye)),1.,11.);
     albedo=mix(vec3(.49,.77,.83),vec3(.89,.99,1.),a);
-    if(styleId==3.&&habitat==4.){
+    if(habitat==4.){
       world.y=top-mod(top-home.y,max(.07,min(span,bedDepth)));
       gl_PointSize=min(gl_PointSize,4.);
     }
-    if(styleId==3.&&habitat==3.&&flow>0.&&mod(id,3.)<1.&&areaId!=3.&&!externalLight){
+    if(habitat==3.&&flow>0.&&mod(id,3.)<1.&&areaId!=3.&&!externalLight){
       float run=min(9.,2.47*flow*(1.+storm*.42)*sqrt(2.*fallsHeight/gravity));
       float age=fract(c+t*particleDrift*(.94+1.73*b));
       float plunge=min(.78*bedDepth,1.6*flow+.017*fallsHeight);
@@ -646,7 +714,7 @@ void main(){
       gl_PointSize=clamp(particleSize*(1.+2.*a)*5./max(1.,length(world-eye)),1.,9.);
       albedo=vec3(.89,1.,1.);
     }
-    if(styleId==3.&&habitat==4.)albedo=mix(vec3(.44,.39,.11),vec3(1.,.91,.52),a);
+    if(habitat==4.)albedo=mix(vec3(.44,.39,.11),vec3(1.,.91,.52),a);
   }else{
     float cell=species==1.?1.58:2.41;
     float count=species==1.?22.:16.;
@@ -669,7 +737,8 @@ void main(){
       p.x+=p.y*p.y*.32*sin(t*1.4+angle+p.y);
       p.z+=p.y*p.y*.27*cos(t*.8+angle);
       albedo=mix(vec3(.018,.18,.155),vec3(.32,.75,.31),size)*(.48+position.y*.7);
-      if(styleId==3.&&habitat==4.&&!bounded){
+      p.xz+=wind*min(.37,p.y*p.y*.33)*agitation(bedDepth-p.y)*(.6+.77*sin(t*2.2+angle));
+      if(habitat==4.&&!bounded){
         if(anchor.y>.74){
           // Each ribbon has seven two-vertex cross sections. Gather them
           // into tapering fans of woody roots with arcs of different heights.
@@ -710,10 +779,10 @@ void main(){
     }
     if((bounded?seed(k+11.):anchor.z)>=(species==1.?plants:rocks)||bedKind==3.)p=vec3(0.);
     if(species==2.)p.y*=.42+.42*seed(k+7.);
-    if(styleId==3.&&habitat==4.&&species==2.)p*=.35;
+    if(habitat==4.&&species==2.)p*=.35;
     float ground=-bedDepth+relief(base);
     if(mappedBed)p*=smoothstep(.08,species==1.?1.65:1.,-ground);
-    else if(styleId==3.&&!bounded)p*=smoothstep(.0,1.1,-ground);
+    else if(!bounded)p*=smoothstep(.0,1.1,-ground);
     world=vec3(base.x,ground-.04,base.y)+p;
   }
   gl_Position=project(world);
@@ -730,7 +799,7 @@ void main(){
   float range=distance(world,eye);
   if(bounded&&eye.y>=0.)range=min(2.,range*.07);
   vec3 fog=mist(max(0.,-eye.y));
-  float density=exp(-1.5*range*diveFalloff/visibility);
+  float density=exp(-1.5*range*diveFalloff*(1.+.48*agitation(-eye.y))/visibility);
   if(species==3.){
     float r=length(gl_PointCoord-.5);
     float fade=(1.-smoothstep(7.,11.96,range))*smoothstep(.13,.66,range)*smoothstep(.0,.34,-world.y);
@@ -740,6 +809,7 @@ void main(){
       shape=mix(shape,1.-smoothstep(.21,.48,r),ink);
       if(habitat==3.)shape*=1.46-.9*(1.-smoothstep(.0,.23,r));
     }
+    if(gameStyle>0.)shape=mix(shape,mix(1.-smoothstep(.33,.48,r),.93,gamePixel),gameStyle);
     color=vec4(diveExposure(albedo*daylight),shape*density*fade*.50);
     return;
   }
@@ -768,7 +838,14 @@ void main(){
   if(bounded&&species==2.)body=mix(body,vec3(.37,.42,.55)*shade,.54);
   if(bounded&&species==5.)body*=1.24;
   if(bounded)body=mix(body,body*(1.+.32*gameStyle)+.063*albedo,.83);
-  if(bounded)body+=net(world.xz+world.y*.14)*vec3(.09,.18,.16)*intensity;
+  if(bounded){
+    float glints=net(world.xz+world.y*.14);
+    if(gameStyle>0.){
+      vec2 mark=waterMark(world.xz+world.y*.14,t);
+      glints=mix(glints,gameLines*mark.y+.19*mark.x,gameStyle*max(gameCells,max(gamePixel,gameFacets)));
+    }
+    body+=glints*vec3(.09,.18,.16)*intensity*caustics;
+  }
   else{
     vec3 sun=submergedSun();
     float energy=focusLight(world,sun,.003*range)*(.36+.64*abs(dot(n,sun)));
@@ -776,6 +853,15 @@ void main(){
     body*=mix(vec3(.41,.7,.83),vec3(1.),waterPath(max(.0,-world.y)*.53));
   }
   if(species!=4.)body*=.62+.38*smoothstep(.0,.38,world.y+bedDepth-relief(world.xz));
+  if(!bounded){
+    float shadeCast=sunlightAt(world,.002);
+    body*=1.-.31*weather()-.24*(1.-shadeCast)*(1.-weather());
+  }
+  if(gameStyle>0.){
+    float key=abs(dot(n,light));
+    float band=.67+.18*step(.35,key)+.24*step(.74,key);
+    body*=mix(vec3(1.),vec3(band)*vec3(1.06,1.09,1.04),gameStyle);
+  }
   body*=irradiance;
   if(ink>0.){
     float edge=1.-smoothstep(.06,.23,abs(dot(n,normalize(eye-world))));
@@ -796,7 +882,7 @@ void main(){
     body=mix(body,pigment*mix(vec3(.48,.68,.91),vec3(1.21,1.15,1.),sunward)*
       (1.-.8*inkWeight*edge)*(1.-.62*night)*irradiance,ink*.86);
   }
-  if(bounded)color=vec4(mix(fog,body,density),1.);
+  if(bounded)color=vec4(gamePaint(mix(fog,body,density)),1.);
   else color=vec4(diveExposure(mix(scatteredWater(fog),body,waterPath(range))),1.);
 }
 `

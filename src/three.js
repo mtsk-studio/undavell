@@ -12,7 +12,7 @@ import {zoneUniforms,zonesInView,flowAt} from './zones.js'
 import {inside,climate,resolve,sample,spectrum,waveChange,rad} from './surface.js'
 import {shoreline,copyDepthMap,depthAt,bedDepthAt,depthUniforms,paintGrid} from './bathymetry.js'
 import {surfaceMap,windMap,coastline,sailboat} from './world.js'
-import {oceanMesh,rgb,renderProfile,mirrorSize} from './renderer.js'
+import {oceanMesh,rgb,renderProfile,mirrorSize,impactSampler,flatFinish,shadowKey} from './renderer.js'
 import * as shaders from './optics.js'
 
 // In a reflected camera, world Y is the dot product of the camera point
@@ -174,6 +174,7 @@ export function addWater(T,scene,options={}){
       if(!old){renderer.setScissor(scissor);renderer.setScissorTest(test)}
     }
   }
+  const levels=impactSampler()
   const impacts=new Float32Array(32).fill(-1000)
   field.impacts=impacts
   const uniforms={}
@@ -275,7 +276,7 @@ export function addWater(T,scene,options={}){
   function projectShade(renderer,camera,node){
     if(!node){assign({shadeSize:0,shadeMap:map,shadeDir:direction});return}
     const size=Math.min(profile.shadow,renderer.capabilities?.maxTextureSize||4096)
-    const key=[size,live.scene,live.fallsHeight,live.vegetation,...direction.toArray().map(v=>Math.round(v*125))].join('/')
+    const key=shadowKey(live,profile,size,direction.toArray(),time)
     if(!leafMap){
       leafMap=new T.DataTexture(habitat.leafMap(),512,512,T.RGBAFormat)
       leafMap.generateMipmaps=true
@@ -551,7 +552,8 @@ export function addWater(T,scene,options={}){
     const screen=renderer.getCurrentViewport?.(viewport)
     const bufferHeight=screen?.w||renderer.domElement.height
     const bufferWidth=screen?.z||renderer.domElement.width||bufferHeight*camera.aspect
-    const [texWidth,texHeight]=plain?[1,1]:mirrorSize(live,live.quality,bufferWidth,bufferHeight,true,renderer.capabilities?.maxTextureSize)
+    const matte=flatFinish(live)
+    const [texWidth,texHeight]=plain||matte?[1,1]:mirrorSize(live,live.quality,bufferWidth,bufferHeight,true,renderer.capabilities?.maxTextureSize)
     if(capture.texture.generateMipmaps!==offshore){
       capture.dispose()
       capture.texture.generateMipmaps=offshore
@@ -643,8 +645,9 @@ export function addWater(T,scene,options={}){
       deep:rgb(live.deep),shoal:rgb(live.shoal),skyTop:rgb(live.skyTop),glow:rgb(live.glow)})
     if(offshore&&(live.mode==='complete'||fixed)&&live.boat)assign(pose(live,field,time))
     const sceneryOn=live.mode==='complete'||fixed
-    const bankKey=live.scene+(live.quality==='low'?' low':' full')
-    if(envId>=3&&envId<=5&&sceneryOn&&live.land&&!banks.has(bankKey))banks.set(bankKey,landscape(habitat.shoreMesh(live.scene,live.quality==='low'),habitat.bankVertex,habitat.bankFragment))
+    const grove=live.scene==='swamp'&&live.gameStyle>0
+    const bankKey=live.scene+(live.quality==='low'?' low':' full')+(grove?' grove':'')
+    if(envId>=3&&envId<=5&&sceneryOn&&live.land&&!banks.has(bankKey))banks.set(bankKey,landscape(habitat.shoreMesh(live.scene,live.quality==='low',grove),habitat.bankVertex,habitat.bankFragment))
     for(const [key,node] of banks)node.visible=live.mode==='complete'&&live.land&&key===bankKey
     projectShade(renderer,camera,sceneryOn&&live.land&&!plain?banks.get(bankKey):null)
     if(envId===3&&!falls){
@@ -694,6 +697,7 @@ export function addWater(T,scene,options={}){
       motes.geometry.setDrawRange(0,live.quality==='low'?163:364)
     }
     physics(step)
+    assign({impactLevels:levels(live,field,impacts,time)})
     trails.step(step,field,display,floating)
     const history=trailMap(field,live.quality==='auto'?'balanced':live.quality)
     assign({trailTexture:uploadTrail(history),trailBox:history?.box||emptyTrail,
@@ -717,7 +721,7 @@ export function addWater(T,scene,options={}){
       sky.visible=false
       return
     }
-    if(plain||live.reflection<=0)return
+    if(plain||matte||live.reflection<=0)return
     const m=mirrorCamera
     m.layers.mask=camera.layers.mask
     m.near=camera.near

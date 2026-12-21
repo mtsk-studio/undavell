@@ -76,12 +76,12 @@ const defaults={
   storm:0,rain:0,flash:true,cycle:0,stars:.85,skyTop:'#0c50ab',cloudShadow:.5,
   glow:'#22f6e6',emission:.12,steps:5,opacity:1,
   coral:.62,underwater:true,bedDepth:9,bed:'sand',fish:27,plants:.72,shafts:.8,particles:.5,
-  visibility:24,waterTint:'#006986',caustics:1,swimSpeed:3.5,rocks:.48,
+  visibility:24,waterTint:'#006986',caustics:1,swimSpeed:1.6,rocks:.48,
   ...originals['tropical-cove']
 }
 const tank={scene:'tank',area:'tank',width:12,length:6,centerZ:0,bedDepth:4,land:false,boat:false,mode:'plain',
   depth:2.3,scale:.67,wind:62,deep:'#013856',shoal:'#10beca',waterTint:'#007f99',
-  clarity:5.7,ripples:.7,height:.28,foam:.07,drop:3.5,bodyDensity:560,objectColor:'#ffb142'}
+  clarity:5.7,ripples:.7,height:.28,foam:.07,drop:3.5,density:1000,objectColor:'#ffb142'}
 const tuned={
   'tropical-cove':{},
   'golden-hour':originals['golden-hour'],
@@ -95,9 +95,9 @@ const tuned={
   'glass-tank':tank,
   'acid-bath':{...tank,style:'fantasy',tankView:'section',deep:'#06311b',shoal:'#90ee29',waterTint:'#3e960f',glow:'#b6ff29',emission:.84,bubbles:.86,scale:1,height:.36,wind:-60},
   'arctic-drift':{...tank,tankLife:true,transmission:.84,fish:18,plants:.41,rocks:.72,width:14,length:8,bedDepth:5.5,mode:'reflection-only',sun:9,clouds:.6,deep:'#151e56',shoal:'#7dcffe',waterTint:'#194397',height:.44,ripples:.78,scale:.94,bubbles:.23},
-  'river-falls':{scene:'falls',height:.105,chop:.53,scale:.62,boat:false,land:true,depth:1.45,clarity:6,shoal:'#12a794',deep:'#042733',waterTint:'#08685d',sun:35,bearing:18,clouds:.3,bedDepth:6,rocks:.81,fish:5,plants:.33,reflection:1.26,ripples:.64},
-  'mangrove':{scene:'swamp',motes:.91,height:.067,scale:.79,wind:4,boat:false,land:true,depth:3.6,clarity:2.1,shoal:'#4c6844',deep:'#081f1b',waterTint:'#3f5c42',haze:.55,reflection:1.47,ripples:.24,bedDepth:4,visibility:9,plants:.68,rocks:.13,fish:7,sun:13,bearing:11,skyTop:'#798e97'},
-  'jade-oasis':{scene:'oasis',height:.074,scale:.85,boat:false,land:true,depth:1.47,shoal:'#29cbb2',deep:'#023950',waterTint:'#177b83',sun:38,bearing:-15,bedDepth:4,bed:'sand',fish:0,plants:0,rocks:0,bedRelief:.49,particles:.12,ripples:.48,foam:.025,clarity:6.45,reflection:1.32,glitter:1.46,caustics:1.16,skyTop:'#2263a4'},
+  'river-falls':{scene:'falls',height:.105,chop:.53,scale:.62,boat:false,land:true,depth:1.45,clarity:6,shoal:'#12a794',deep:'#042733',waterTint:'#08685d',sun:35,bearing:18,clouds:.3,density:1000,bedDepth:4.5,rocks:.81,fish:5,plants:.33,reflection:1.26,ripples:.64},
+  'mangrove':{scene:'swamp',motes:.91,height:.067,scale:.79,wind:4,boat:false,land:true,depth:1.2,clarity:2.1,shoal:'#4c6844',deep:'#081f1b',waterTint:'#3f5c42',haze:.55,reflection:1.47,ripples:.24,density:1000,bedDepth:1.2,bed:'mud',visibility:4,plants:.68,rocks:.13,fish:7,sun:13,bearing:11,skyTop:'#798e97'},
+  'jade-oasis':{scene:'oasis',height:.074,scale:.85,boat:false,land:true,depth:1.47,shoal:'#29cbb2',deep:'#023950',waterTint:'#177b83',sun:38,bearing:-15,density:1000,bedDepth:2.6,bed:'sand',fish:0,plants:0,rocks:0,bedRelief:.49,particles:.12,ripples:.48,foam:.025,clarity:6.45,reflection:1.32,glitter:1.46,caustics:1.16,skyTop:'#2263a4'},
   'cel-tank':{...tank,style:'anime',ink:1,cloudInk:.88,inkWeight:.62,steps:5,foam:.71,height:.43,deep:'#042389',shoal:'#00e6fb',waterTint:'#0185d3',bubbles:.22}
 }
 export const presets=Object.fromEntries(Object.entries(tuned).map(([id,v])=>[id,{...defaults,...v}]))
@@ -278,7 +278,7 @@ export function activeWaveModel(settings){
 const planKeys=['oceanBand','rollerBand','windBandGain','chopBand','rippleBand','swellTurn','currentTurn','windPeak','peakShape','scene','area','width','length','quality','scale','wind','waveSeed','current','gravity','bedDepth','crossSwell','fftSpread']
 // Both renderers use exactly the same invalidation boundary. Color, camera,
 // brush, mask and lighting changes leave the CPU and FFT wave buffers intact.
-const waveKeys=['height','chop','storm','style','waveModel','swellMix','swellBalance',
+const waveKeys=['height','chop','storm','style','physics','waveModel','swellMix','swellBalance',
   'shortWaves','stormSwell','foamLife','fftEnergy','wakeStrength','fallsHeight','flow',...planKeys]
 export function waveChange(a,b){
   for(const k of waveKeys)if(a[k]!==b[k])return true
@@ -288,7 +288,8 @@ export function spectrum(settings,previous,makeWind=fourier) {
   // Offshore motion depends on the sea state. Pigments and lighting do
   // not affect the displacement, buoyancy, or phase speed of a wave.
   const offshore=settings.area!=='tank'&&settings.scene==='ocean'
-  const [stretch,spread,rate,tail]=profiles[offshore?'natural':settings.style]
+  const [stretch,spread,tempo,tail]=profiles[offshore?'natural':settings.style]
+  const rate=settings.physics==='physical'?1:tempo
   const {height,wind,chop} = settings
   const train=offshore?offshoreBands:bands
   let fft=null,fftConfig=null

@@ -9,8 +9,8 @@ export function basinDepth(x,z,bedDepth){
   return bedDepth*(.01+.99*q*q*(3-2*q))
 }
 const cached=new Map()
-export function terrain(scene,small=false){
-  const key=scene+(small?' low':' full')
+export function terrain(scene,small=false,grove=false){
+  const key=scene+(grove?' grove':'')+(small?' low':' full')
   if(cached.has(key))return cached.get(key)
   const desert=scene==='oasis',marsh=scene==='swamp',fall=scene==='falls'
   const {sin,cos,PI,pow,abs,max,min,hypot}=Math,tau=PI*2
@@ -152,11 +152,45 @@ export function terrain(scene,small=false){
       quad(k,k+1,k+2,k+3)
     }
   }
+  // Small opposing sprays under the higher canopy frame the channel.
+  // Use the stem coordinates as seeds so changing quality never moves a tree.
+  function understory(x,y,z,h,stem){
+    const saved=state
+    for(let j=0;j<3;j++){
+      const turn=x+z+j*2.4,dx=cos(turn),dz=sin(turn)
+      const [bx,by,bz]=stem(.28+.09*j+.07*cos(x))
+      const len=h*(.13+.04*sin(z+j))
+      const reach=f=>[bx+dx*len*f,by+len*(.49*f-.33*f*f),bz+dz*len*f]
+      wood(reach,f=>.14-.119*f,4,4)
+      canopy(...reach(1),len*.61,small?4:6)
+      const [tx,ty,tz]=reach(.83)
+      for(let i=0;i<2;i++){
+        const drop=Math.min(ty-.4,.92+1.1*rand())
+        if(drop<.2)continue
+        let previous
+        for(let k=0;k<6;k++){
+          const f=k/6,a=tx+.27*i+.14*sin(f*6.28),b=ty-f*drop
+          const u=pt(a-.04,b,tz,10+f,-1,.72)
+          pt(a+.055,b,tz,10+f,1,.79)
+          if(k)quad(previous,previous+1,u+1,u)
+          previous=u
+          if(!small||k%2===0)canopy(a,b,tz,.21,2)
+        }
+      }
+    }
+    const [bx,by,bz]=stem(Math.max(.0,(.14-y)/h))
+    for(let j=0;j<7;j++){
+      const turn=j*2.4+x
+      crown(bx+.79*cos(turn),by-.11,bz+.79*sin(turn),.63+.23*cos(z+j),7,4)
+    }
+    state=saved
+  }
   function tree(x,y,z,h,near){
     const lean=signed()*h*.26,side=signed()*h*.13
     const stem=f=>[x+lean*f+.47*sin(f*4),y+h*f,z+side*f]
     const r=.24+h*.024
     wood(stem,f=>r*(.92-.68*f+1.36*expBase(f)),near?10:6,near?11:6)
+    if(near&&marsh&&grove)understory(x,y,z,h,stem)
     if(near)for(let i=0;i<7;i++){
       const a=tau*(i+rand()*.45)/7,dx=cos(a)*(1+rand()*1.98),dz=sin(a)*(1+rand()*1.98)
       const root=stem(.14+.12*rand())

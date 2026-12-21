@@ -46,7 +46,7 @@ const oceanPaint={
   },
   game:{
     swellMix:.94,facetResponse:1,deep:'#043554',shoal:'#13b9a6',skyTop:'#1062a2',height:.285,scale:1.09,wind:32,
-    chop:.89,ripples:.72,shortWaves:1.12,crossSwell:.98,swellBalance:1.35,stormSwell:.81,
+    chop:.89,ripples:.72,shortWaves:1.12,crossSwell:.98,swellBalance:1.35,stormSwell:1.24,
     microDetail:1.24,grainScale:.78,gustiness:1.12,exposure:1.03,reflection:1.14,
     glitter:1.17,glintSize:1.35,glintExposure:13,roughness:.87,shimmer:1.19,sunSpread:1.08,bloom:.26,
     wakeFoam:1.34,wakeSplit:.93,foamLife:1.25,waterTint:'#0b6e82',surfaceFilter:.87,shafts:.63,clarity:7,shoreDepth:.55,
@@ -108,7 +108,7 @@ const lagoon={
   deep:oceanPaint.game.deep,shoal:oceanPaint.game.shoal,foamTint:oceanPaint.game.foamTint
 }
 const gameKeys=Object.keys(lagoon)
-const lagoons=new Map([['ocean',lagoon]])
+const swatches=new Map()
 export const gameLooks=Object.freeze({
   lagoon:Object.freeze(lagoon),
   paradise:Object.freeze({...lagoon,gameCells:.65,gameSparkle:.93,gameLines:.89,gameScale:1.08,
@@ -120,26 +120,51 @@ export const gameLooks=Object.freeze({
   pixel:Object.freeze({...lagoon,gamePixel:1,gameSparkle:.67,gameLines:.78,gameScale:1.15,
     gameFoam:1.52,gameDepth:1.24,deep:'#263aa3',gameTint:'#077edf',shoal:'#27ebc2',foamTint:'#fffbe4'})
 })
+// The motif belongs to the brush. Its pigments depend on the water body.
+// Ordered from deep to middle to shallows, followed by aerated water.
+const localPigments={
+  swamp:{
+    paradise:'124d47 439562 abdf72 f9ffda',bubble:'0a4141 40814b 9cd879 f0ffd1',
+    facets:'183942 35795b 8ec677 e5f8c2',pixel:'163644 308366 a1d962 fff6bc'},
+  oasis:{
+    paradise:'036a98 00c6bc 95f5ac ffffe5',bubble:'005e7f 00b2ae 72f3b6 fff8da',
+    facets:'155683 10afa3 88ebbc fff3ce',pixel:'13548f 00abb3 76eaab ffefb5'},
+  falls:{
+    paradise:'07577d 0bb7c7 79f8ce ecffff',bubble:'00436a 008ba6 54e5be efffff',
+    facets:'153f61 137f9b 67dbc0 dbfff8',pixel:'193f77 0a8ca8 54e5bf effff1'},
+  cove:{
+    paradise:'005fb8 00bad9 60f8ca fcffed',bubble:'034593 00a4c0 29f6bf efffff',
+    facets:'134495 078dd1 36eec3 e2ffff',pixel:'1a459a 018dcf 37f3b3 fffbcc'},
+  tank:{
+    paradise:'0063c1 00bee5 6af5e6 f9ffff',bubble:'1232a1 038cde 57e9fc e5fffb',
+    facets:'283f9b 217ad8 68ece7 e5fbff',pixel:'382995 236dde 35e3dc fff8ea'}
+}
+function localLook(scene,id){
+  if(!scene||scene==='ocean')return gameLooks[id]
+  const key=scene+'/'+id
+  if(!swatches.has(key)){
+    const colors=localPigments[scene]?.[id]
+    let paint
+    if(colors){
+      const [deep,gameTint,shoal,foamTint]=colors.split(' ').map(c=>'#'+c)
+      paint={deep,gameTint,shoal,foamTint}
+    }else{
+      const {deep,shoal,foamTint,gameTint}=recipe(scene,'game','day')
+      paint={deep,shoal,foamTint,gameTint}
+    }
+    swatches.set(key,{...gameLooks[id],...paint})
+  }
+  return swatches.get(key)
+}
 export function gamePatch(cfg,id){
   if(!Object.hasOwn(gameLooks,id))throw RangeError('Unknown Game look')
-  // The original lagoon has its own colors in each environment.
-  return {...(id==='lagoon'?localLagoon(cfg.scene):gameLooks[id])}
-}
-function localLagoon(scene){
-  if(!lagoons.has(scene)){
-    const {deep,shoal,foamTint,gameTint}=recipe(scene,'game','day')
-    lagoons.set(scene,{...lagoon,deep,shoal,foamTint,gameTint})
-  }
-  return lagoons.get(scene)
+  return {...localLook(cfg.scene,id)}
 }
 export function gameLookKey(cfg){
   if(cfg.style!=='game')return
-  for(const [id,look] of Object.entries(gameLooks)){
-    if(gameKeys.every(k=>cfg[k]===look[k]))return id
-  }
-  if(cfg.scene!=='ocean'){
-    const local=localLagoon(cfg.scene)
-    if(gameKeys.every(k=>cfg[k]===local[k]))return 'lagoon'
+  for(const id of Object.keys(gameLooks)){
+    const local=localLook(cfg.scene,id)
+    if(gameKeys.every(k=>cfg[k]===local[k])||gameKeys.every(k=>cfg[k]===gameLooks[id][k]))return id
   }
 }
 // Keyframes control lighting, palette and surface finish. Direct time scrubbing keeps
@@ -172,6 +197,12 @@ const palettes={
     tempest:{sunColor:'#bbbeff',deep:'#151455',shoal:'#2e89bc',cloudTower:1.42}
   }
 }
+// All Studio styles start with the same physical response. The authored
+// basin sets liquid density and bed depth. Project overrides still win.
+const standardMotion={
+  physics:'physical',gravity:9.81,drag:1.6,bodyDensity:415,swimSpeed:1.6,
+  splashSize:1,splashCohesion:.14,splashCrown:.68,impact:1
+}
 export function recipe(scene='cove',style='natural',condition='day',overrides={}){
   const waveModel=style==='fft'?'fft':'auto'
   if(style==='fft')style='natural'
@@ -188,7 +219,7 @@ export function recipe(scene='cove',style='natural',condition='day',overrides={}
   const film=style==='fantasy'
   if(scene==='ocean'){
     const strait=film&&condition==='storm'
-    return resolve({preset,style,waveModel,mode:'complete',hour,weather,land:strait,boat:true,
+    return resolve({preset,style,waveModel,...standardMotion,mode:'complete',hour,weather,land:strait,boat:true,
       skyTop:film?'#394b66':'#306195',bedDepth:42,filmGrade:film?1:0,
       stormSwell:.82,mist:.46,mistDrift:film?.86:1,gustiness:1,
       bearing:strait?1:film?7:10,shimmer:film?1.12:1,
@@ -197,7 +228,7 @@ export function recipe(scene='cove',style='natural',condition='day',overrides={}
       shipSpeed:strait?5.2:film?2.8:3.5,
       cloudType:weather==='storm'?'front':'cumulus',...oceanPaint[style],...palettes[style]?.[condition],...artDirection(scene,style),...overrides})
   }
-  return resolve({preset,style,waveModel,mode:scene==='tank'?'reflection-only':'complete',boat:base.boat,land:base.land,
+  return resolve({preset,style,waveModel,...standardMotion,mode:scene==='tank'?'reflection-only':'complete',boat:base.boat,land:base.land,
     hour,weather,cloudType:weather==='storm'?'front':'cumulus',...treatment,...artDirection(scene,style),...overrides})
 }
 for(const group of [scenes,waterTypes,conditions,dayTimes]){
@@ -270,9 +301,10 @@ export function stylePatch(cfg,style,options={}){
   if(cfg.style==='game'&&(to.style!=='game'||options.look)){
     // Reset just the swatch values when leaving a Game look. A hand edit
     // survives, including edits to colors in a customized Game preset.
-    const look=Object.values(gameLooks).find(s=>
-      (s.gameTint===cfg.gameTint)+(s.deep===cfg.deep)+(s.shoal===cfg.shoal)>=2||
-      (s.gameScale===cfg.gameScale&&s.gameDepth===cfg.gameDepth&&s.gameSparkle===cfg.gameSparkle))
+    const local=Object.keys(gameLooks).map(id=>localLook(cfg.scene,id))
+    const look=local.concat(Object.values(gameLooks)).find(s=>
+      (s.gameTint===cfg.gameTint)+(s.deep===cfg.deep)+(s.shoal===cfg.shoal)>=2)||
+      local.find(s=>s.gameScale===cfg.gameScale&&s.gameDepth===cfg.gameDepth&&s.gameSparkle===cfg.gameSparkle)
     if(look)for(const key of gameKeys)if(cfg[key]===look[key])patch[key]=to[key]
   }
   return patch
