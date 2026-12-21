@@ -40,7 +40,7 @@
   "scripts": {
     "start": "node build.mjs && node site.mjs --serve",
     "build": "node build.mjs",
-    "prepare": "node build.mjs",
+    "prepack": "node build.mjs",
     "test": "node build.mjs && node check.mjs",
     "pages": "node build.mjs && node site.mjs"
   },
