@@ -280,6 +280,7 @@ export function sequenceEditor(sea,{apply,refresh,play,labels,search,describe}){
     if(!fast){
       const choices=new Map([['height','Wave height'],['foam','Foam'],['deep','Deep color']])
       if(!tank)choices.set('hour','Time of day')
+      if(sea.settings.waveLayers?.length)choices.set('bandGain','Band strength')
       for(const [,label,key] of search())if(timelineKeys.includes(key))choices.set(key,label||names(key))
       const used=new Set(clip?.tracks.map(t=>t.key))
       available.replaceChildren()

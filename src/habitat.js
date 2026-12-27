@@ -8,6 +8,10 @@ export const habitatId=name=>Object.hasOwn(habitats,name)?habitats[name]:-1
 import {terrain,fronds} from './terrain.js'
 export const leafMap=fronds
 export const shoreMesh=terrain
+export function groveStyle(s,scanned){
+  if(!scanned)return s.scene==='swamp'&&s.gameStyle>0
+  return s.style==='fantasy'&&s.filmGrade>0&&(s.scene==='swamp'||s.scene==='falls'||s.scene==='oasis')?'film':'scan'
+}
 
 // Geometry and its shadow caster share the same cutouts and deformation.
 const branches=view+`
@@ -40,6 +44,19 @@ in vec3 world,tint;
 uniform float vegetation,habitat,fallsHeight;
 uniform sampler2D canopyMap;
 vec3 leafColor;
+uniform bool leafAA;
+float leafCoverage=1.;
+// Keep the scalar cutout in the packed shadow map and mirror. With
+// multisampling, resolve the leaf edge into covered samples instead.
+void leafEdge(float margin,float width){
+  if(!leafAA){
+    if(margin<0.)discard;
+    return;
+  }
+  float radius=max(.0001,.55*width);
+  leafCoverage=min(leafCoverage,smoothstep(-radius,radius,margin));
+  if(leafCoverage<.01)discard;
+}
 void trimLeaf(){
   float kind=tint.x;
   if(kind<2.||kind>16.5)return;
@@ -47,7 +64,7 @@ void trimLeaf(){
   if(kind>13.5){
     if(kind<15.5){
       vec4 crown=landTile(kind<14.5?8.:9.,tint.yz);
-      if(crown.a<.32+.21*(1.-vegetation))discard;
+      leafEdge(crown.a-.32-.21*(1.-vegetation),min(.68,fwidth(crown.a)));
       leafColor=crown.rgb/max(.84,crown.a);
     }
     return;
@@ -65,8 +82,12 @@ void trimLeaf(){
       float branch=u*49.-v*(5.7-3.3*u)+.31*sin(u*34.+tint.z*28.+v);
       float torn=hash(vec2(floor(branch),round(tint.z*71.)));
       float far=smoothstep(.4,1.6,fwidth(branch));
-      if(v>.027&&abs(fract(branch)-.5)>mix(.47-.27*v*v-.11*torn,.5,far))discard;
-      if(v>.64+.39*torn)discard;
+      float gap=mix(.47-.27*v*v-.11*torn,.5,far)-abs(fract(branch)-.5);
+      float reach=.64+.39*mix(torn,.5,leafAA?far:0.)-v;
+      float span=min(.44,fwidth(branch))*(1.-far);
+      float tipWidth=min(.31,fwidth(v)+.15*far);
+      if(v>.027)leafEdge(gap,span);
+      leafEdge(reach,tipWidth);
       return;
     }
     float along=u*39.-v*(3.5-u*2.3)+.17*sin(u*82.+v*3.);
@@ -74,16 +95,19 @@ void trimLeaf(){
     float tips=hash(vec2(id,round(tint.z*52.)));
     float space=abs(fract(along)-.5);
     float alias=smoothstep(.36,1.4,fwidth(along));
-    if(v>.05&&space>mix(.51-.24*v*v+.1*(tips-.5),.46,alias))discard;
-    if(v>.72+tips*.38)discard;
+    float gap=mix(.51-.24*v*v+.1*(tips-.5),.46,alias)-space;
+    float span=min(.44,fwidth(along));
+    float tipWidth=min(.31,fwidth(v)+.14*alias);
+    if(v>.05)leafEdge(gap,span);
+    leafEdge(.72+.38*mix(tips,.5,leafAA?alias:0.)-v,tipWidth);
   }else if(kind>=8.){
     float clusters=grain(world.xz*.42+world.y*.14)+.54*grain(world.xy*1.9+world.z*.12);
     if(kind<10.){
       vec2 st=vec2(tint.y*.5+.5,u);
       vec4 sampleLeaf=landscapeReady?landTile(9.,st):texture(canopyMap,st,-.48);
-      if(sampleLeaf.a<.34+.17*(1.-vegetation))discard;
+      leafEdge(sampleLeaf.a-.34-.17*(1.-vegetation),min(.68,fwidth(sampleLeaf.a)));
       leafColor=sampleLeaf.rgb/max(landscapeReady?.84:.02,sampleLeaf.a);
-    }else if(clusters<.39+.19*v+.24*u)discard;
+    }else leafEdge(clusters-.39-.19*v-.24*u,min(.39,fwidth(clusters)));
   }
 }
 `
@@ -114,7 +138,15 @@ void main(){
   if(dot(n,looking)<0.)n=-n;
   bool dune=tint.x< -5.;
   if(dune)n=normalize(tint+vec3(8.,0.,0.));
-  float sun=sunlightAt(world+n*.104,dune?.00062:.00118);
+  bool palmFilm=detailedWater&&styleId==2.&&habitat==5.;
+  float offset=palmFilm&&dune?clamp(51./max(.1,shadeSize),.026,.092):.104;
+  float sun=sunlightAt(world+n*offset,dune?.00062:.00118);
+  if(palmFilm&&shadeSize>0.&&(dune||(tint.x>=6.&&tint.x<8.))){
+    vec3 at=world+n*offset;
+    float radius=dune?max(65./shadeSize,.063+.078*dusk()+.054*smoothstep(17.,60.,length(world-eye))):.056;
+    float shade=palmShade(at,n,dune?.00062:.00118,radius);
+    sun=mix(sun,shade,filmGrade*(dune?.76:.54));
+  }
   if(dune&&gameStyle>0.&&gameCells>0.&&shadeSize>0.&&world.y<2.4){
     vec3 at=world+n*.104;
     float d=clamp(87./shadeSize,.081,.17);
@@ -172,13 +204,36 @@ void main(){
       }
       float aeolian=smoothstep(.29,.86,drift)*lee;
       vec2 salt=landTile(1.,q*.47+drift*.04).rg*2.-1.;
-      n=normalize(n+vec3(rg.x*.21+salt.x*.26,0.,rg.y*.21+.087*comb*aeolian+.29*salt.y));
+      vec2 relief=rg*.21+salt*vec2(.26,.29)+vec2(.0,.087*comb*aeolian);
+      if(styleId==2.){
+        // A sheltered shore has smooth damp sand. Only exposed dry
+        // patches carry wind ripples, lost as the footprint grows.
+        float exposure=smoothstep(.33,.76,drift+.25*grit-.19*lee)*(1.-dry);
+        float patchGain=exposure*(1.-smoothstep(.028,.15,width));
+        vec2 grainSlope=vec2(skin,quartz)*.064;
+        relief=mix(relief,(.041+.079*patchGain)*rg+(.02+.081*patchGain)*salt+grainSlope,filmGrade);
+      }
+      n=normalize(n+vec3(relief.x,0.,relief.y));
       float sunny=smoothstep(-.23,.68,dot(n,light));
       float driftShade=clamp(.62+1.73*dot(n.xz,light.xz),.04,.98);
       float facing=.54*sunny+.46*driftShade;
       pigment=mix(vec3(.55,.358,.24),vec3(1.12,.897,.627),facing);
       pigment*=.44+.59*dust.r+.19*grit+.048*comb*aeolian+.16*skin+.44*quartz;
       pigment=mix(pigment,vec3(.42,.28,.17)*(.62+.69*grit),dry*.83);
+      if(styleId==2.){
+        // Keep mineral colour independent of the sun. The shadow map
+        // and slope lighting below provide the moving light and shade.
+        float deposit=landTile(0.,q*.034+.039*drift).r;
+        float mineral=smoothstep(.26,.89,.62*drift+.38*grit);
+        vec3 sand=mix(vec3(.832,.637,.438),vec3(.954,.795,.589),mineral);
+        // One short band of wind-scoured detail between the dune and
+        // grain scales. Fade at distance before it aliases on the skyline.
+        float fleck=textureLod(field,q*.31+.046*rg,clamp(log2(max(.001,width*96.)),.0,5.)).a-.5;
+        sand*=.776+.16*dust.r+.104*deposit+.056*grit+.16*skin+.4*quartz;
+        sand+=sand*(.13*fleck+.024*comb*aeolian)*(1.-smoothstep(.019,.09,width));
+        sand=mix(sand,vec3(.37,.248,.158)*(.81+.52*grit),dry*.92);
+        pigment=mix(pigment,sand,filmGrade);
+      }
       base=landLight(pigment,n,.78+.22*sunny,sun);
       base+=vec3(.063,.038,.021)*(1.-night)*(.37+.63*sunny)*(1.-dry);
       float sparkle=pow(max(.0,skin*2.),26.)+.68*smoothstep(.32,.51,quartz);
@@ -336,7 +391,7 @@ void main(){
     float groove=grain(vec2(world.x+world.z*.32,world.y*.23)*2.4);
     float bark=grain(world.xz*.44+world.y*.046);
     float ring=habitat==5.?fract(world.y*4.45+.42*groove):fract(world.x*11.6+world.z*13.3+.77*groove);
-    if(habitat==4.&&styleId==0.){
+    if(habitat==4.&&detailedWater){
       // Break the ruler-straight grooves at the buttress of a cypress.
       vec2 barkUV=vec2(world.x+.81*world.z,.21*world.y);
       float cut=grain(barkUV*2.12+.31*groove);
@@ -353,7 +408,7 @@ void main(){
       base=mix(base,vec3(.16,.241,.094)*(.23+groove)*(.61+.57*sun+.21*high),moss*.89);
       base*=.71+.43*smoothstep(.09,.57,ring);
       base+=vec3(.048,.084,.065)*high*sun;
-      if(styleId==0.)base*=.61+.39*smoothstep(.04,.42,world.y+.13*(groove-.5));
+      if(detailedWater)base*=.61+.39*smoothstep(.04,.42,world.y+.13*(groove-.5));
     }
     if(wash>0.){
       float tone=.57*key+.32*groove+.24*bark;
@@ -501,11 +556,11 @@ void main(){
     base+=glow*.061*emission*sun*(1.-high);
     float fungus=smoothstep(.64,.88,grain(world.xz*.28+world.y*.25)+.18*grain(world.xy*1.2));
     base+=glow*emission*fungus*exp(-.18*abs(world.y))*(.04+.3*night);
-    air=mix(air,vec3(.31,.34,.77),.32);
+    air=mix(air,vec3(.31,.34,.77),.32*(1.-filmGrade));
   }
   if(habitat==3.){
     float bounce=exp(-.014*world.x*world.x-.11*abs(world.z-22.)-.15*max(0.,world.y));
-    vec3 reflected=mix(vec3(.044,.094,.082),glow*.27,float(styleId==2.));
+    vec3 reflected=mix(vec3(.044,.094,.082),glow*.27,float(styleId==2.)*(1.-filmGrade));
     base+=bounce*mix(reflected,vec3(.039,.083,.122)*daylight,wash);
     base+=mix(vec3(.014,.031,.015),vec3(.02,.021,.026),wash)*(1.-night);
   }
@@ -514,7 +569,8 @@ void main(){
     vec3 projected=solarSpace(world);
     float wisps=grain(projected.xy*vec2(2.8,.38)+wind*t*.003);
     float lightRay=smoothstep(.43,.72,wisps+.12*grain(projected.xy*vec2(8.1,.82)+wind*t*.004));
-    fog+=mist*lightRay*(.15+.19*back)*distanceFog*(1.-vapor)*smoothstep(0.,.37,light.y);
+    float shaft=mist*lightRay*(.15+.19*back)*distanceFog*(1.-vapor)*smoothstep(0.,.37,light.y);
+    fog+=shaft*(styleId==2.?1.-night*filmGrade:1.);
     if(night>.02)air+=vec3(.05,.113,.16)*night;
   }
   if(wash+game>0.){
@@ -523,9 +579,63 @@ void main(){
     air=mix(air,pigment*(.54+.46*sun)*(1.-.4*vapor),(.35*wash+.21*game)*(1.-night)*(1.-wetCover));
     fog*=1.+.19*wash-.12*game;
   }
+  if(detailedWater&&styleId==2.){
+    if(palmFilm){
+      // Albedo stays sandy in shadow. The visibility map should dim the
+      // direct key only, never switch between two material palettes.
+      float low=dusk();
+      float axis=clamp(.14+.86*dot(n,light),0.,1.);
+      float key=axis*sun*(1.-.77*vapor);
+      vec3 bounce=mix(vec3(1.035,.997,.947),vec3(1.06,.965,.879),low);
+      vec3 grade=mix(bounce,vec3(1.055,1.014,.998),key);
+      float fill=dune?.12:.075;
+      vec3 warm=base*grade*(1.-low*(.055+.12*key));
+      warm+=vec3(.88,.68,.47)*fill*(1.-key)*low*max(0.,n.y)*sqrt(skylight);
+      base=mix(bankLight(base,sun),warm,filmGrade*(1.-night));
+    }else base=bankLight(base,sun);
+    // Moonlit canopy, dune faces and wet stone share the same key in
+    // the main and mirror passes. Preserve silhouettes under cloud.
+    float facingLight=clamp(.22+.78*dot(n,light),0.,1.)*sun;
+    float edgeLight=pow(1.-face,3.)*back;
+    float openSky=smoothstep(-.56,.92,n.y);
+    float lunar=night*nightLift*filmGrade*sqrt(skylight)*(1.-.56*vapor);
+    // A high open dune catches the sky, while the sheltered forest
+    // floor stays dark between splashes of moonlight on the canopy.
+    float moon=.58*facingLight+.13*openSky+.28*edgeLight;
+    if(habitat==4.||habitat==3.){
+      float gap=grain(world.xz*.14+world.y*.09-wind*t*.0014*cloudSpeed);
+      moon*=.49+1.31*smoothstep(.37,.76,gap);
+    }
+    base+=vec3(.134,.193,.228)*moon*lunar*(.42+.58*occlusion);
+    base*=1.+lunar*(dune?(.94-.58*facingLight):.74);
+    if(dune){
+      // Let low light rake the dune faces without lifting the wet rim.
+      float rake=clamp(dot(n.xz,light.xz)*2.7,-.6,.6);
+      base+=base*filmGrade*(.155-.044*dusk())*rake*(1.-vapor);
+    }
+    if(habitat==4.||habitat==3.){
+      float canopy=smoothstep(.0,3.1,world.y);
+      float wetRim=(1.-canopy)*openSky*pow(1.-face,2.);
+      base*=mix(vec3(1.),vec3(.89,.96,1.08),filmGrade*(1.-facingLight)*(1.-night));
+      base+=filmGrade*vec3(.047,.081,.103)*wetRim*(.31+.69*sun);
+      base+=sunTint()*filmGrade*(1.-night)*(1.-vapor)*canopy*edgeLight*.044;
+      float ground=exp(-max(0.,world.y)*.23);
+      air+=vec3(.041,.069,.087)*lunar*ground;
+      float layers=smoothstep(7.,35.,distanceToEye)*ground*mist;
+      fog+=filmGrade*layers*(.045+.076*back)*(.37+.63*vapor);
+    }
+    // Shafts use the existing shadow map. Their reflected direction follows
+    // the same light-space projection as the canopy shadows on the pool.
+    if(shadeSize>0.&&habitat!=5.&&mist>0.&&night<1.){
+      vec3 path=world-eye;
+      float beam=sunlightAt(eye+path*.47,.0008)+sunlightAt(eye+path*.78,.0008);
+      float scattering=mist*(1.-night)*(1.-weather())*smoothstep(2.,31.,distanceToEye);
+      base+=sunTint()*scattering*filmGrade*(.014+.057*back)*beam;
+    }
+  }
   base=mix(gamePaint(base),air,clamp(fog,0.,.95));
   base+=sunTint()*back*daylight*.095*(1.-vapor)+bolt*vec3(.19,.25,.32)*(.51+.49*high);
-  color=vec4(base,1.);
+  color=vec4(base,leafCoverage);
 }
 `
 // Four joined reaches. v on the falling sheets measures elapsed flight time,
@@ -635,11 +745,20 @@ void main(){
     // Short ledges split the high sheet, with a small fan below each lip.
     float split=smoothstep(.21,.7,v);
     world.x+=split*(.33*sin(1.95*x)+.14*sin(x*4.4+path*3.3));
-    if(styleId==0.){
+    if(detailedWater){
       // A slower, thinner tongue separates at each notch. Carry the
       // irregular rim forward from the lip without detaching the river.
       float retreat=channel*(.78+.16*sin(4.2*path+2.6*x));
       stream*=1.-.32*retreat;
+      if(styleId==2.){
+        // Stretch the faster tongues in front of the broken sheet.
+        // Leave the shared lip and the simulated impact line in place.
+        float freefall=4.*v*(1.-v);
+        float jet=.62*sin(2.37*x+.18*path)+.38*sin(5.7*x+.43*path);
+        float surge=grain(vec2(.38*x,path*.67))-.5;
+        world.z-=filmGrade*freefall*(.31*jet+.49*surge);
+        world.x+=filmGrade*freefall*(.094*jet+.18*surge);
+      }
       world.x+=split*(.17*sin(2.9*x+1.5*path)+.52*u*v*curl);
     }
     world.z-=travel*stream+.04*curl*v+.09*v*sin(x*2.6+2.*path);
@@ -657,7 +776,7 @@ out vec4 color;
 void main(){
   if(world.y<-.26)discard;
   if(uvw.z>=4.){
-    if(styleId!=0.||foam<.001)discard;
+    if(!detailedWater||foam<.001)discard;
     float f=uvw.x;
     vec2 q=vec2(lipX,uvw.y*2.6);
     float r=grain(q*.86);
@@ -678,7 +797,7 @@ void main(){
   float along=(uvw.y-t)*(river?min(1.,max(.18,flow*(1.+storm*.42)*2.6)/1.28):1.);
   // Transport the painted strands with their point on the lip. They fan
   // out with the sheet instead of sliding across it as the mesh deforms.
-  float x=mix(world.x,lipX,styleId==0.?.86:.84*ink);
+  float x=mix(world.x,lipX,detailedWater?.86:.84*ink);
   // Each channel has its own mean thickness. Keep its central sheet connected.
   float broad=grain(vec2(.146*x,along*.435));
   float ripple=grain(vec2(.39*x+.087*broad,along*.67));
@@ -719,7 +838,7 @@ void main(){
   vec3 core=mix(deep,shoal,.26+.53*thick)*.64+vec3(.064,.16,.19);
   if(gameFinish>0.)core=mix(core,shoal*.73+vec3(.013,.14,.22),.61*gameFinish);
   float sun=sunlightAt(world,.0011);
-  if(styleId==0.&&!river){
+  if(detailedWater&&!river){
     // Droplets and mist soften the bank's shadow over the falling curtain.
     // Sample on both sides of the turbulent sheet, then attenuate contrast.
     vec3 offset=vec3(.48+.17*flight,.32,.24)*(.77+.48*puff);
@@ -735,7 +854,7 @@ void main(){
   water*=mix(vec3(.99,1.,1.),vec3(.21,.34,.57),night);
   water*=.93+.13*strand;
   water+=sunTint()*intensity*(1.-storm)*(.19*back+.22*top*curl*sun)*scatter;
-  if(styleId==0.&&!river){
+  if(detailedWater&&!river){
     // White water is a scattering volume. Accelerating filaments stretch
     // in flight, leaving darker ribbons of unbroken water near the lip.
     vec2 fallUV=vec2(lipX*2.76+.74*(broad-.5)+.43*strand,along*1.67);
@@ -761,6 +880,23 @@ void main(){
     cuts+=.167*exp(-2.41*notch*notch)*smoothstep(.02,.22,flight)*(1.-.72*smoothstep(.49,.92,flight));
     cuts+=.16*(1.-smoothstep(.22,.43,fibre))*smoothstep(.1,.84,flight);
     float openings=cuts*(.67+.34*smoothstep(.13,.74,flight))*clamp(1.68-.61*flow,.45,1.2);
+    // Separate jets follow persistent breaks in the lip. Faster parcels
+    // stretch vertically, then break apart at the bottom of the drop.
+    float split=0.,plume=0.,fibres=0.;
+    if(styleId==2.){
+      float body=lipX+.17*(strand-.5)+.23*flight*(broad-.5);
+      float groove=body+.33*sin(1.54*body)+.12*(ripple-.5);
+      float splitA=exp(-2.24*(body+1.56)*(body+1.56));
+      float splitB=exp(-2.95*(body-3.65)*(body-3.65));
+      float seam=exp(-7.4*(body-.36)*(body-.36));
+      float stepDown=smoothstep(.06,.42,flight)*(1.-.66*smoothstep(.73,.99,flight));
+      split=filmGrade*clamp((.86*splitA+.81*splitB+.58*seam)*(.63+.62*stepDown)
+            +.31*smoothstep(.56,.9,edge)+.09*(.5-cords),0.,1.);
+      plume=grain(vec2(groove*1.09+.16*mist,along*4.36+.22*strand));
+      fibres=grain(vec2(body*14.65+.51*veilNoise,along*3.12+.21*mist));
+      float cut=split*(.53+.14*flight)*clamp(1.37-.43*flow,.46,1.1);
+      openings=max(openings,cut+.15*split*(.51-plume));
+    }
     if(!lace&&tear+.22*(spray-.49)<openings)discard;
     float rib=.43*chute+.34*strand+.23*thickness;
     float ribbon=smoothstep(.19,.62,tear-.32*channel+.06*flight+.36*(rib-.5)-.13*fringes);
@@ -776,6 +912,21 @@ void main(){
     pearl*=1.-.21*channel*(1.-.81*flight);
     pearl+=foamTint*(.11+.11*spray)*smoothstep(.78,1.,flight)*(1.-night);
     // The river and cascade share the same colour at the lip.
+    if(styleId==2.){
+      float lace=clamp(.42*ribbon+.32*spray+.26*cords,0.,1.);
+      float filament=.57*fibres+.25*spray+.18*drop;
+      float flowLight=smoothstep(.25,.78,.38*plume+.35*filament+.27*billow);
+      float web=mix(1.,.33+.37*flowLight,split);
+      float density=.76+.39*flowLight+.34*(filament-.48)+.25*(folds-.55);
+      float foot=smoothstep(.66,.99,flight);
+      vec3 pearlLight=mix(vec3(.85,.96,1.),foamTint,sun);
+      vec3 sunlit=pearl*web*density;
+      sunlit+=pearlLight*(.17*flowLight*filament+.093*foot*billow)*intensity*
+              (1.-.75*storm)*(.51+.49*sun)*(1.-night);
+      pearl=mix(pearl,sunlit,filmGrade*smoothstep(.04,.22,flight));
+      float moon=nightLift*night*sqrt(skylight)*(1.-.48*weather());
+      pearl=mix(pearl,pearl*vec3(1.18,1.11,.91)+vec3(.25,.29,.28)*moon*lace,night*filmGrade);
+    }
     water=mix(water,pearl,.92*smoothstep(.0,.17,flight));
   }
   if(gameFinish>0.||ink>0.){
@@ -875,7 +1026,7 @@ void main(){
   float age=fract(t/duration+a*127.);
   vec3 p=vec3((side?-8.52:0.)+(a-.5)*(side?2.63:11.76)*(.56+.55*min(1.,strength)),.0,(side?23.6:26.)-run);
   if(!side&&!veil)p.z=landing(p.x,run).x;
-  bool roller=styleId==0.&&cloud&&!veil&&mod(id,3.)>0.;
+  bool roller=detailedWater&&cloud&&!veil&&mod(id,3.)>0.;
   if(veil){
     float f=.14+.86*age;
     p.x+=.45*sin(21.*a+age*4.);
@@ -923,9 +1074,13 @@ void main(){
     fade*=smoothstep(.27,.94,bubble*.61+foam*.54)*1.23;
   }
   vec3 tint=mix(vec3(.91,.98,1.),vec3(.19,.31,.48),night);
-  if(styleId==0.){
+  if(detailedWater){
     tint*=mix(.53,1.,smoothstep(.0,.61,light.y))*(1.-.32*storm);
     fade*=vapor.z>.5?.68:.39*(1.-smoothstep(.18,.47,length(uv*vec2(1.3,.76))));
+    if(styleId==2.){
+      float spray=vapor.z>1.5?.36:vapor.z>.5?.69:.23;
+      fade*=1.+filmGrade*spray;
+    }
   }
   if(ink>0.){
     // Soft-edged scallops for vapor, short tapered marks for droplets.

@@ -3,9 +3,10 @@ import {fourier} from './fourier.js'
 import {depthAt} from './bathymetry.js'
 import {flowAt,hasFlow} from './zones.js'
 import {gridSampler,flatGrid} from './mesh.js'
+export {bakeFlume,readVolume} from './volume-bake.js'
 export {mapInfo,encodeWaterMap} from './map-files.js'
 export {waterSection,sectionCSV} from './section.js'
-export {waterChannel,channelPath,channelSegments} from './channel.js'
+export {joinChannel,waterChannel,channelPath,channelSegments} from './channel.js'
 
 const tau=2*Math.PI
 function ease(a,b,v){
@@ -37,7 +38,7 @@ function fitSpectrum(water,{size,x,z,resolution,time,loop,tile,filter}){
   // Double precision here matters for long periods and distant coordinates.
   const w=field.waves=new Float64Array(field.waves)
   const f=field.phase=new Float64Array(field.phase)
-  let steepness=0,peak=0
+  let steepness=0,peak=0,variance=0
   for(let i=0;i<w.length;i+=4){
     const kx=w[i]*w[i+2],kz=w[i+1]*w[i+2]
     if(tile){
@@ -61,9 +62,15 @@ function fitSpectrum(water,{size,x,z,resolution,time,loop,tile,filter}){
     const amp=Math.abs(w[i+3])
     steepness+=w[i+2]*amp
     peak+=amp
+    variance+=.5*amp*amp
   }
   if(steepness)field.drift=Math.min(field.drift,.88/steepness)
-  peak*=Math.max(field.drift,1+(field.drift ? .14 : field.crestShape))
+  // A short loop or a coarse grid can remove entire swells. The
+  // crest correction must use the surviving variance or even a flat
+  // filtered tile would be offset below zero. Include its gain in the
+  // fixed displacement range, so a steep crossing cannot clip the map.
+  if(tile||filter)field.packetRms=Math.sqrt(variance)
+  peak*=Math.max(field.drift,(1+(field.drift ? .14 : field.crestShape)+.274*field.pinch)*(1+.55*field.pinch))
   if(fft)peak+=peaks[0]*fft.amplitude[0]+peaks[1]*fft.amplitude[1]
   // One scale for the complete clip. Independent per-frame normalisation
   // causes pulsing and makes it impossible to reconstruct metric offsets.
@@ -80,6 +87,7 @@ export function waterMaps(settings,options={}){
       throw TypeError('Unknown map option '+key)
   }
   const cfg=resolve(settings)
+  if(cfg.flume)throw RangeError('Choose Bake volume in the Flow tab for bounded simulations.')
   const {time=0,sequenceTime=time,clock=time,weather={},tile=false,filter=true,resolution=128,loop=0,
     x=cfg.centerX,z=cfg.centerZ,size=cfg.area==='infinite'?48:Math.max(cfg.width,cfg.length)}=options
   if(typeof tile!=='boolean'||typeof filter!=='boolean'||!Number.isInteger(resolution)||resolution<4||resolution>1024)

@@ -78,6 +78,7 @@ export type ChannelPath = Readonly<Required<Omit<ChannelOptions,'points'>> & {
 }>
 export function channelPath(options: ChannelOptions): ChannelPath
 export function channelSegments(options: ChannelOptions): readonly WaterZone[]
+export function joinChannel(options: ChannelOptions, base: Pick<WaterOptions,'depthPaint'|'zones'>): ReturnType<typeof waterChannel>
 export function waterChannel(options: ChannelOptions): WaterOptions & {depthPaint: PaintedDepth, bedFollowsDepth: boolean}
 
 export interface MapOptions {
@@ -143,3 +144,14 @@ export function mapInfo(metadata: MapMetadata, kind: MapKind, format?: MapFormat
   bias: number[]
 }
 export function encodeWaterMap(metadata: MapMetadata, frame: MapFrame, kind: MapKind, format?: MapFormat): Promise<Uint8Array>
+
+export function bakeFlume(options: WaterOptions, progress?: (frame: number, count: number) => void): Promise<ArrayBuffer>
+export function readVolume(buffer: ArrayBuffer): {
+  count: number
+  fps: 12
+  size: 64
+  bounds: number[]
+  duration: number
+  frame(time: number): Float32Array
+  interpolate(time: number, dst?: Float32Array, mode?: 'repeat' | 'once' | 'pingpong'): Float32Array
+}

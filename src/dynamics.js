@@ -66,7 +66,7 @@ export function advance(body,s,field,time,dt,splash,wet=(x,z)=>inside(s,x,z)&&(!
       torque+=column*side*.25
     }
   }
-  const bed=(px,pz)=>field.shore?.grid?.basin?depthAt(s,field.shore.grid,px,pz):
+  const bed=(px,pz)=>field.flume&&floorAt?floorAt(px,pz):field.shore?.grid?.basin?depthAt(s,field.shore.grid,px,pz):
     s.bedFollowsDepth&&floorAt?floorAt(px,pz):s.bedDepth
   const floorHere=bed(x,z)
   const flow=s.physics==='physical'&&fraction>0
@@ -104,8 +104,12 @@ export function advance(body,s,field,time,dt,splash,wet=(x,z)=>inside(s,x,z)&&(!
   if(body.held){body.vx=body.vz=0;return}
   // Current drift is opt-in. Otherwise the host owns horizontal motion.
   // A separate horizontal velocity lets a floating prop coast across layers.
-  if(s.zoneDrift>0&&hasFlow(s)&&immersed&&fraction>0){
+  if(s.zoneDrift>0&&(field.flume||hasFlow(s))&&immersed&&fraction>0){
     const current=flowAt(s,x,z)
+    if(field.flume){
+      const local=field.flume.at(x,z)
+      current.x+=local.x;current.z+=local.z
+    }
     const inertia=s.physics==='physical'?clamp(s.density/s.bodyDensity,.2,4):1
     const response=1-Math.exp(-dt*fraction*s.drag*inertia)
     const vx=(body.vx||0)*(1-response)+s.zoneDrift*current.x*response

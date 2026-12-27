@@ -14,20 +14,40 @@ function plan(n){
     turn[2*i+1]=Math.sin(tau*i/n)
   }
   const pair=new Float32Array(2*n*n)
-  function axis(stride,jump){
+  // Complete a row while its samples are hot. In the vertical transform
+  // adjacent columns share a rotation, so walk the two rows in lockstep.
+  // The arithmetic order inside each butterfly is unchanged.
+  const width=n*2
+  function inverse(data=pair){
+    for(let row=0;row<data.length;row+=width){
+      for(let half=2;half<width;half*=2){
+        const step=width/half
+        for(let start=row;start<row+width;start+=half*2){
+          for(let a=start,k=0;a<start+half;a+=2,k+=step){
+            const b=a+half,c=turn[k],s=turn[k+1]
+            const u=data[b]*c-data[b+1]*s
+            const v=data[b]*s+data[b+1]*c
+            data[b]=data[a]-u
+            data[b+1]=data[a+1]-v
+            data[a]+=u
+            data[a+1]+=v
+          }
+        }
+      }
+    }
     for(let half=1;half<n;half*=2){
-      const far=half*stride,step=n/half
-      for(let row=0;row<n;row++){
-        const limit=row*jump+stride*n
-        for(let start=row*jump;start<limit;start+=far*2){
-          for(let a=start,k=0;a<start+far;a+=stride,k+=step){
-            const b=a+far
-            const u=pair[b]*turn[k]-pair[b+1]*turn[k+1]
-            const v=pair[b]*turn[k+1]+pair[b+1]*turn[k]
-            pair[b]=pair[a]-u
-            pair[b+1]=pair[a+1]-v
-            pair[a]+=u
-            pair[a+1]+=v
+      const span=half*width,step=n/half
+      for(let start=0;start<data.length;start+=2*span){
+        for(let row=start,k=0;row<start+span;row+=width,k+=step){
+          const c=turn[k],s=turn[k+1]
+          for(let a=row;a<row+width;a+=2){
+            const b=a+span
+            const u=data[b]*c-data[b+1]*s
+            const v=data[b]*s+data[b+1]*c
+            data[b]=data[a]-u
+            data[b+1]=data[a+1]-v
+            data[a]+=u
+            data[a+1]+=v
           }
         }
       }
@@ -39,7 +59,7 @@ function plan(n){
     // Bit reversal is its own inverse. Recover signed spatial frequencies
     // only when a hull requests the underlying travelling waves.
     frequency:i=>((reverse[i]+n/2)&(n-1))-n/2,
-    inverse(){axis(2,2*n);axis(2*n,2)}
+    inverse
   }
 }
 
@@ -111,6 +131,7 @@ function windBand(s,band,n,length,fft){
   const spread=Math.max(.12,(.18+.85*(s.fftSpread??.58))*s.crossSwell)
   const seed=s.waveSeed+band*1024
   const peak=(band?5.25:5.7)/(s.windPeak??1),limit=n*.49
+  const align=s.windAlignment??0,L=length/(tau*peak)
   const entries=[]
   let energy=0,gradient=0
   for(let z=1-n/2;z<n/2;z++)for(let x=1-n/2;x<n/2;x++){
@@ -120,12 +141,21 @@ function windBand(s,band,n,length,fft){
     // A gravity-wave tail per unit area of wave-number space, enhanced
     // around the wind peak. Shorter waves have a wider directional fan.
     const spreadPower=(band?1.55:2.6)/(spread*spread*Math.max(.6,ratio))
-    const direction=(along/radius)**spreadPower
-    if(direction<.0001)continue
+    // Phillips energy per unit k-area. L is derived from the selected
+    // dominant wave number, with the same finite-depth dispersion below.
+    // Preserve an angular fan for crossing seas rather than rotating the
+    // spectrum as the wind picks up. Long waves use the swell heading.
+    const mu=along/radius
+    const direction=mu**spreadPower
+    const phillips=mu*mu
+    const fan=direction+(phillips-direction)*align
+    if(fan<.0001)continue
     const width=ratio<1?.077:.096
     const lobe=Math.exp(-.5*((Math.sqrt(ratio)-1)/width)**2)
     const taper=Math.min(1,5*(1-radius/limit))
-    const power=direction*Math.exp(-1.25/(ratio*ratio))*(s.peakShape??2.8)**lobe/ratio**4
+    const sea=direction*Math.exp(-1.25/(ratio*ratio))*(s.peakShape??2.8)**lobe
+    const windSea=align?phillips*Math.exp(-1/(k*L)**2):0
+    const power=(sea+(windSea-sea)*align)/ratio**4
     const gain=taper*Math.exp(-.5*(radius/(band?22:18))**4)
     const a=gain*Math.sqrt(-Math.log(1-randomMode(x,z,seed+1))*power)
     if(a<1e-7)continue
@@ -187,9 +217,10 @@ function orbitPlan(fft,coefficients,n){
 // Reuse the existing transform. Store horizontal offset and the traceless
 // part of its symmetric derivative. The negative trace is already in H.a.
 function writeOrbit(fft,orbit,n,length,data,start){
-  fft.pair.set(orbit.pair)
-  fft.inverse()
-  const d=fft.pair,mask=n-1,scale=n/(4*length)
+  // The next synthesis clears the orbital pair. Transform it in place
+  // instead of copying both horizontal channels into the height buffer.
+  const d=orbit.pair,mask=n-1,scale=n/(4*length)
+  fft.inverse(d)
   for(let z=0;z<n;z++){
     const up=2*n*((z+1)&mask),down=2*n*((z-1)&mask),row=2*n*z
     for(let x=0;x<n;x++){
@@ -200,6 +231,24 @@ function writeOrbit(fft,orbit,n,length,data,start){
       data[start++]=(d[r+1]-d[l+1]+d[up+i]-d[down+i])*scale
     }
   }
+}
+
+// A bounded second-order correction to the dominant displacement band.
+// Reinforce the shoulders where swells converge and widen the troughs.
+// Remove the exact DC shift before taking derivatives. Both the renderers
+// and the CPU sampler then read the same height and slope at every texel.
+function focusCrests(pair,rms,gain){
+  // A soft knee above mean sea level gives more gain to crests
+  // than troughs, with a bounded slope even at maximum focus.
+  const offset=.66*rms,knee=(.53*rms)**2
+  let sum=0
+  for(let i=0;i<pair.length;i+=2){
+    const h=pair[i],lift=gain*(.65*h+Math.sqrt((h-offset)**2+knee))
+    pair[i]=h+lift
+    sum+=lift
+  }
+  const mean=2*sum/pair.length
+  for(let i=0;i<pair.length;i+=2)pair[i]-=mean
 }
 
 function writeTile(pair,n,length,data,start){
@@ -287,6 +336,9 @@ class WindField {
   #foam
   #stamp
   #open
+  ridge=new Float32Array(4)
+  #windX=0
+  #windZ=0
   constructor(settings,fit){
     const tank=settings.area==='tank'
     this.#open=settings.scene==='ocean'&&!tank&&!fit?.tile
@@ -366,13 +418,29 @@ class WindField {
     const gain=live.height*(live.fftEnergy??1)
     const swell=.45*gain*(.7+.3*live.swellBalance)
     const chopSea=.082*gain*live.shortWaves*(1+.12*live.storm)
-    if(swell!==this.amplitude[0]||chopSea!==this.amplitude[1]||this.chop!==live.chop||this.amount!==live.orbitalChop){
+    const focus=live.scene==='ocean'&&live.area!=='tank'?.91*(live.crestFocus??0)*live.chop:0
+    // Long swell can still converge in calm air. Keep a controllable
+    // fraction of the fold without adding wind energy or moving its phase.
+    const turn=live.storm+(1-live.storm)*(live.calmCrests??0)
+    // A lower wind speed already reduces amplitude and chop. Preserve a
+    // narrow ridge on the remaining swell without increasing its period.
+    const shape=1.99+.61*(1-live.storm)*(live.calmCrests??0)
+    const strength=this.#orbits?shape*focus*focus*turn*live.orbitalChop:0
+    if(this.ridgeGain!==strength||this.focus!==focus||swell!==this.amplitude[0]||chopSea!==this.amplitude[1]||this.chop!==live.chop||this.amount!==live.orbitalChop){
+      this.ridgeGain=strength
+      this.focus=focus
       this.amplitude[0]=swell
       this.amplitude[1]=chopSea
       this.chop=live.chop
       this.rmsSlope=Math.hypot(swell*this.#bands[0].gradient,chopSea*this.#bands[1].gradient)
       this.amount=live.orbitalChop
       this.orbit=this.#orbits?this.amount*Math.min(1,.09/Math.max(1e-6,this.rmsSlope*live.chop)):0
+      if(strength>0&&this.orbit){
+        const theta=(live.wind+live.swellTurn)*Math.PI/180
+        this.#windX=Math.sin(live.wind*Math.PI/180)
+        this.#windZ=Math.cos(live.wind*Math.PI/180)
+        this.ridge.set([Math.sin(theta)/this.orbit,Math.cos(theta)/this.orbit,strength,Math.max(.002,.027*swell)])
+      }else this.ridge.fill(0)
       this.#stamp=undefined
     }
     return this
@@ -390,6 +458,7 @@ class WindField {
         const c=this.#bands[i].coefficients
         const horizontal=this.#orbits&&(this.#orbits[i]??=orbitPlan(this.#fft,c,size))
         synthesize(this.#fft,c,seconds,amplitude[i],this.chop,horizontal)
+        if(!i&&this.focus)focusCrests(this.#fft.pair,amplitude[i],this.focus*(1-.36*this.ridgeGain))
         writeTile(this.#fft.pair,size,lengths[i],data,i*count)
         if(horizontal)writeOrbit(this.#fft,horizontal,size,lengths[i],data,(i+2)*count)
       }
@@ -421,6 +490,7 @@ class WindField {
     const m=this.variation?this.domain(x,z):null
     if(m){x=m.x;z=m.z}
     let height=0,dx=0,dz=0,compression=0,ox=0,oz=0,axis=0,shear=0
+    let longH=0,longX=0,longZ=0,longQ=0,longQx=0,longQz=0
     for(let i=0;i<2;i++){
       const u=x*size/lengths[i],v=z*size/lengths[i]
       const ix=Math.floor(u),iz=Math.floor(v),r=u-ix,s=v-iz
@@ -430,13 +500,49 @@ class WindField {
       height+=bilinear(data,a,b,c,d,r,s)
       dx+=bilinear(data,a+1,b+1,c+1,d+1,r,s)
       dz+=bilinear(data,a+2,b+2,c+2,d+2,r,s)
-      compression+=bilinear(data,a+3,b+3,c+3,d+3,r,s)
+      const localCompression=bilinear(data,a+3,b+3,c+3,d+3,r,s)
+      compression+=localCompression
+      let windQ=0,windQx=0,windQz=0
       if(this.orbit){
-        const i=a+2*count,j=b+2*count,k=c+2*count,l=d+2*count
-        ox+=bilinear(data,i,j,k,l,r,s)
-        oz+=bilinear(data,i+1,j+1,k+1,l+1,r,s)
-        axis+=bilinear(data,i+2,j+2,k+2,l+2,r,s)
-        shear+=bilinear(data,i+3,j+3,k+3,l+3,r,s)
+        const start=a+2*count,j=b+2*count,k=c+2*count,l=d+2*count
+        const u=bilinear(data,start,j,k,l,r,s),v=bilinear(data,start+1,j+1,k+1,l+1,r,s)
+        const diff=bilinear(data,start+2,j+2,k+2,l+2,r,s),skew=bilinear(data,start+3,j+3,k+3,l+3,r,s)
+        ox+=u;oz+=v;axis+=diff;shear+=skew
+        if(i&&this.ridge[2]>0){
+          // Project the chop onto the local wind, even in a cross sea.
+          const wx=this.#windX,wz=this.#windZ
+          const convergence=.5*localCompression
+          windQ=wx*u+wz*v+.14*(height-longH)
+          windQx=wx*(diff-convergence)+wz*skew+.14*(dx-longX)
+          windQz=wz*(-diff-convergence)+wx*skew+.14*(dz-longZ)
+        }
+      }
+      if(this.ridge[2]>0){
+        const [wx,wz,gain,radius]=this.ridge,f=this.orbit
+        // The fast wind waves should cut their own edges even when
+        // riding the shoulder of a large swell. Keep a little crossing
+        // motion in the long boundary so the lip can tear and reconnect.
+        const q=f*(wx*ox+wz*oz)+.14*height
+        const qx=f*(wx*(axis-.5*compression)+wz*shear)+.14*dx
+        const qz=f*(wz*(-axis-.5*compression)+wx*shear)+.14*dz
+        if(!i){
+          longH=height;longX=dx;longZ=dz;longQ=q;longQx=qx;longQz=qz
+          continue
+        }
+        const h=height,hx=dx,hz=dz
+        for(let band=0;band<2;band++){
+          const main=band===0
+          const a=main?.42:.58,b=main?.58:-.58
+          const level=a*h+b*longH
+          if(level<=0)continue
+          const u=main?a*q+b*longQ:a*windQ,e=radius*(main?1:.19)
+          const d=Math.sqrt(u*u+e*e),cap=Math.sqrt(level*level+e*e),r=Math.sqrt(level*level+d*d)
+          const strength=gain*(main?1:1.52)
+          const dh=strength*level*(1/r-.59/cap),du=strength*u*(1/r-1/d)
+          height+=strength*(r-d-.59*(cap-e))
+          dx+=dh*(a*hx+b*longX)+du*(main?a*qx+b*longQx:a*windQx)
+          dz+=dh*(a*hz+b*longZ)+du*(main?a*qz+b*longQz:a*windQz)
+        }
       }
     }
     if(m){

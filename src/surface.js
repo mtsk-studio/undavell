@@ -1,3 +1,6 @@
+import {flumeDefaults,flumeRanges} from './flume.js'
+import {readSource,readRegions,bioDefaults,bioChoices,bioRanges} from './fields.js'
+import {readLayers,waveProgram} from './layers.js'
 import {normalizeRamp} from './ramp.js'
 import {normalizeZones,plungeRun,landing} from './zones.js'
 import {availableTracks,normalizeTimeline,advanceTimeline,atPosition} from './timeline.js'
@@ -20,7 +23,9 @@ const originals = {
     sun: 18, bearing: 8, clouds: .96, haze: .73, land: true, boat: false }
 }
 const defaults={
+  ...bioDefaults,...flumeDefaults,
   colorRamp:null,rampAmount:1,depthPaint:null,zones:normalizeZones([]),zoneDrift:0,timeline:null,
+  windAlignment:0,kelvinWake:1,wakeGlow:0,bubblePlume:0,diveLamp:0,
   causticFocus:1,shaftSpread:1,bedGrain:1,particleDrift:.083,schoolSpeed:1,schoolSpread:1,
   causticScale:1,causticSpeed:1,shaftTint:'#ffffff',floorTint:'#ffffff',overheadGain:1,diveFalloff:1,particleSize:1,
   weatherTrack:Object.freeze(['storm','overcast','windy','clear','breeze','storm','rain','clear']),weatherEase:1,windResponse:1,
@@ -44,11 +49,11 @@ const defaults={
   iridescence:0,
   filmWidth:1,
   swellTurn:0,
-  waveGroups:0,
+  bandGain:1,waveGroups:0,windBuild:0,crestFocus:0,calmCrests:0,ridgeDetail:0,calmHeight:1,
   orbitalChop:0,
   fftVariation:0,
   swellPeriod:0,
-  crestTint:'#34cfb6',crestMix:0,glintBreakup:0,
+  crestTint:'#34cfb6',crestMix:0,glintBreakup:0,glintScatter:0,lensBloom:0,
   windGrain:0,
   rippleCoupling:0,
   rippleDispersion:0,
@@ -79,7 +84,7 @@ const defaults={
   waveModel:'standard',fftEnergy:1,fftSpread:.58,swellMix:0,facetResponse:0,waveSeed:0,gustiness:1,gustScale:1,crossRipples:0,cloudHeight:0,shortWaves:1,crossSwell:1,grainScale:1,rippleSpeed:1,sprayAmount:1,crestSpray:0,surfaceFilter:0,wakeSplit:0,wakeFoam:1,wakeStrength:1,
   swellBalance:1,glintExposure:16,mistDrift:1,microDetail:1,draft:1.05,stability:1,hullInertia:0,stormSwell:1,
   exposure:1,sunSpread:1,glintSize:1,cloudDepth:1,cloudTower:1,heading:36,shipX:-8,shipZ:44,wash:1,
-  shipSpeed:0,followBoat:true,bloom:.32,foamLife:1.65,crestLight:1,streaks:.68,
+  shipSpeed:0,sailingLimit:0,followBoat:true,bloom:.32,foamLife:1.65,crestLight:1,streaks:.68,
   landShadows:true,motes:.42,fallsHeight:11,flow:.92,mist:.63,vegetation:.8,bedRelief:.66,shimmer:1,studioLight:true,
   area:'infinite',tankView:'orbit',waterline:.38,tankLife:false,transmission:.42,bubbles:.4,width:32,length:28,centerX:0,centerZ:14,mode:'complete',style:'natural',quality:'auto',weather:'manual',
   tankRefraction:0,tankFade:0,surfaceSeal:0,bubbleSize:1,bubbleSpeed:1,marbling:0,contactFoam:0,
@@ -116,6 +121,7 @@ const tuned={
 }
 export const presets=Object.fromEntries(Object.entries(tuned).map(([id,v])=>[id,{...defaults,...v}]))
 export const choices={
+  ...bioChoices,
   scene:['ocean','cove','falls','swamp','oasis','tank'],crossing:['connected','separate'],
   area:['infinite','rectangle','ellipse','tank'],tankView:['orbit','section'],mode:['complete','included','current','inherit','reflection-only','plain'], style:['natural','game','fantasy','anime'],waveModel:['auto','standard','fft'],
   physics:['physical','game','cartoon','off'],object:['none','ball','crate'],
@@ -123,6 +129,8 @@ export const choices={
   weather:['manual','clear','breeze','windy','overcast','rain','storm'],bed:['sand','stone','crystal','abyss','mud']
 }
 export const ranges = {
+  ...bioRanges,...flumeRanges,
+  windAlignment:[0,1,.01],kelvinWake:[0,1,.01],wakeGlow:[0,2,.01],bubblePlume:[0,1,.01],diveLamp:[0,2,.01],
   causticFocus:[.25,3,.01],shaftSpread:[.25,4,.01],bedGrain:[0,2,.01],particleDrift:[-.6,.6,.001],schoolSpeed:[0,3,.01],schoolSpread:[.3,2,.01],
   causticScale:[.25,4,.01],causticSpeed:[0,3,.01],overheadGain:[0,2,.01],diveFalloff:[.1,3,.01],particleSize:[.25,3,.01],
   weatherEase:[.1,8,.1],windResponse:[0,2,.01],
@@ -141,11 +149,11 @@ export const ranges = {
   iridescence:[0,1,0.01],
   filmWidth:[0.1,5,0.01],
   swellTurn:[-180,180,1],
-  waveGroups:[0,1,.01],
+  bandGain:[0,2,.01],waveGroups:[0,1,.01],windBuild:[0,1,.01],crestFocus:[0,1,.01],calmCrests:[0,1,.01],ridgeDetail:[0,1,.01],calmHeight:[0,1,.01],
   orbitalChop:[0,1,.01],
   fftVariation:[0,1,.01],
   swellPeriod:[0,24,.1],
-  crestMix:[0,1,.01],glintBreakup:[0,1,.01],
+  crestMix:[0,1,.01],glintBreakup:[0,1,.01],glintScatter:[0,1,.01],lensBloom:[0,1,.01],
   windGrain:[0,1,.01],
   rippleCoupling:[0,1,.01],
   rippleDispersion:[0,1,.01],
@@ -178,7 +186,7 @@ export const ranges = {
   gustScale:[.25,4,.01],crossRipples:[0,1,.01],cloudHeight:[0,3000,10],
   microDetail:[0,2,.01],draft:[.2,3,.01],stability:[.25,3,.01],hullInertia:[0,1,.01],stormSwell:[0,1.5,.01],
   exposure:[.35,2,.01],sunSpread:[.35,2.5,.01],glintSize:[.25,2.5,.01],cloudDepth:[0,2,.01],cloudTower:[0,2,.01],
-  shipSpeed:[0,12,.1],bloom:[0,2,.01],foamLife:[0,3,.05],crestLight:[0,2,.01],streaks:[0,2,.01],
+  shipSpeed:[0,12,.1],sailingLimit:[0,1000,10],bloom:[0,2,.01],foamLife:[0,3,.05],crestLight:[0,2,.01],streaks:[0,2,.01],
   heading:[-180,180,1],shipX:[-40,40,.5],shipZ:[23,160,.5],wash:[0,2,.01],
   hour:[-1,23.99,.01],motes:[0,1,.01],fallsHeight:[4,22,.5],flow:[.1,2,.01],mist:[0,1,.01],vegetation:[0,1,.01],bedRelief:[0,1,.01],shimmer:[0,2,.01],
   waterline:[.06,.9,.01],transmission:[0,1,.01],bubbles:[0,1,.01],width:[1,500,.5],length:[1,500,.5],centerX:[-250,250,.5],centerZ:[-250,250,.5],height:[0,1,.005],chop:[0,1,.01],wind:[-180,180,1],speed:[0,2,.01],ripples:[0,1.5,.01],
@@ -220,6 +228,9 @@ export function resolve(changes={},previous) {
       next[k]=previous?.weatherTrack&&v.every((value,i)=>value===previous.weatherTrack[i])?previous.weatherTrack:Object.freeze([...v])
       continue
     }
+    if(k==='bioSource'){next[k]=readSource(v);continue}
+    if(k==='regions'){next[k]=readRegions(v);continue}
+    if(k==='waveLayers'||k==='finishLayers'){next[k]=readLayers(v,k==='waveLayers');continue}
     if(k==='colorRamp'){next.colorRamp=normalizeRamp(v);continue}
     if(k==='zones'){next.zones=normalizeZones(v);continue}
     if(k==='timeline'){next.timeline=normalizeTimeline(v,ranges,timelineKeys);continue}
@@ -297,17 +308,17 @@ export function activeWaveModel(settings){
   if(settings.fftEnergy===0||settings.waveModel==='standard')return 'standard'
   if(settings.waveModel==='fft')return 'fft'
   const offshore=settings.scene==='ocean'&&settings.area!=='tank'
-  const spectral=settings.quality==='ultra'||settings.quality==='high'||(offshore&&settings.quality!=='low')
+  const spectral=settings.quality==='ultra'||settings.quality==='high'||(offshore&&(settings.quality!=='low'||settings.windAlignment>0))
   return spectral?'fft':'standard'
 }
 
 // Each water instance owns its transform buffers. A change to lighting
 // or wave energy can reuse its plan, random phases and dispersion table.
-const planKeys=['oceanBand','rollerBand','windBandGain','chopBand','rippleBand','swellTurn','currentTurn','windPeak','peakShape','scene','area','width','length','quality','scale','wind','waveSeed','current','gravity','bedDepth','crossSwell','fftSpread']
+const planKeys=['windAlignment','oceanBand','rollerBand','windBandGain','chopBand','rippleBand','swellTurn','currentTurn','windPeak','peakShape','scene','area','width','length','quality','scale','wind','waveSeed','current','gravity','bedDepth','crossSwell','fftSpread']
 // Both renderers use exactly the same invalidation boundary. Color, camera,
 // brush, mask and lighting changes leave the CPU and FFT wave buffers intact.
-const waveKeys=['height','chop','storm','style','physics','waveModel','swellMix','swellBalance','swellPeriod','waveGroups',
-  'shortWaves','orbitalChop','fftVariation','stormSwell','foamLife','fftEnergy','wakeStrength','fallsHeight','flow',...planKeys]
+const waveKeys=['waveLayers','bandGain','height','chop','storm','style','physics','waveModel','swellMix','swellBalance','swellPeriod','waveGroups','windBuild','crestFocus','calmCrests',
+  'shortWaves','orbitalChop','fftVariation','stormSwell','foamLife','fftEnergy','kelvinWake','wakeStrength','fallsHeight','flow',...planKeys]
 export function waveChange(a,b){
   // Only switching on the estimator needs a new set of projection weights.
   // Its strength can then animate in the shaders with no FFT work.
@@ -333,6 +344,15 @@ function swellStretch(s,blend,scale){
   }
   return Math.log(k0/((lo+hi)*.5))
 }
+// JONSWAP spectral density relative to the peak of the PM envelope.
+// The Gerstner train is spaced roughly logarithmically (df scales
+// with f), so amplitudes use sqrt(f*S(f)). Ratios cancel the units.
+export function jonswapBand(ratio,gamma){
+  const sigma=ratio<1?.07:.09
+  const lobe=Math.exp(-.5*((ratio-1)/sigma)**2)
+  const r4=ratio**-4
+  return Math.sqrt(r4*Math.exp(1.25*(1-r4))*gamma**lobe)
+}
 export function spectrum(settings,previous,makeWind=fourier) {
   // Offshore motion depends on the sea state. Pigments and lighting do
   // not affect the displacement, buoyancy, or phase speed of a wave.
@@ -342,6 +362,8 @@ export function spectrum(settings,previous,makeWind=fourier) {
   const [stretch,spread,rate,tail]=profiles[offshore||settings.physics==='physical'?'natural':settings.style]
   const {height,wind,chop} = settings
   const train=offshore?offshoreBands:bands
+  const crest=offshore?(settings.crestFocus??0)*chop:0
+  const pinch=.88*crest*(settings.storm+(1-settings.storm)*(settings.calmCrests??0))
   let fft=null,fftConfig=null
   if(activeWaveModel(settings)==='fft'&&height>0){
     const reuse=previous?.fft&&!!previous.fft.orbit===(offshore&&settings.orbitalChop>0)&&
@@ -354,10 +376,16 @@ export function spectrum(settings,previous,makeWind=fourier) {
   // A phase rotation gives three earlier samples along the drifting foam
   // trajectory. Reuse it at every vertex and keep paused renders deterministic.
   const lag=new Float32Array(train.length*2)
-  let steepness=0,slopeVariance=0
+  let steepness=0,slopeVariance=0,packetVariance=0
   const blend=offshore?settings.swellMix:0
   const extension=offshore&&settings.swellPeriod?swellStretch(settings,blend,settings.scale*stretch):0
-  let leaderLength,leaderDirection
+  // Weight existing modes without retiming them as the wind builds.
+  // At intermediate wind a narrower peak gives a distinct wave train.
+  const fetch=offshore?(settings.windBuild??0)*settings.storm:0
+  const building=4*settings.storm*(1-settings.storm)
+  const gamma=1+Math.max(0,settings.peakShape-1)*(.72+.72*building)
+  let peakOmega,leaderLength,leaderDirection
+  const custom=waveProgram(settings.waveLayers,settings.bandGain),peaks=custom.length?new Float32Array(16):null
   train.forEach(([length,weight,offset,seed],i)=>{
     if(blend){
       const group=mixedBands[i]
@@ -390,6 +418,13 @@ export function spectrum(settings,previous,makeWind=fourier) {
         length*=Math.pow(leaderLength/length,amount*(.33+.48*u))
       }
     }
+    const layer=custom[i]
+    if(layer){
+      direction=layer.direction-wind
+      length=layer.length/(settings.scale*stretch)
+      seed=layer.phase
+      peaks[i]=1+.18*layer.crest
+    }
     const angle = (wind+direction)*rad
     const k = Math.PI*2/(length*settings.scale*stretch)
     // Weather changes energy only. Keeping direction, frequency and phase
@@ -403,15 +438,20 @@ export function spectrum(settings,previous,makeWind=fourier) {
     // Retain an oblique, non-periodic carrier for horizontal motion.
     // Replace progressively more of the short waves with FFT energy.
     // At zero FFT energy the legacy surface is recovered exactly.
-    const carrier=fft?1-Math.min(1,settings.fftEnergy)*(.21+.73*Math.min(1,i/12)):1
-    const a = weight*height*(i>4?tail:1)*gain*short*swell*carrier*waveGain(settings,length*settings.scale*stretch)
+    const carrier=fft?1-Math.min(1,settings.fftEnergy)*(.21+(.73-.1*crest)*Math.min(1,i/12)):1
+    const omega=Math.sqrt(settings.gravity*k*Math.tanh(k*settings.bedDepth))
+    if(i===0)peakOmega=omega*1.077
+    const dominant=fetch&&i<10?jonswapBand(omega/peakOmega,gamma):0
+    const groupGain=1+fetch*(.79+.23*settings.storm)*dominant
+    const a = layer?layer.gain/Math.sqrt(1+(k*layer.gain/.45)**2):groupGain*weight*height*(i>4?tail:1)*gain*short*swell*carrier*waveGain(settings,length*settings.scale*stretch)
     // Each travelling component sees the projection of the same current.
     // In particular a perpendicular wave has no Doppler shift at zero turn.
     const current=settings.current*Math.cos((direction-settings.currentTurn)*rad)
+    packetVariance+=.5*a*a
     steepness+=k*a
     slopeVariance+=.5*(k*a)**2
     waves.set([Math.sin(angle),Math.cos(angle),k,a],i*4)
-    phase.set([rate*Math.sqrt(settings.gravity*k*Math.tanh(k*settings.bedDepth))+current*k,seed+seaPhase(settings.waveSeed,i)],i*2)
+    phase.set([(layer?.rate??rate)*omega+current*k,layer?seed:seed+seaPhase(settings.waveSeed,i)],i*2)
     if(offshore){
       const driftSpeed=current+(.13+.23*settings.storm)*Math.cos(direction*rad)
       const rotation=(phase[i*2]-driftSpeed*k)*settings.foamLife/3
@@ -434,34 +474,18 @@ export function spectrum(settings,previous,makeWind=fourier) {
   }
   const foamHistory=offshore&&settings.foamTransport>0&&settings.foamLife>0&&fft?.foamHistory
     ?fft.foamHistory(settings):emptyHistory
-  return {shore:shoreline(settings,settings.depthPaint),waves,phase,lag,foamPhase,foamHistory,fft,fftConfig,rmsSlope:Math.sqrt(slopeVariance),gravity:settings.gravity,wakeStrength:settings.wakeStrength,
+  return {peaks,shore:shoreline(settings,settings.depthPaint),waves,phase,lag,foamPhase,foamHistory,fft,fftConfig,rmsSlope:Math.sqrt(slopeVariance),gravity:settings.gravity,kelvinWake:settings.kelvinWake,wakeStrength:settings.wakeStrength,
     cascade:settings.scene==='falls'?{flow:settings.flow,run:plungeRun(settings),
       power:Math.min(1.55,settings.flow*(1+.42*settings.storm)*Math.sqrt(2*settings.gravity*settings.fallsHeight)/14.7)}:null,
-    crestShape:settings.area==='tank'?.16*chop:offshore?(1.48+.73*blend)*chop:0,
+    packetRms:Math.sqrt(packetVariance),pinch,crestShape:settings.area==='tank'?.16*chop:offshore?(1.48+.73*blend+3.1*(settings.crestFocus??0))*chop:0,
     drift: settings.area==='tank'?0:(offshore?.88:.69)*chop/Math.max(.65,steepness)}
 }
 
 const emptyHistory=new Float32Array(24)
-// Height and tangents of local disturbances, in the same reference coordinates
-// and units as the vertex pass. Reuse the impact ring buffer between updates.
-function perturb(field,x,z,t){
+// Pressure is attached to the hull, independently of horizontal swell
+// transport. Return derivatives in world coordinates for the chain rule.
+function hullPressure(field,x,z){
   let y=0,dx=0,dz=0
-  if(field.impacts){
-    const events=field.impacts
-    for(let i=0;i<events.length;i+=4){
-      const age=t-events[i+2]
-      if(age<0||age>4)continue
-      const u=x-events[i],v=z-events[i+1],r=Math.hypot(u,v)
-      const ring=r-age*1.9*Math.sqrt(field.gravity/9.81)
-      const a=Math.min(1,age/.12)
-      const env=events[i+3]*Math.exp(-ring*ring*2-age*1.26)*a*a*(3-2*a)
-      const dip=events[i+3]*Math.exp(-r*r*6-age*6)*Math.sin(17*age)
-      y+=env*.105*Math.sin(9*ring)-.38*dip
-      const slope=(.105*env*(9*Math.cos(9*ring)-4*ring*Math.sin(9*ring))+4.56*r*dip)/Math.max(.001,r)
-      dx+=u*slope
-      dz+=v*slope
-    }
-  }
   const wake=field.userWake||field.vessel
   if(wake&&wake.state.speed>0){
     const {frame:[ox,oz,s,c],state:{speed},scale=1}=wake
@@ -486,6 +510,55 @@ function perturb(field,x,z,t){
       dx+=c*lateral+s*axial
       dz+=c*axial-s*lateral
     }
+    // Companion trough and outboard pressure shoulder. Both terms
+    // share the same width and gate so the cross-section balances.
+    if(forward> -10&&forward<9&&Math.abs(cross)<9){
+      const side=Math.hypot(cross,.35)
+      const d=side-4.03+.095*(forward-6)
+      const phase=(forward+10)*Math.PI/19,gate=Math.sin(phase)
+      const load=strength*Math.min(.092,.017*speed*speed/(field.gravity*scale))
+      // A compact, balanced lobe ends before the detached stern train.
+      const k=Math.PI/1.45,head=load*gate*gate
+      const low=Math.max(0,1-Math.abs(d)/1.45),high=Math.max(0,1-Math.abs(d-1.45)/1.45)
+      const profile=.5*(Math.cos(Math.PI*low)-Math.cos(Math.PI*high))
+      const grad=.5*k*head*(Math.sign(d)*Math.sin(Math.PI*low)-Math.sign(d-1.45)*Math.sin(Math.PI*high))
+      const lateral=grad*cross/side
+      const axial=.095*grad+2*Math.PI/19*load*gate*Math.cos(phase)*profile
+      y+=scale*head*profile
+      dx+=c*lateral+s*axial
+      dz+=c*axial-s*lateral
+    }
+  }
+  return {y,dx,dz}
+}
+
+// Height and tangents of local disturbances, in the same reference coordinates
+// and units as the vertex pass. Reuse the impact ring buffer between updates.
+function perturb(field,x,z,t){
+  let y=0,dx=0,dz=0
+  if(field.impacts){
+    const events=field.impacts
+    for(let i=0;i<events.length;i+=4){
+      const age=t-events[i+2]
+      if(age<0||age>4)continue
+      const u=x-events[i],v=z-events[i+1],r=Math.hypot(u,v)
+      const ring=r-age*1.9*Math.sqrt(field.gravity/9.81)
+      const a=Math.min(1,age/.12)
+      const env=events[i+3]*Math.exp(-ring*ring*2-age*1.26)*a*a*(3-2*a)
+      const dip=events[i+3]*Math.exp(-r*r*6-age*6)*Math.sin(17*age)
+      y+=env*.105*Math.sin(9*ring)-.38*dip
+      const slope=(.105*env*(9*Math.cos(9*ring)-4*ring*Math.sin(9*ring))+4.56*r*dip)/Math.max(.001,r)
+      dx+=u*slope
+      dz+=v*slope
+    }
+  }
+  // Released ridges travel with the water, unlike attached bow pressure.
+  const wake=field.userWake||field.vessel
+  if(wake&&wake.state.speed>0){
+    const {frame:[ox,oz,s,c],state:{speed},scale=1}=wake
+    const u=(x-ox)/scale,v=(z-oz)/scale
+    const cross=c*u-s*v,aft=-s*u-c*v-8
+    const strength=field.wakeStrength??1
     if(aft>0&&aft<60){
       // Approximate the past track with a circular arc near the hull,
       // easing into a straight tangent instead of curling the wake back.
@@ -493,17 +566,19 @@ function perturb(field,x,z,t){
       const arc=bend*aft/(1+Math.abs(bend)*aft)
       const offset=cross-.5*arc*aft
       const side=Math.hypot(offset,.35)
-      const r=side-3.45-.32*aft
+      // Deep-water cusp angle asin(1/3), expressed as lateral spread per metre aft.
+      const fan=field.kelvinWake??1,slope=fan*Math.SQRT1_2*.5
+      const r=side-(.64+2.81*fan)-slope*aft
       const a=Math.sin(aft*Math.PI/60)
       // Two wave trains leave the stern at slightly different angles.
       // Their beats break up the arms. The envelope loses energy aft.
-      const e=strength*Math.min(1,speed*.19)*Math.exp(-.145*r*r-.013*aft)
+      const e=strength*(.18+.82*fan)*Math.min(1,speed*.19)*Math.exp(-.145*r*r-.013*aft)
       const q=2.15*r+.18*aft,b=1.47*r-.225*aft+.71
       const packet=.092*Math.sin(q)+.057*Math.sin(b)
       const h=e*a*packet,k=.092*e*a*Math.cos(q),l=.057*e*a*Math.cos(b)
       const radial=2.15*k+1.47*l-.29*r*h
       const across=radial*offset/side
-      const along=e*Math.cos(aft*Math.PI/60)*Math.PI/60*packet-.013*h+.18*k-.225*l-.32*radial-across*arc*(1-.5*Math.abs(arc))
+      const along=e*Math.cos(aft*Math.PI/60)*Math.PI/60*packet-.013*h+.18*k-.225*l-slope*radial-across*arc*(1-.5*Math.abs(arc))
       y+=h*scale
       dx+=c*across-s*along
       dz-=s*across+c*along
@@ -530,11 +605,21 @@ function perturb(field,x,z,t){
   return {y,dx,dz}
 }
 
+// Reuse scratch space between the many independent probes along the hull.
+// A field owns its phase table. No cached values survive between queries.
+const contactScratch=new WeakMap()
 // Invert horizontal displacement at the requested world point. The two
 // tangents of the parametric surface give a normal in displaced coordinates.
 export function sample(field,x,z,time){
   if(![x,z,time].every(Number.isFinite)) throw new TypeError('Expected finite coordinates and time')
   const {waves:w,phase:p,drift} = field
+  let trig=contactScratch.get(w)
+  if(!trig){
+    trig=new Float64Array(w.length/2)
+    contactScratch.set(w,trig)
+  }
+  const orbitalField=field.fft?.orbit
+  if(field.fft)field.fft.update(field.fftFrame??time)
   let u=x,v=z
   for(let pass=0;pass<=16;pass++){
     let dx=0,dz=0,y=0,xx=1,zz=1,xz=0,yx=0,yz=0
@@ -544,20 +629,14 @@ export function sample(field,x,z,time){
       const sinTheta=Math.sin(theta),s=h*sinTheta,c=h*Math.cos(theta)
       dx+=a*drift*c
       dz+=b*drift*c
-      // Sharpen steep crests with a bounded second harmonic. Use the same
-      // double-angle identities as the vertex shader, including the slope.
-      const harmonic=drift?Math.min(.14,field.crestShape*k*h):field.crestShape
-      y+=s+harmonic*h*(2*sinTheta*sinTheta-1)
+      trig[i/2]=sinTheta
+      trig[i/2+1]=c
       xx-=a*a*drift*s*k
       zz-=b*b*drift*s*k
       xz-=a*b*drift*s*k
-      const slope=c*(1+4*harmonic*sinTheta)
-      yx+=a*slope*k
-      yz+=b*slope*k
     }
     let orbital,zx=xz
-    if(field.fft?.orbit){
-      field.fft.update(field.fftFrame??time)
+    if(orbitalField){
       orbital=field.fft.sample(u,v)
       dx+=orbital.ox
       dz+=orbital.oz
@@ -568,18 +647,53 @@ export function sample(field,x,z,time){
     }
     const residual=Math.hypot(u+dx-x,v+dz-z)
     if(residual<1e-6 || pass===16){
+      // Only the horizontal map and Jacobian enter the inverse solve.
+      // Evaluate height, crest sharpening and vertical slopes just once.
+      for(let i=0;i<w.length;i+=4){
+        const a=w[i],b=w[i+1],k=w[i+2],h=w[i+3]
+        const sinTheta=trig[i/2],s=h*sinTheta,c=trig[i/2+1]
+        // Sharpen steep crests with a bounded second harmonic. Use the same
+        // double-angle identities as the vertex shader, including the slope.
+        const harmonic=field.peaks?.[i/4]?field.peaks[i/4]-1:drift?Math.min(.14,field.crestShape*k*h):field.crestShape
+        let slope=c*(1+4*harmonic*sinTheta)
+        y+=s+harmonic*h*(2*sinTheta*sinTheta-1)
+        // A softened cusp on the travelling shoulders. Subtract the mean
+        // and fundamental of the square root so neither sea level nor the
+        // underlying swell grows. Use the exact derivative for buoyancy.
+        if(field.pinch&&i<60){
+          const radius=Math.sqrt(1.0009-sinTheta)
+          y+=h*field.pinch*(.90147891-radius-.59869553*sinTheta)
+          slope+=c*field.pinch*(.5/radius-.59869553)
+        }
+        yx+=a*slope*k
+        yz+=b*slope*k
+      }
+      // Bound waves travel with the whole packet. Narrow the upper
+      // face where components reinforce and relax the negative half.
+      if(field.pinch&&field.packetRms>0){
+        const radius=Math.sqrt(y*y+.0625*field.packetRms**2)
+        const gain=.55*field.pinch,slope=1+gain*y/radius
+        y+=gain*(radius-.864*field.packetRms)
+        yx*=slope
+        yz*=slope
+      }
       if(field.fft){
-        field.fft.update(field.fftFrame??time)
         const extra=orbital||field.fft.sample(u,v)
         y+=extra.height
         yx+=extra.dx
         yz+=extra.dz
       }
-      if(field.cascade||field.impacts||field.vessel||field.userWake){
+      if(field.cascade||field.impacts||field.userWake||field.vessel){
         const change=perturb(field,u,v,time)
         y+=change.y
         yx+=change.dx
         yz+=change.dz
+      }
+      if(field.vessel||field.userWake){
+        const head=hullPressure(field,x,z)
+        y+=head.y
+        yx+=head.dx*xx+head.dz*zx
+        yz+=head.dx*xz+head.dz*zz
       }
       if(field.shore){
         const a=shoreProfile(field.shore,x,z)
@@ -588,6 +702,10 @@ export function sample(field,x,z,time){
           yz=yz*a[0]+y*(xz*a[1]+zz*a[2])
           y*=a[0]
         }
+      }
+      if(field.flume){
+        const a=field.flume.at(x,z)
+        y+=a.height;yx+=a.dx*xx+a.dz*zx;yz+=a.dx*xz+a.dz*zz
       }
       const n=[zx*yz-zz*yx,xx*zz-xz*zx,xz*yx-xx*yz]
       const length=Math.hypot(...n)
@@ -607,6 +725,12 @@ export function sample(field,x,z,time){
 export const weatherProfiles={
   clear:[.235,0,0,.11],breeze:[.37,.28,0,.19],windy:[.49,.58,0,.25],overcast:[.83,.32,0,.44],rain:[.79,0,.72,.47],storm:[.99,1,1,.77]
 }
+// Limit the boost to part of the remaining headroom so the last few
+// slider steps still respond and an explicitly disabled band stays off.
+function raiseDetail(value,gain,limit,weight){
+  return value+weight*Math.min(gain*value,.75*(limit-value))
+}
+
 export function climate(config,state,dt){
   const keyed=advanceTimeline(config,state,dt,ranges)
   if(keyed){
@@ -644,6 +768,56 @@ export function climate(config,state,dt){
   result.ripples=Math.min(1.6,config.ripples+(ocean?.23:.47)*storm)
   result.foam=ocean?Math.min(1,config.foam*(1+.86*storm)):Math.min(1,Math.max(config.foam,.98*storm*Math.sqrt(fetch)))
   result.chop=Math.min(1,config.chop+(ocean?.21:.33)*storm)
+  if(ocean&&config.area!=='tank'&&!neutral){
+    // Ease from the sheltered height to the authored sea state. A shower
+    // without wind roughens the skin, but cannot generate ocean swell.
+    // Follow the interpolated weather, including manual and looping skies.
+    const calm=1-changes.storm
+    const response=Math.min(1,config.windResponse)
+    result.height*=1-(1-(config.calmHeight??1))*calm*calm*response
+    // Short ridges lose height faster than the long swell in light wind.
+    // Taper the correction as the wind rises. Use the same live motion for
+    // hull sampling and rendering, independent of the colour grade.
+    const edge=calm*response*config.ridgeDetail
+    if(edge>0){
+      result.crestFocus=raiseDetail(config.crestFocus,.125,1,edge)
+      result.orbitalChop=raiseDetail(config.orbitalChop,.12,1,edge)
+      result.shortWaves=raiseDetail(config.shortWaves,.14,1.75,edge)
+      result.rippleCoupling=raiseDetail(config.rippleCoupling,.36,1,edge)
+      result.microDetail=raiseDetail(config.microDetail,.095,2,edge)
+    }
+    const film=config.filmGrade*calm
+    if(film>0){
+      const cover=Math.max(0,Math.min(1,(changes.clouds-.32)*2))
+      const wet=changes.rain
+      // Scale the artist's live settings. Leave zeros, the full storm,
+      // and the saved slider positions intact when conditions change.
+      result.roughness=Math.max(.25,Math.min(2,config.roughness*(1+film*(-.21+.27*cover+.31*wet+.34*changes.storm))))
+      result.glitter=Math.min(2,config.glitter*(1+film*(.14-.44*cover-.14*wet-.26*changes.storm)))
+      // Preserve the short crosswind band among low swells. Rain adds
+      // small impacts without increasing the height of the gravity waves.
+      result.ripples=Math.min(1.6,result.ripples*(1+film*response*(.28*wet+.10*calm)))
+      result.foam*=1-film*response*(.54-.20*changes.storm)
+      result.crestLight*=1-film*(.24+.18*cover)
+    }
+  }
+  if(!ocean&&config.style==='fantasy'&&config.filmGrade>0&&config.area!=='tank'&&!neutral){
+    // Local fetch already controls displacement. Keep droplets, diffuse
+    // light and glassiness independent of the wave solver and each other.
+    const film=config.filmGrade
+    const wet=changes.rain
+    const cover=Math.max(0,Math.min(1,(changes.clouds-.32)*1.75))
+    const wind=Math.min(1,storm)
+    const shelter=Math.min(1,config.windResponse)
+    result.roughness=Math.min(2,Math.max(.25,config.roughness*(1+film*(.31*wind+.15*cover+.25*wet))))
+    result.glitter=config.glitter*(1-film*(.52*cover+.27*wet))
+    result.reflection=config.reflection*(1-film*(.13*wet+.09*wind))
+    result.ripples=Math.min(1.6,result.ripples*(1+film*shelter*(.38*wet+.16*wind)))
+    // Keep foam local to a waterfall even on still days. A wet surface
+    // alone cannot generate offshore whitecaps in a protected pool.
+    result.foam=Math.min(1,config.foam*(1+film*wind*(.48+.92*fetch)))
+    result.crestLight=config.crestLight*(1-film*(.25*cover+.16*wet))
+  }
   if(neutral)Object.assign(result,{sun:50,bearing:30,reflection:.62,glitter:0,cloudShadow:0,intensity:1,stars:0,sunColor:'#ffffff'})
   return result
 }

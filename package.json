@@ -1,6 +1,6 @@
 {
   "name": "undavell",
-  "version": "0.9.0-alpha.1",
+  "version": "0.9.0-alpha.2",
   "private": true,
   "type": "module",
   "description": "WebGL 2 oceans, transparent water volumes, buoyancy and a Three.js adapter by MTSK Studio",
@@ -28,8 +28,15 @@
   "files": [
     "src",
     "BOAT.md",
+    "CONTRIBUTION.md",
+    "docs/open-studio.svg",
+    "docs/studio.webp",
     "docs/AUTHORING.md",
     "docs/SCENERY.md",
+    "docs/WORKSHOP.md",
+    "examples/workshop.mjs",
+    "CHANGELOG.md",
+    "credits.txt",
     "dist/undavell.js",
     "dist/undavell-water.js",
     "dist/undavell-bake.js",
@@ -42,7 +49,7 @@
     "start": "node build.mjs && node site.mjs --serve",
     "build": "node build.mjs",
     "prepack": "node build.mjs",
-    "test": "node build.mjs && node check.mjs",
+    "test": "node build.mjs && node check.mjs && node --test test/*.test.js",
     "pages": "node build.mjs && node site.mjs"
   },
   "types": "./src/index.d.ts",

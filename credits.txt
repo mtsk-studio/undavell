@@ -1,0 +1,401 @@
+UNDAVELL WATER STUDIO   /   ARTWORK AND THIRD-PARTY NOTICES
+MTSK Studio  ·  https://github.com/mtsk-studio/undavell
+
+These notices cover the full build of Undavell and its offline Studio.
+The individual licenses below govern the artwork separately from Undavell's
+code. No artist or publisher listed here endorses Undavell.
+
+If you share the full module, a complete playable scene or a modified copy
+that includes the attributed artwork, keep the attribution, source URLs,
+license links and modification notices. This also applies to free projects.
+When a bundler strips comments, include this file in your distribution and
+make the credits accessible. Indicate further modifications you make.
+The lean undavell-water.js module omits both scenery atlases and meshes.
+
+UNDERWATER SCANS   /   ATTRIBUTION REQUIRED
+-------------------------------------------
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+https://creativecommons.org/licenses/by/4.0/legalcode.en
+
+The next two models came from the Allen Institute for AI's Objaverse 1.0 archive.
+The database as a whole is available under the Open Data Commons
+Attribution License 1.0. Each work retains its own license.
+https://huggingface.co/datasets/allenai/objaverse
+https://opendatacommons.org/licenses/by/1-0/
+
+https://sketchfab.com/3d-models/real-aquarium-wood-3d-scan-c53807eff7c4427faacfde6c1b581532
+Real Aquarium Wood 3D scan  —  grafi (@zdenkoroman)
+Artist    https://sketchfab.com/zdenkoroman
+Download  https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-052/c53807eff7c4427faacfde6c1b581532.glb
+License   CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+Use       Real-world and Cinematic | Forest Swamp | submerged driftwood.
+Changes   MTSK Studio reduced the mesh to 1,520 triangles, rescaled it,
+          packed the geometry and diffuse texture, and added underwater shading.
+SHA-256   0f16fe1f9be516cc73f177e64627ce4988a079eb732a04611116487c89fbc8bd
+
+https://sketchfab.com/3d-models/blueish-river-rock-e563bcf9d31146ed8a1bf4f61f083a00
+blueish river rock  —  Robob3ar (@robobear)
+Artist    https://sketchfab.com/robobear
+Download  https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-106/e563bcf9d31146ed8a1bf4f61f083a00.glb
+License   CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+Use       Real-world and Cinematic | Waterfall plunge pool, Tropical Cove and Open Sea | worn river stones.
+Changes   MTSK Studio reduced the mesh to 359 triangles, rescaled it,
+          packed the geometry and diffuse texture, and added underwater shading.
+SHA-256   499fc3e8f83278c6bc38b4c782523dcb9e6163945d93aab156999fbc143efa9a
+
+SKETCHFAB DOWNLOADS   /   ATTRIBUTION REQUIRED
+----------------------------------------------
+The following five works came directly from Sketchfab. Each model page
+below is also its download page (Download 3D Model). Fingerprints refer to
+the downloaded files before conversion. MTSK Studio selected and scaled
+the geometry, packed positions, indices and normals, filtered and resized
+the textures for the local WebP atlas and adapted the lighting for water.
+These changes and the per-model edits below are by MTSK Studio.
+
+https://sketchfab.com/3d-models/pond-weed-b34ed521c5bb45ca9191b6213e1830d6
+Pond Weed  —  Valery.Li (@Valery.Li)
+Artist    https://sketchfab.com/Valery.Li
+Download  Sketchfab | pond_weed.glb
+License   CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+Use       Real-world and Cinematic | Forest Swamp | submerged Elodea.
+Changes   Kept 960 frond triangles and 450 stem triangles, split opacity,
+          adjusted the diffuse color and added current-driven movement.
+SHA-256   dfbc2a8a0401c2d74073aef88596e89b02aadc0819734f9ea6956aa0dac580c8
+
+https://sketchfab.com/3d-models/aquariumplants-java-fern-vallisneria-etc-f34fac656a364f8eaeab0918179d6df6
+Aquariumplants (Java Fern, Vallisneria etc)  —  Nullified (@Nullifiedit)
+Artist    https://sketchfab.com/Nullifiedit
+GLB name  Nullified (https://sketchfab.com/fdehell)
+Download  Sketchfab | aquariumplants_java_fern_vallisneria_etc.glb
+License   CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+Use       Real-world and Cinematic | Forest Swamp | submerged vegetation.
+Changes   Selected Java fern, Vallisneria and Staurogyne repens. Reduced
+          them to 1,350, 1,359 and 779 triangles and added current-driven sway.
+SHA-256   cb95b1c38a5e956b9366184adedad966cfa1330b9d86c5bc3e18cd63c1b6732f
+
+https://sketchfab.com/3d-models/mossy-beach-boulder-photoscan-26d9808f1ff64dc2a7e2d27bc9ab6ffe
+Mossy Beach Boulder Photoscan  —  sixonetwo (@evan4129)
+Artist    https://sketchfab.com/evan4129
+GLB name  EFX (https://sketchfab.com/evan4129)
+Download  Sketchfab | mossy_beach_boulder_photoscan.glb
+License   CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+Use       Real-world and Cinematic | Waterfall | mossy plunge-pool boulders.
+Changes   Joined the scan sections, welded seams, simplified to 1,230
+          triangles and adapted the base to the slope of the pool.
+SHA-256   ac1fcb3bad115d512f063ce1674a39064f502693b7491d3bff04a6dcf157524b
+
+https://sketchfab.com/3d-models/seagrass-5de19cd89d9f4af6884cfcb903427073
+Seagrass  —  rinaskylark (@rinaskylark)
+Artist    https://sketchfab.com/rinaskylark
+Download  Sketchfab | seagrass.zip | source/seagrass glb (1).glb
+License   CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+Use       Real-world and Cinematic | Tropical Cove | moving seagrass beds.
+Changes   Kept 1,593 triangles of rooted blades, shortened the stand
+          and animated it using the embedded color map for shading.
+          The separate JPEG is not shipped.
+SHA-256   bc5b8406002c68c1b8822119351eb8f7d983cf45c14d0e6a641f09614d57dab2
+
+https://sketchfab.com/3d-models/photorealistic-brain-coral-b474815522af41cdb609899d6e520fac
+Photorealistic Brain Coral  —  Patric Lengacher (@patric_ocean)
+Artist    https://sketchfab.com/patric_ocean
+Download  Sketchfab | photorealistic_brain_coral.glb
+License   CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+Use       Real-world and Cinematic | Tropical Cove | coral among rock shelves.
+Changes   Joined three scan sections, welded seams, simplified to 1,300
+          triangles and replaced the unlit material with underwater lighting.
+SHA-256   69fa57c791ac084e6cf99886b439ccea80664b5344bfe63e5ee16ed082426fbe
+
+SCENERY AND SEABED MATERIALS   /   CC0 1.0
+--------------------------------------------
+https://creativecommons.org/publicdomain/zero/1.0/
+https://polyhaven.com/license
+
+Credit is given voluntarily for CC0 assets. Source pages list the creators.
+Each download is the model entry point or a map used in the build. The glTF
+manifest identifies its buffer and textures. MTSK Studio selected, scaled,
+simplified and packed the meshes for local rendering and resized, combined
+and compressed the texture maps. See docs/SCENERY.md for processing notes.
+The uses below cover the Real-world and Cinematic scene families.
+
+https://polyhaven.com/a/jacaranda_tree
+Jacaranda Tree  —  Rico Cilliers, with guidance from Rob Tuytel
+License   CC0 1.0
+Download  https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/jacaranda_tree/jacaranda_tree_1k.gltf
+Alpha     https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/jacaranda_tree/jacaranda_tree_leaves_alpha_1k.jpg
+Use       Forest Swamp, Waterfall and Tropical Cove | trees on banks and headlands. The three levels of detail use 11,878, 2,893 and 735 triangles.
+
+https://polyhaven.com/a/tree_stump_01
+Tree Stump 01  —  Rob Tuytel
+License   CC0 1.0
+Download  https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/tree_stump_01/tree_stump_01_1k.gltf
+Use       Forest Swamp | stump at the flooded margin, 937 triangles.
+
+https://polyhaven.com/a/dead_tree_trunk_02
+Dead Tree Trunk 02  —  Jenelle van Heerden, Rico Cilliers
+License   CC0 1.0
+Download  https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/dead_tree_trunk_02/dead_tree_trunk_02_1k.gltf
+Use       Fallen wood at the swamp waterline, 1,255 triangles.
+
+https://tevy.dev/models/sailing-yacht
+Sailing Yacht  —  tevy
+License   CC0 1.0
+Download  https://tevy.dev/models/sailing-yacht/v1/lod1.glb
+Use       Tropical Cove. LOD1 with the sails set, a lighter wheel and no propeller, scaled to the 7.2 m mooring, 11,982 triangles.
+
+https://polyhaven.com/a/coastal_cliff_01
+Coastal Cliff 01  —  Rob Tuytel, Rico Cilliers
+License   CC0 1.0
+Download  https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/coastal_cliff_01/coastal_cliff_01_1k.gltf
+Use       Tropical Cove headlands, 3,687 triangles.
+
+https://polyhaven.com/a/rock_face_02
+Rock Face 02  —  Dario Barresi, Rico Cilliers
+License   CC0 1.0
+Download  https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rock_face_02/rock_face_02_1k.gltf
+Use       Waterfall ledge, 1,545 triangles.
+
+https://polyhaven.com/a/rock_moss_set_01
+Rock Moss Set 01  —  Kless Gyzen
+License   CC0 1.0
+Download  https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rock_moss_set_01/rock_moss_set_01_1k.gltf
+Use       Waterfall | wet bank stones 01 and 04, 510 triangles each.
+
+https://polyhaven.com/a/aerial_sand
+Aerial Sand  —  Rob Tuytel
+License   CC0 1.0
+Diffuse   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_sand/aerial_sand_diff_1k.jpg
+nor_gl    https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_sand/aerial_sand_nor_gl_1k.jpg
+Use       Palm Oasis dunes and shore.
+
+https://polyhaven.com/a/palm_tree_bark
+Palm Tree Bark  —  Dimitrios Savva, Rico Cilliers
+License   CC0 1.0
+Diffuse   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/palm_tree_bark/palm_tree_bark_diff_1k.jpg
+nor_gl    https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/palm_tree_bark/palm_tree_bark_nor_gl_1k.jpg
+Use       Palm Oasis palm trunks. The fronds and terrain are generated.
+
+https://polyhaven.com/a/bark_willow_02
+Bark Willow 02  —  Charlotte Baglioni
+License   CC0 1.0
+Diffuse   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_willow_02/bark_willow_02_diff_1k.jpg
+nor_gl    https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_willow_02/bark_willow_02_nor_gl_1k.jpg
+Use       Forest Swamp and Waterfall | tree bark and flooded wood.
+
+https://polyhaven.com/a/marble_cliff_02
+Marble Cliff 02  —  Amal Kumar
+License   CC0 1.0
+Diffuse   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/marble_cliff_02/marble_cliff_02_diff_1k.jpg
+nor_gl    https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/marble_cliff_02/marble_cliff_02_nor_gl_1k.jpg
+Use       Tropical Cove and Waterfall | limestone and cliff relief.
+
+https://polyhaven.com/a/mossy_rock
+Mossy Rock  —  Rob Tuytel
+License   CC0 1.0
+Diffuse   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_diff_1k.jpg
+nor_gl    https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_nor_gl_1k.jpg
+Rough     https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_rough_1k.jpg
+AO        https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_ao_1k.jpg
+Use       Waterfall | weathered rocks and the stone floor in the plunge pool.
+
+https://polyhaven.com/a/root_cluster_01
+Root Cluster 01  —  Jenelle van Heerden & Rico Cilliers
+License   CC0 1.0
+Download  https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/root_cluster_01/root_cluster_01_1k.gltf
+Use       Forest Swamp | exposed roots on the submerged bed.
+
+https://polyhaven.com/a/rock_moss_set_02
+Rock Moss Set 02  —  Kless Gyzen
+License   CC0 1.0
+Download  https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rock_moss_set_02/rock_moss_set_02_1k.gltf
+Use       Waterfall and Forest Swamp | three stone variants in the pool and two in the swamp.
+
+https://polyhaven.com/a/moss_01
+Moss 01  —  Rob Tuytel
+License   CC0 1.0
+Download  https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/moss_01/moss_01_1k.gltf
+Alpha     https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/moss_01/moss_01_alpha_1k.jpg
+Use       Waterfall and Forest Swamp | small cutout tufts anchored to stone surfaces.
+
+https://polyhaven.com/a/coast_rocks_05
+Coast Rocks 05  —  Rob Tuytel
+License   CC0 1.0
+Download  https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/coast_rocks_05/coast_rocks_05_1k.gltf
+Use       Tropical Cove and Open Sea | submerged rock shelves.
+
+https://polyhaven.com/a/sand_rocks_small_01
+Sand Rocks Small 01  —  Rob Tuytel & Rico Cilliers
+License   CC0 1.0
+Download  https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/sand_rocks_small_01/sand_rocks_small_01_1k.gltf
+Use       Tropical Cove and Open Sea | small stones embedded in coastal sand.
+
+https://polyhaven.com/a/brown_mud_leaves_01
+Brown Mud Leaves 01  —  Rob Tuytel
+License   CC0 1.0
+Diffuse   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_leaves_01/brown_mud_leaves_01_diff_1k.jpg
+nor_gl    https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_leaves_01/brown_mud_leaves_01_nor_gl_1k.jpg
+Rough     https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_leaves_01/brown_mud_leaves_01_rough_1k.jpg
+AO        https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_mud_leaves_01/brown_mud_leaves_01_ao_1k.jpg
+Use       Forest Swamp | leaf litter, mud and sediment on the default mud floor.
+
+https://polyhaven.com/a/ganges_river_pebbles
+Ganges River Pebbles  —  Amal Kumar
+License   CC0 1.0
+Diffuse   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/ganges_river_pebbles/ganges_river_pebbles_diff_1k.jpg
+nor_gl    https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/ganges_river_pebbles/ganges_river_pebbles_nor_gl_1k.jpg
+Rough     https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/ganges_river_pebbles/ganges_river_pebbles_rough_1k.jpg
+AO        https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/ganges_river_pebbles/ganges_river_pebbles_ao_1k.jpg
+Use       Waterfall | gravel and pebble relief on the stone floor. Open Sea | gravel in sand.
+
+https://polyhaven.com/a/coast_sand_01
+Coast Sand 01  —  Rob Tuytel
+License   CC0 1.0
+Diffuse   https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_01/coast_sand_01_diff_1k.jpg
+nor_gl    https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_01/coast_sand_01_nor_gl_1k.jpg
+Rough     https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_01/coast_sand_01_rough_1k.jpg
+AO        https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_01/coast_sand_01_ao_1k.jpg
+Use       Tropical Cove and Open Sea | coastal sand. Forest Swamp | sandy runs in the mud.
+
+STUDIO BRANDING   /   RELATED PROJECT
+--------------------------------------
+https://github.com/mtsk-studio/profile-cards/tree/23b882b2fc6ee1629e2175df20ab10818d3294e2
+Mercury · 01-mercury-typography.html  —  MTSK Studio (@mtsk-studio)
+Source    https://github.com/mtsk-studio/profile-cards
+Use       The logo and wordmark in Water Studio. The local adaptation in
+          studio/mercury.js animates the two Mercury-rendered WebP images.
+License   MIT for the original code identified in the notice below.
+
+MIT License
+
+Copyright (c) 2026 MTSK Studio (original Off-Axis Studio code only)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+SCOPE
+-----
+Undavell generates the water simulation, Kestrel trawler, fish and
+procedural aquatic ribbons. The moss tufts and imported plant meshes
+carry the licenses listed above. External photographs, reels and
+candidate previews used during art review are not shipped in the runtime.
+No source files are downloaded when running an exported scene.
+
+STUDIO FIELD RECORDINGS
+
+Freesound authors dedicated these recordings under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+The CC0 dedication applies to the recordings independently of the Studio code.
+Selected via Freesound and the Openverse index. Trimmed, filtered, level-matched,
+loop-spliced (except thunder) and encoded as stereo MP3 for local playback.
+Stored in studio/recordings.js and the offline Studio. No streaming required.
+
+At the Top of a Large Waterfall — ProductionNow
+  Source: https://freesound.org/people/ProductionNow/sounds/352902/
+  Audio: https://cdn.freesound.org/previews/352/352902_3646900-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Waterfall impact and canyon roar (falls, 18 s).
+
+Looping Gentle Wind Ambience on an Open Desert Plain.wav — dhallcomposer
+  Source: https://freesound.org/people/dhallcomposer/sounds/697217/
+  Audio: https://cdn.freesound.org/previews/697/697217_7678208-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Palm Oasis dune breeze (desert, 22 s).
+
+Rolling_Distant_Thunder_In_Heavy_Rain_06 — BlondPanda
+  Source: https://freesound.org/people/BlondPanda/sounds/778374/
+  Audio: https://cdn.freesound.org/previews/778/778374_8927049-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Storm squall bed (squall, 21 s).
+
+Motor and bubbles in a petting tank at an aquarium — RavenWolfProds
+  Source: https://freesound.org/people/RavenWolfProds/sounds/503656/
+  Audio: https://cdn.freesound.org/previews/503/503656_9619518-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Aquarium pump and bubbles (tank, 7 s).
+
+Sailing boat, bow wave (close perspective) — Pfannkuchn
+  Source: https://freesound.org/people/Pfannkuchn/sounds/360631
+  Audio: https://cdn.freesound.org/previews/360/360631_627541-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Bow water under way (bow, 22 s).
+
+ocean waves 01 — rucisko
+  Source: https://freesound.org/people/rucisko/sounds/164767
+  Audio: https://cdn.freesound.org/previews/164/164767_2978883-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Open Sea swell (waves, 26 s).
+
+FrogsAndCrickets_ExcerptB_JMA_24Bit_48k.wav — greysound
+  Source: https://freesound.org/people/greysound/sounds/32655
+  Audio: https://cdn.freesound.org/previews/32/32655_189568-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Forest Swamp frogs and insects (marsh, 22 s).
+
+Light Rain — cubilon
+  Source: https://freesound.org/people/cubilon/sounds/408277
+  Audio: https://cdn.freesound.org/previews/408/408277_2330675-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Light rain and storm rainfall (rain, 21 s).
+
+Strong wind blowing in the plain in Anatolia (Turkey) — felix.blume
+  Source: https://freesound.org/people/felix.blume/sounds/167684
+  Audio: https://cdn.freesound.org/previews/167/167684_1661766-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Windy gusts and storm winds (wind, 22 s).
+
+Thunder — Fission9
+  Source: https://freesound.org/people/Fission9/sounds/465314
+  Audio: https://cdn.freesound.org/previews/465/465314_9395330-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Delayed thunder after lightning (strike, 10 s).
+
+Hydrophone Underwater movements.wav — JavierZumer
+  Source: https://freesound.org/people/JavierZumer/sounds/422657
+  Audio: https://cdn.freesound.org/previews/422/422657_2836758-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Submerged hydrophone layer (dive, 12 s).
+
+Ocean waves crushing on the chilean shore. — felix.blume
+  Source: https://freesound.org/people/felix.blume/sounds/155641
+  Audio: https://cdn.freesound.org/previews/155/155641_1661766-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Tropical Cove surf (beach, 25 s).
+
+Spring Birds Forest 01.wav — ANARKYA
+  Source: https://freesound.org/people/ANARKYA/sounds/387425
+  Audio: https://cdn.freesound.org/previews/387/387425_4448255-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Swamp and cove daylight birds (birds, 20 s).
+
+Boat_waves.wav — Lydmakeren
+  Source: https://freesound.org/people/Lydmakeren/sounds/510900
+  Audio: https://cdn.freesound.org/previews/510/510900_11157357-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Cove, oasis and small craft lapping (lap, 20 s).
+
+ocean waves between rocks — Yoyodaman234
+  Source: https://freesound.org/people/Yoyodaman234/sounds/331224
+  Audio: https://cdn.freesound.org/previews/331/331224_2792951-lq.mp3
+  License: CC0 1.0 Universal
+  Studio: Water moving over rocks in falls and windy coast (rocks, 22 s).
+
+thunder 2 — elmoustachio
+  Source: https://freesound.org/people/elmoustachio/sounds/476736
+  Audio: https://cdn.freesound.org/previews/476/476736_10180177-hq.mp3
+  License: CC0 1.0 Universal
+  Studio: Second thunder recording (echo, 10 s).

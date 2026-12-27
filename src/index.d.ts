@@ -1,5 +1,8 @@
 /** Undavell for WebGL 2. World coordinates are in metres, with Y up. */
 export const choices: {
+  readonly bioArea: readonly ['whole','paint','follow']
+  readonly bioStyle: readonly ['auto','natural','fantasy','game','anime']
+  readonly bioLight: readonly ['natural','night','always','schedule']
   readonly scene: readonly ['ocean', 'cove', 'falls', 'swamp', 'oasis', 'tank']
   readonly crossing: readonly ['connected', 'separate']
   readonly area: readonly ['infinite', 'rectangle', 'ellipse', 'tank']
@@ -45,6 +48,54 @@ export const waterTypes: Readonly<Record<ResolvedStyle, readonly [group: string,
 export const conditions: Readonly<Record<Condition, readonly [label: string, hour: number, weather: Weather]>>
 
 export interface NumericSettings {
+  bioGain: number
+  bioFade: number
+  bioFloor: number
+  bioAttack: number
+  bioSensitivity: number
+  bioMinSpeed: number
+  bioDrift: number
+  bioNoise: number
+  bioDensity: number
+  bioScale: number
+  bioSeed: number
+  bioProp: number
+  bioHull: number
+  bioArms: number
+  bioEdge: number
+  bioBubbles: number
+  bioDepth: number
+  bioHalo: number
+  bioLimit: number
+  bioWidth: number
+  bioCurve: number
+  bioSteps: number
+  bioPixel: number
+  bioSoft: number
+  bioTempo: number
+  bioRadius: number
+  bioOn: number
+  bioOff: number
+  bioSpill: number
+  flumeX: number
+  flumeZ: number
+  flumeSize: number
+  flumeDepth: number
+  flumeHead: number
+  flumeLink: number
+  flumeFill: number
+  flumeDrain: number
+  flumeDrag: number
+  flumeTension: number
+  flumeVortex: number
+  flumeBreak: number
+  flumeSourceX: number
+  flumeSourceZ: number
+  flumeDrop: number
+  flumeCurl: number
+  flumeLoop: number
+  flumeSlope: number
+  flumePulse: number
   causticFocus: number
   shaftSpread: number
   bedGrain: number
@@ -77,6 +128,16 @@ export interface NumericSettings {
   swellPeriod: number
   /** Strength of grouped crossing waves offshore, from 0 to 1. */
   waveGroups: number
+  bandGain: number
+  windBuild: number
+  /** Sharpen swell crests and widen troughs, independently of wind ripples. */
+  crestFocus: number
+  /** Fraction of FFT crest sharpening retained in calm weather, 0 to 1. */
+  calmCrests: number
+  /** Short-wave lift and roughness in light wind on Open Sea. Fades to zero at full storm. */
+  ridgeDetail: number
+  /** Fraction of the selected Open Sea height retained in still air, 0 to 1. */
+  calmHeight: number
   /** Horizontal orbital displacement for offshore FFT waves, from 0 to 1. */
   orbitalChop: number
   /** Spatial variation in Open Sea FFT wave spacing, from 0 to 1. */
@@ -134,6 +195,16 @@ export interface NumericSettings {
   swellMix: number
   /** FFT wind-wave strength (0 to 2). */
   fftEnergy: number
+  /** Blend FFT directionality toward the wind-aligned Phillips spectrum. */
+  windAlignment: number
+  /** Fraction of the Kelvin fan. Zero leaves a narrow propeller trail. */
+  kelvinWake: number
+  /** Blue-green light in disturbed water after dark. */
+  wakeGlow: number
+  /** Rising, clustered air bubbles in full dives. */
+  bubblePlume: number
+  /** Camera-mounted fill light and particle backscatter. */
+  diveLamp: number
   /** FFT directional spread (0 to 1). */
   fftSpread: number
   facetResponse: number
@@ -201,6 +272,8 @@ export interface NumericSettings {
   cloudDepth: number
   cloudTower: number
   shipSpeed: number
+  /** Clearance beyond the island perimeter in metres. Zero disables the trawler limit. */
+  sailingLimit: number
   followBoat: boolean
   bloom: number
   /** Foam lifetime in seconds. */
@@ -210,6 +283,10 @@ export interface NumericSettings {
   crestMix: number
   /** Separate sun glints using resolved ripple slopes with facet lighting, from 0 to 1. */
   glintBreakup: number
+  /** Fraction of direct glints spread across the illuminated sky aperture. */
+  glintScatter: number
+  /** Lens diffusion on the standalone canvas with a visible sky, Balanced and above. */
+  lensBloom: number
   streaks: number
   shimmer: number
 
@@ -413,7 +490,95 @@ export interface WaterZone {
   readonly roughness: number
   readonly foam: number
 }
+export interface RegionStroke {
+  readonly points: readonly (readonly [number, number])[]
+  readonly radius?: number
+  readonly soft?: number
+  readonly weight?: number
+  readonly erase?: boolean
+  readonly closed?: boolean
+}
+export interface RegionLayer {
+  readonly name?: string
+  readonly kind?: 'habitat' | 'turbidity' | 'foam' | 'glints' | 'algae' | 'calm' | 'material' | 'reservoir' | 'barrier' | 'jet' | 'current' | 'vortex'
+  readonly heading?: number
+  readonly force?: number
+  readonly blend?: 'add' | 'max' | 'subtract' | 'intersect'
+  readonly x?: number
+  readonly z?: number
+  readonly turn?: number
+  readonly scale?: number
+  readonly amount?: number
+  readonly fill?: number
+  readonly hidden?: boolean
+  readonly inverted?: boolean
+  readonly locked?: boolean
+  readonly paths?: readonly RegionStroke[]
+}
+export interface WaveBand {
+  readonly name: string
+  readonly enabled: boolean
+  readonly wavelength: number
+  readonly height: number
+  readonly direction: number
+  readonly spread: number
+  readonly phase: number
+  readonly rate: number
+  readonly crest: number
+  readonly fetch: number
+  readonly history: number
+  readonly bandwidth: number
+  readonly tilt: number
+}
+export interface FinishLayer {
+  readonly name: string
+  readonly enabled: boolean
+  readonly group: string
+  readonly input: 'depth' | 'height' | 'slope' | 'Fresnel' | 'noise' | 'paint' | 'crest' | 'constant' | 'light' | 'shore'
+  readonly output: 'pigment' | 'absorption' | 'scattering' | 'reflection' | 'emission' | 'caustics' | 'foam' | 'roughness' | 'refraction'
+  readonly invert: boolean
+  readonly low: HexColor
+  readonly high: HexColor
+  readonly start: number
+  readonly end: number
+  readonly power: number
+  readonly amount: number
+  readonly scale: number
+  readonly rate: number
+}
+export interface VolumeBalance {
+  readonly volume:number
+  readonly initial:number
+  readonly added:number
+  readonly removed:number
+  readonly error:number
+  readonly elapsed:number
+  readonly bytes:number
+  readonly grid:number
+}
 export type WaterSettings = Readonly<NumericSettings & ChoiceSettings & {
+  bioEnabled: boolean
+  bioArea: 'whole' | 'paint' | 'follow'
+  bioStyle: 'auto' | 'natural' | 'fantasy' | 'game' | 'anime'
+  bioLight: 'natural' | 'night' | 'always' | 'schedule'
+  bioSource: string
+  bioBoat: boolean
+  bioObject: boolean
+  bioSwimmer: boolean
+  bioTouch: boolean
+  bioRain: boolean
+  bioCrest: boolean
+  bioSwell: boolean
+  bioContinuous: boolean
+  bioDemo: boolean
+  bioContain: boolean
+  bioGradient: boolean
+  bioColor: HexColor
+  bioTail: HexColor
+  flume: boolean
+  regions: readonly RegionLayer[] | null
+  waveLayers: readonly Partial<WaveBand>[] | null
+  finishLayers: readonly Partial<FinishLayer>[] | null
   preset: Preset
   weatherCycle: boolean
   underwaterView: boolean
@@ -462,7 +627,7 @@ export const timelineKeys: readonly WaterTrack['key'][]
 export function timelineFrame(clip: WaterTimeline,time: number): WaterOptions
 export const presets: Readonly<Record<Preset, Omit<WaterSettings, 'preset'>>>
 
-export type OceanLook = 'swell' | 'toon' | 'atlantic' | 'passage' | 'pacific' | 'offshore' | 'crossing'
+export type OceanLook = 'windsea' | 'swell' | 'toon' | 'atlantic' | 'passage' | 'stormlight' | 'pacific' | 'offshore' | 'crossing'
 export type GameLook = 'lagoon' | 'paradise' | 'bubble' | 'facets' | 'pixel'
 export const gameLooks: Readonly<Record<GameLook, Readonly<WaterOptions>>>
 export function gamePatch(settings: WaterSettings, look: GameLook): WaterOptions
@@ -570,6 +735,8 @@ export interface DepthMap {
   bounds: [number,number,number,number]
 }
 export interface PlaybackSnapshot {
+  readonly basin?: { elapsed:number, added:number, removed:number, initial:number, column:number[], fx:number[], fz:number[], froth:number[] }
+  readonly light?: readonly (readonly number[])[]
   /** Bounded world-space wake history. Absent in a fresh scene. */
   readonly trails?: readonly (readonly number[])[]
   readonly time:number
@@ -579,7 +746,26 @@ export interface PlaybackSnapshot {
   readonly weather: Readonly<Record<'storm'|'clouds'|'rain'|'haze',number>>
   readonly route: Readonly<{travelled:number,dx:number,dz:number}>
 }
+export interface WaterDiagnostics {
+  readonly bands: readonly { wavelength:number, amplitude:number, frequency:number, direction:number, slope:number, variance:number }[]
+  readonly rmsSlope: number
+  readonly significantHeight: number
+  readonly foldMargin: number
+  readonly fft: boolean
+  readonly lightParcels: number
+  readonly textureBytes: Record<string,number>
+  readonly gpuMs?: number | null
+  /** Same completed frame as gpuMs. Null if timers are unsupported or pending. */
+  readonly gpuPassMs?: Record<string,number> | null
+  /** CPU time submitting passes. Excludes asynchronous GPU work. */
+  readonly submissionMs?: Record<string,number>
+  /** Submitted geometry, including instancing and off-screen passes. */
+  readonly geometry?: {calls:number,triangles:number,points:number} | null
+}
 export interface WaterController {
+  diagnostics(): WaterDiagnostics
+  readonly volumeBalance: VolumeBalance | null
+  resetVolume(): void
   readonly timelineTime: number
   readonly timelinePlaying: boolean
   /** Stop the playhead on this frame. Does not reset wave or object dynamics. */
@@ -593,11 +779,11 @@ export interface WaterController {
   bedDepthAt(x: number, z: number): number
   /** Local painted current in metres per second, separate from physical waves. */
   flowAt(x: number,z: number): {x:number,z:number,roughness:number,foam:number}
-  /** Drive an external hull on any Open Sea style. The built-in vessel takes precedence. */
+  /** Drive an external hull on non-tank water. The built-in trawler takes precedence. */
   setWake(source: WakeSource | null): void
   /** Follow a mutable world position, or read one each step. Omit y to stay on the surface.
    * Return null while off water. Radius in metres (0.05–16), strength 0–2. Returns detach. */
-  addTrail(position: TrailPosition | (()=>TrailPosition|null), options?: {radius?:number,strength?:number}): ()=>boolean
+  addTrail(position: TrailPosition | (()=>TrailPosition|null), options?: {radius?:number,strength?:number,id?:string,hull?:boolean}): ()=>boolean
   /** Clear visible history and restart tracking without removing emitters. */
   clearTrails(): void
   readonly vessel: VesselState | null
@@ -625,7 +811,22 @@ export interface NavigationState extends HelmSettings {
   active: boolean
   available: boolean
 }
+export interface PlaybackMeasurement {
+  width:number
+  height:number
+  quality:RenderStats['quality']
+  durationMs:number
+  frames:number
+  fps:number
+  medianMs:number
+  p95Ms:number
+  worstMs:number
+}
 export interface CanvasWater extends WaterController {
+  /** Sample actual player ticks for 1 to 60 seconds at a fixed buffer size and tier. */
+  measurePlayback(seconds?:number,signal?:AbortSignal):Promise<PlaybackMeasurement>
+  /** Start or stop pass sampling. Returns true if GPU timers are active. CPU submission counters also work without timer support. */
+  profile(enable?: boolean): boolean
   /** Isolate the material without changing the exported settings. */
   setEnvironmentEnabled(enabled: boolean): void
   readonly environmentEnabled: boolean
@@ -660,6 +861,11 @@ export interface CanvasWater extends WaterController {
   /** Pause realtime playback, advance by 0 to 1 seconds at the configured speed, and render. */
   step(seconds?: number): void
   pause(): void
+  /** Queue the selected canvas shaders without advancing simulation time. */
+  prepare(onProgress?: (remaining:number)=>void): Promise<void>
+  readonly pendingShaders: number
+  /** Request an optional shader in the background with no settings or clock changes. */
+  preloadEffect(effect:'glow'|'material'): boolean
   render(): void
   sample(x: number, z: number, time?: number): SurfaceSample
   dropBody(kind: BodyKind, x: number, z: number): void
@@ -730,6 +936,10 @@ export interface BoatPivot extends HostObject {
   readonly rotation: HostObject['rotation'] & {set(x: number, y: number, z: number, order: 'YXZ'): unknown}
 }
 export interface BoatDimensions {
+  /** Give additional boats a unique ID to register their own wake and glow. */
+  id?: string
+  /** Keel stations ordered stern to bow. [position along +Z, full local beam], in metres. */
+  sections?: readonly (readonly [number,number])[]
   /** Overall length in metres. Defaults to 8. */
   length?: number
   /** Beam in metres. Defaults to 29% of length. */
@@ -752,7 +962,7 @@ export interface ThreeWater<Mesh extends object = object> extends WaterControlle
 }
 export function addWater<T extends ThreeNamespace>(three: T, scene: HostScene, options?: WaterOptions): ThreeWater<InstanceType<T['Mesh']>>
 
-export type TransferScope = 'water' | 'finish' | 'motion' | 'timeline' | 'zones' | 'map' | 'scene'
+export type TransferScope = 'water' | 'finish' | 'motion' | 'timeline' | 'zones' | 'map' | 'regions' | 'flow' | 'scene'
 /** Read a Studio project, look or JSON text. Only the requested channels are returned. */
 export function waterPatch(source: unknown, scope?: TransferScope): WaterOptions
 export interface LiveControls {

@@ -1,3 +1,4 @@
+import {clearArm} from './maritime.js'
 // Supply elapsed simulation seconds, sea.settings and sea.vessel. The result
 // goes straight into sea.look(), including when sampling a frame offline.
 export function seaShot(seconds,settings,vessel,aspect=16/9){
@@ -12,15 +13,10 @@ export function seaShot(seconds,settings,vessel,aspect=16/9){
   // Match cameraFrame's wider portrait lens. Leave space for the bow, aft
   // gantry and roll even when this view is taller than it is wide.
   const width=aspect/Math.min(1,Math.max(.65,aspect))
-  const range=Math.max(34,7+43/width)+11*lift
+  let range=Math.max(34,7+43/width)+11*lift
   const {heading,x,z}=vessel
-  let azimuth=(heading-63+69*sweep)*rad
-  if(settings.land){
-    // The navigable channel is oriented along +Z. Orbit across it rather
-    // than clipping a circular path, which would stall against either bank.
-    const dx=x-16.5*Math.cos(phase)
-    azimuth=Math.asin(Math.max(-.93,Math.min(.93,dx/range)))
-  }
+  const azimuth=(heading-63+69*sweep)*rad
+  if(settings.land)range*=clearArm(vessel,-range*Math.sin(azimuth),-range*Math.cos(azimuth))
   // Give the bow a little leading room and keep the glitter beside the hull.
   const lead=4.2*Math.min(1,width/1.55)*Math.sin(heading*rad-azimuth)
   const yaw=azimuth/rad+lead

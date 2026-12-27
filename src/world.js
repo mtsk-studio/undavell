@@ -1,5 +1,6 @@
+import {coveShore} from './bathymetry.js'
 import {rippleFrames} from './fourier.js'
-// Water data is synthesized here. Optional CC0 scenery stays on land.
+// Water data is synthesized here. Optional scenery is packaged separately.
 function random(seed) {
   return ()=>{
     seed=(Math.imul(1664525,seed)+1013904223)>>>0
@@ -153,6 +154,29 @@ export function coastline(detail=1,scanned=false){
       if(scanned&&hasScenery&&y>4&&y>peak*.27&&seedling()<.23&&noise(x*.06,z*.06)>.29)
         copse.push([x,y,z,Math.min(3.3,.59+rx/n*1.23)*(.76+.54*seedling())])
     }
+  }
+  // A headland with an eroded central spine and a low intertidal apron.
+  // The chart is shared by all finishes, even when the asset atlas is off.
+  const divisions=Math.max(56,Math.round(132*detail))
+  const flora=random(7342)
+  for(let j=0;j<=divisions;j++)for(let i=0;i<=divisions;i++){
+    const x=-43+56*(i/divisions-.5),z=35+68*(j/divisions-.5)
+    const d=coveShore(x,z),u=x+43,v=z-35
+    const strand=3.75+1.26*sin(.19*z-.24*x)+.54*cos(.34*z)
+    const inland=ease(clamp((-d-strand)/8.9))
+    const grit=noise(x*.47,z*.47)-.5
+    const spine=u+.38*v+2.42*sin(.27*v)+1.6*sin(.18*u)
+    const ridge=Math.exp(-.014*spine*spine)
+    const crown=10+4.6*cos(.39*v)+7*noise(.16*x,.16*z)+5*noise(x*.31,z*.3)
+    const cliff=(.23+.77*ridge)*crown*(.93+.31*grit)
+    const sand=-.161*d+.098*grit+.092*sin(.67*x+.34*z)
+    const spur=ease(clamp((d+3.4)/2.6))*ease(clamp((3.3-d)/3.6))*
+      Math.max(0,noise(.2*x,.19*z)-.57)*(.7+grit)*5.8
+    const y=sand+inland*cliff+spur
+    const id=vertex(x,y,z,.45,-1,clamp((-d-strand-.1)*.28+grit*.32+5*spur))
+    if(i&&j)quad(id-divisions-2,id-divisions-1,id,id-1)
+    if(scanned&&hasScenery&&y>.65&&d< -strand-.7&&flora()<.078*132*132/(divisions*divisions))
+      copse.push([x,y,z,.59+.82*flora()])
   }
   island(-359,266,224,128,105,3,186)
   island(-153,150,90,65,41,7,176)

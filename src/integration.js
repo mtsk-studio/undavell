@@ -1,3 +1,5 @@
+import {flumeDefaults} from './flume.js'
+import {bioDefaults} from './fields.js'
 import {waterMaterials,blendWater} from './blend.js'
 import {waterTools} from './tools.js'
 import {choices,ranges,activeWaveModel,resolve} from './surface.js'
@@ -28,6 +30,15 @@ export function waterPatch(source,scope='water'){
     if(!s.zones.length)throw RangeError('This file has no current zones')
     return take(['zones','zoneDrift'])
   }
+  if(scope==='flow'){
+    if(!s.flume||s.area==='tank')throw RangeError('Choose a bounded water setup.')
+    return take([...Object.keys(flumeDefaults),'regions','depthPaint','depth','shelf','shoreDepth','shelfWidth',
+      'shelfOffset','shelfAngle','shelfRoughness','zones','zoneDrift','bedFollowsDepth','area','centerX','centerZ','width','length'])
+  }
+  if(scope==='regions'){
+    if(!s.regions?.length)throw RangeError('This file has no region layers.')
+    return {regions:s.regions}
+  }
   if(scope==='map'){
     if(!s.depthPaint&&!s.shelf)throw RangeError('This file has no painted depth or shelf')
     return take(['depthPaint','depth','shelf','shoreDepth','shelfWidth','shelfOffset','shelfAngle',
@@ -35,8 +46,8 @@ export function waterPatch(source,scope='water'){
   }
   if(!['finish','motion','water'].includes(scope))throw RangeError('Choose a valid water transfer')
   const patch={}
-  if(scope!=='motion')Object.assign(patch,blendWater(s,s,0,'finish'),take(['style','surfaceFilter']))
-  if(scope!=='finish')Object.assign(patch,blendWater(s,s,0,'motion'),take(['waveModel','waveSeed']))
+  if(scope!=='motion')Object.assign(patch,blendWater(s,s,0,'finish'),take(['style','surfaceFilter',...Object.keys(bioDefaults).filter(k=>k!=='waveLayers')]))
+  if(scope!=='finish')Object.assign(patch,blendWater(s,s,0,'motion'),take(['waveModel','waveSeed','waveLayers']))
   return patch
 }
 
@@ -67,24 +78,26 @@ export function inspectScene(T,scene,camera,region=scene){
 // Preserve the public setting names in search so an AI brief and the host
 // inspector refer to the same controls, even with different visible labels.
 const groups={
-  Water:'mode style material deep shoal opacity clarity reflection glitter shimmer roughness microDetail grainScale crossRipples windGrain rippleCoupling rippleDispersion rippleFilter distantWaves slopeMask glintBreakup gustScale crestLight crestTint crestMix facetResponse glow emission',
+  Flow:Object.keys(flumeDefaults).join(' '),
+  Bioluminescence:Object.keys(bioDefaults).filter(k=>k.startsWith('bio')&&k!=='bioSource').join(' '),
+  Water:'mode style material deep shoal opacity clarity reflection glitter shimmer roughness microDetail grainScale crossRipples windGrain rippleCoupling rippleDispersion rippleFilter distantWaves slopeMask glintBreakup glintScatter gustScale crestLight crestTint crestMix facetResponse glow emission',
   Material:'rampAmount absorbRed absorbGreen absorbBlue scatterTint scatterPower ior fresnelPower mirrorWarp mirrorTint glintTint glintLimit shadowTint lightTint iridescence filmWidth',
   Finish:'exposure filmGrade nightLift waterContrast waterChroma ink steps inkWeight brushScale brushFlow paintBreaks skyBands cloudInk gameStyle gameTint gameCells gameFacets gamePixel gameSparkle gameFoam gameDepth gameLines gameScale gameFinish',
-  Motion:'waveModel height scale chop wind current speed ripples shortWaves crossSwell swellMix swellBalance swellPeriod waveGroups fftVariation orbitalChop waveSeed swellTurn currentTurn gustiness streaks rippleSpeed windPeak peakShape oceanBand rollerBand windBandGain chopBand rippleBand fftEnergy fftSpread',
-  Foam:'foam foamLife foamCarry foamTransport foamTint foamScale foamEdge foamCover breakBias crestSpray wash wakeStrength wakeFoam wakeSplit sprayAmount',
+  Motion:'waveModel height scale chop wind current speed ripples shortWaves crossSwell swellMix swellBalance swellPeriod waveGroups windBuild crestFocus calmCrests ridgeDetail fftVariation orbitalChop waveSeed swellTurn currentTurn gustiness streaks rippleSpeed windPeak peakShape oceanBand rollerBand windBandGain chopBand rippleBand fftEnergy fftSpread windAlignment',
+  Foam:'foam foamLife foamCarry foamTransport foamTint foamScale foamEdge foamCover breakBias crestSpray wash wakeStrength wakeFoam wakeSplit kelvinWake wakeGlow sprayAmount',
   Shore:'depth basinRelief bankCover shelf shoreDepth shelfWidth shelfOffset shelfAngle shelfRoughness shoreDamping shoreRange shoreFade shoreFoam shoreTransparency bedFollowsDepth',
-  Lighting:'hour sun sunPeak bearing intensity skylight skyTop sunColor halo sunSize sunSpread bloom glintSize glintExposure stars stormLift stormWindow stormTint',
-  Weather:'weather cycle weatherCycle weatherEase windResponse storm stormSwell flash lightning rain rainStreaks rainSize rainImpact haze mist mistHeight mistDrift clouds cloudType cloudDepth cloudTower cloudScale cloudSpeed cloudShadow cloudHeight',
-  Underwater:'underwater simpleBed crossing underwaterView bed bedDepth bedRelief surfaceFilter waterTint visibility overheadGain diveFalloff shafts shaftTint shaftSpread caustics causticScale causticFocus causticSpeed floorTint bedGrain particles particleSize particleDrift plants rocks fish schoolSpeed schoolSpread swimSpeed',
+  Lighting:'hour sun sunPeak bearing intensity skylight skyTop sunColor halo sunSize sunSpread bloom lensBloom glintSize glintExposure stars stormLift stormWindow stormTint',
+  Weather:'weather cycle weatherCycle weatherEase windResponse storm calmHeight stormSwell flash lightning rain rainStreaks rainSize rainImpact haze mist mistHeight mistDrift clouds cloudType cloudDepth cloudTower cloudScale cloudSpeed cloudShadow cloudHeight',
+  Underwater:'underwater simpleBed crossing underwaterView bed bedDepth bedRelief surfaceFilter waterTint visibility overheadGain diveFalloff shafts shaftTint shaftSpread caustics causticScale causticFocus causticSpeed floorTint bedGrain bubblePlume diveLamp particles particleSize particleDrift plants rocks fish schoolSpeed schoolSpread swimSpeed',
   Aquarium:'tankLife bed bedDepth bedRelief waterTint transmission tankRefraction tankFade surfaceSeal marbling bubbles bubbleSize bubbleSpeed contactFoam visibility diveFalloff shafts caustics causticScale causticFocus causticSpeed floorTint coral fish schoolSpeed schoolSpread plants rocks',
-  Scene:'area width length centerX centerZ land landShadows motes vegetation fallsHeight flow boat heading shipSpeed shipX shipZ draft stability hullInertia hullContact followBoat',
+  Scene:'area width length centerX centerZ land landShadows motes vegetation fallsHeight flow boat heading shipSpeed sailingLimit shipX shipZ draft stability hullInertia hullContact followBoat',
   Physics:'physics gravity density drag bounce bodyDensity impact splashSize splashPigment splashCrown splashCohesion object objectColor drop wakeTrail wakeDuration wakeSpread wakeDrift',
   Currents:'zoneDrift',
   Quality:'quality renderScale reflectionScale frameRate'
 }
 const essentials=new Set('mode style material waveModel weather hour deep shoal height foam reflection area quality'.split(' '))
-const tankHidden=new Set('weather hour cycle weatherCycle rainStreaks rainImpact flash gustiness crestSpray wash wakeSplit wakeFoam wakeStrength sprayAmount land boat vegetation motes landShadows'.split(' '))
-const openWater=new Set('swellPeriod waveGroups fftVariation orbitalChop windGrain rippleCoupling rippleDispersion rippleFilter distantWaves slopeMask glintBreakup crestTint crestMix foamCarry foamTransport shipSpeed draft stability hullInertia hullContact shipX shipZ heading followBoat wash crestSpray wakeSplit wakeFoam wakeStrength sprayAmount stormSwell mistDrift gustScale crossRipples microDetail facetResponse gustiness streaks crestLight'.split(' '))
+const tankHidden=new Set('kelvinWake wakeGlow bubblePlume diveLamp weather hour cycle weatherCycle rainStreaks rainImpact flash gustiness crestSpray wash wakeSplit wakeFoam wakeStrength sprayAmount land boat vegetation motes landShadows'.split(' '))
+const openWater=new Set('swellPeriod waveGroups windBuild crestFocus calmCrests ridgeDetail fftVariation orbitalChop windGrain rippleCoupling rippleDispersion rippleFilter distantWaves slopeMask glintBreakup glintScatter crestTint crestMix foamCarry foamTransport shipSpeed sailingLimit draft stability hullInertia hullContact shipX shipZ heading followBoat wash crestSpray wakeSplit wakeFoam wakeStrength sprayAmount calmHeight stormSwell mistDrift gustScale crossRipples microDetail facetResponse gustiness streaks crestLight'.split(' '))
 const oceanSky=new Set(['cloudHeight','stormLift','stormWindow','stormTint','mistHeight'])
 const captions={
   mode:'Lighting',style:'Water style',waveModel:'Wave model',weather:'Weather',cycle:'Day length (s)',weatherCycle:'Auto weather',hour:'Start hour',
@@ -98,7 +111,7 @@ const captions={
   clarity:'Clarity (m)',shelf:'Depth shelf',shoreDepth:'Near depth (m)',shelfWidth:'Shelf width (m)',shelfOffset:'Shelf start (m)',shelfAngle:'Shelf direction (°)',
   shelfRoughness:'Shore variation',depth:'Optical depth (m)',bedDepth:'Floor depth (m)',bedFollowsDepth:'Depth map drives seabed',surfaceFilter:'Overhead wave filtering',
   simpleBed:'Simple interior',crossing:'Surface connection',underwaterView:'Underwater camera',tankLife:'Aquarium',transmission:'Glass clarity',fish:'Fish',area:'Shape',width:'Width (m)',length:'Length (m)',
-  centerX:'Center X',centerZ:'Center Z',shipX:'Boat X',shipZ:'Boat Z',shipSpeed:'Boat speed (m/s)',heading:'Heading (°)',draft:'Draft (m)',stability:'Hull stability',
+  centerX:'Center X',centerZ:'Center Z',shipX:'Boat X',shipZ:'Boat Z',shipSpeed:'Boat speed (m/s)',sailingLimit:'Offshore limit (m)',heading:'Heading (°)',draft:'Draft (m)',stability:'Hull stability',
   wakeStrength:'Wake height',wash:'Hull foam',sprayAmount:'Hull spray',renderScale:'Render resolution',reflectionScale:'Reflection resolution',physics:'Physics',quality:'Quality'
 }
 function labelFor(key){
@@ -110,21 +123,29 @@ function inContext(cfg,group,key,hasCanvas){
   if(key==='rampAmount')return !!cfg.colorRamp
   const tank=cfg.area==='tank'
   const offshore=!tank&&cfg.scene==='ocean'
+  const filmBasin=!offshore&&cfg.style==='fantasy'&&cfg.filmGrade>0
+  if(group==='Flow')return !tank&&(key==='flume'||cfg.flume)
+  if(key==='bioSpill')return !hasCanvas&&cfg.bioEnabled
+  if(key==='lensBloom')return !tank&&(offshore||filmBasin)&&hasCanvas&&['complete','included'].includes(cfg.mode)
   if(oceanSky.has(key))return offshore&&cfg.mode!=='inherit'&&cfg.mode!=='plain'&&(cfg.mode!=='current'||cfg.studioLight)
   if(tank&&(['Weather','Underwater','Shore','Currents'].includes(group)||tankHidden.has(key)))return false
   if(!tank&&group==='Aquarium')return false
-  if(tank&&key==='causticFocus'&&cfg.style!=='natural')return false
-  if(!offshore&&openWater.has(key))return cfg.style==='natural'&&['microDetail','windGrain','crestLight'].includes(key)
+  if(tank&&key==='causticFocus'&&cfg.style!=='natural'&&!filmBasin)return false
+  if(filmBasin&&['glintBreakup','glintScatter','crestTint','crestMix'].includes(key))return true
+  if(!offshore&&openWater.has(key))return (cfg.style==='natural'||filmBasin)&&['microDetail','windGrain','crestLight'].includes(key)
   if(offshore&&(key==='glow'||key==='emission'))return false
-  if(['windPeak','peakShape','fftEnergy','fftSpread','fftVariation','orbitalChop'].includes(key))return activeWaveModel({...cfg,fftEnergy:1})==='fft'
+  if(offshore&&key==='peakShape')return true
+  if(['windAlignment','windPeak','peakShape','fftEnergy','fftSpread','fftVariation','orbitalChop'].includes(key))return activeWaveModel({...cfg,fftEnergy:1})==='fft'
   if(['rain','storm','clouds','haze'].includes(key))return !cfg.weatherCycle&&cfg.weather==='manual'
   if(key==='hullContact'&&cfg.physics==='off')return false
   if(key==='hullInertia'&&(cfg.physics==='off'||activeWaveModel({...cfg,fftEnergy:1})!=='fft'))return false
   // The Three.js adapter can drive an external hull without the Studio boat.
   if(!hasCanvas&&['draft','stability','hullInertia','hullContact'].includes(key))return offshore
-  if(['shipSpeed','draft','heading','shipX','shipZ','stability','hullInertia','hullContact','followBoat'].includes(key))return cfg.boat&&cfg.area==='infinite'&&['current','complete'].includes(cfg.mode)
+  if(key==='sailingLimit'&&!cfg.land)return false
+  if(['shipSpeed','sailingLimit','draft','heading','shipX','shipZ','stability','hullInertia','hullContact','followBoat'].includes(key))return cfg.boat&&cfg.area==='infinite'&&['current','complete'].includes(cfg.mode)
   if(key==='boat'||key==='land')return ['complete','current'].includes(cfg.mode)
   if(key==='fallsHeight'||key==='flow')return cfg.scene==='falls'
+  if(key==='vegetation'&&offshore)return cfg.mode==='complete'&&cfg.land
   if(['vegetation','motes','landShadows'].includes(key))return ['oasis','swamp','falls'].includes(cfg.scene)
   if(group==='Underwater'&&key!=='underwater'){
     if(!cfg.underwater)return false
@@ -138,7 +159,7 @@ function inContext(cfg,group,key,hasCanvas){
   if(key==='shelf'&&cfg.depthPaint)return false
   if(['shoreDepth','shelfWidth','shelfOffset','shelfAngle','shelfRoughness'].includes(key))return cfg.shelf&&!cfg.depthPaint
   if(['renderScale','frameRate','followBoat','swimSpeed'].includes(key))return hasCanvas
-  if(key==='zoneDrift')return hasFlow(cfg)
+  if(key==='zoneDrift')return cfg.flume||hasFlow(cfg)
   return true
 }
 
@@ -441,7 +462,7 @@ export function mountControls(sea,parent=document.body){
       editNumber(field(name,'colorRamp stop',group,true),name,stop.at,[0,1,.001],at=>change({at}))
     })
   }
-  const repaint=['quality','area','mode','style','weather','weatherCycle','boat','physics','crossing','underwater','simpleBed','shelf','waveModel','tankLife']
+  const repaint=['bioEnabled','flume','quality','area','mode','style','weather','weatherCycle','boat','physics','crossing','underwater','simpleBed','shelf','waveModel','tankLife']
   function refresh(){
     if(disposed)return
     fields.replaceChildren()
@@ -551,7 +572,7 @@ export function mountControls(sea,parent=document.body){
     refresh()
   }
   const scope=menu(make('label',panel,'Import'),'Import scope',{
-    water:'Look + motion',finish:'Look only',motion:'Motion only',map:'Depth map',zones:'Currents',timeline:'Animation',scene:'Full setup'
+    water:'Look + motion',finish:'Look only',motion:'Motion only',map:'Depth map',zones:'Currents',regions:'Regions',flow:'Bounded water',timeline:'Animation',scene:'Full setup'
   })
   scope.value='water'
   const hint=make('small',panel)
@@ -562,6 +583,8 @@ export function mountControls(sea,parent=document.body){
       motion:'Copy wave, foam and wake settings. Keep colors, local currents and physics.',
       map:'Replace the current map in world coordinates. Check your terrain bounds.',
       zones:'Replace local currents and drift with those in the file.',
+      regions:'Replace all region layers, including habitat and painted barriers. Keep the rest of this setup.',
+      flow:'Replace bounds, depth, regions, currents and basin settings. Keep the existing look and sky.',
       timeline:'Replace animation tracks and restart the clip at zero.',
       scene:'Replace all water settings, including the environment, terrain map and boat.'
     })[scope.value]

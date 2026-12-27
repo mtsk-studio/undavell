@@ -1,5 +1,5 @@
 import {zonePoint,zoneFraction,normalizeZones} from './zones.js'
-import {normalizePaint} from './bathymetry.js'
+import {normalizePaint,depthAt} from './bathymetry.js'
 
 // The path belongs to the author. Only a regular height grid and optional
 // surface zones are needed in a game. All dimensions are in world metres.
@@ -76,6 +76,31 @@ export function channelSegments(input){
 // Rasterize only the expanded bounding box of each segment. At a bend
 // or junction the deeper cut wins. A shared end cap fills gaps on the
 // outside of a sharp bend without flattening the upstream bed profile.
+// Join a tributary without flattening existing depths or replacing currents.
+// Use the original extent, resampling only if the new path is higher resolution.
+export function joinChannel(input,base){
+  const original=normalizePaint(base?.depthPaint)
+  if(!original)throw RangeError('Create the main river first.')
+  const next=channelPath(input)
+  if(next.bounds.some((v,i)=>Math.abs(v-original.bounds[i])>.00001))
+    throw RangeError('Use the same map bounds when joining a channel.')
+  const result=waterChannel(next)
+  const a=result.depthPaint,b=original
+  const width=Math.max(a.width,b.width),height=Math.max(a.height,b.height)
+  const [x,z,r,f]=original.bounds,settings={depth:0}
+  const data=new Float32Array(width*height)
+  for(let j=0;j<height;j++)for(let i=0;i<width;i++){
+    const u=x+(r-x)*(i/(width-1)),v=z+(f-z)*(j/(height-1))
+    data[j*width+i]=Math.max(depthAt(settings,a,u,v),depthAt(settings,b,u,v))
+  }
+  if(result.zones){
+    const zones=[...(base.zones||[]),...result.zones]
+    if(zones.length>8)throw RangeError('Eight currents maximum. Remove a point or turn off currents for this branch.')
+    result.zones=normalizeZones(zones)
+  }
+  result.depthPaint=normalizePaint({width,height,bounds:b.bounds,data})
+  return result
+}
 export function waterChannel(input){
   const path=channelPath(input),segments=channelSegments(path)
   const {bounds,background,bank,resolution,points}=path

@@ -1,6 +1,12 @@
+import {sheetState,sheetVertex,sheetFragment} from './sheet.js'
+import {waterFlow,flumeDriver} from './flume.js'
+import {finishFeatures,lightUniforms,sailCourse} from './bloom.js'
+import {finishUniforms,waveReport} from './layers.js'
+import {finishShader} from './finish.js'
+const flatBands=new Float32Array(16)
 import {timelineDriver,resetTimeline} from './timeline.js'
 import {withSkyClock} from './transport.js'
-import {trawler,channel,pose,voyage,waterplane,hullProfile,mooring} from './maritime.js'
+import {hullSections,sectionPlane,trawler,channel,pose,voyage,waterplane,hullProfile,sternProfile,mooring} from './maritime.js'
 const dryHull=new Float32Array(56)
 import * as habitat from './habitat.js'
 import {shell,wallVertex,wallFragment} from './volume.js'
@@ -111,10 +117,63 @@ export function addWater(T,scene,options={}){
   let priorBed=null
   const seaBands=[]
   let depthGrid=null,depthTexture=null
-  const wet=(x,z)=>inside(live,x,z)&&depthAt(live,depthGrid,x,z)>0
+  const syncBasin=flumeDriver((x,z)=>depthAt(live,depthGrid,x,z))
+  const columnAt=(x,z)=>field.flume?.at(x,z).depth??depthAt(live,depthGrid,x,z)
+  const wet=(x,z)=>inside(live,x,z)&&columnAt(x,z)>.000001
+  let spill=null
+  // One shadowless point source for light-aware host materials. Keep the
+  // light count stable as the hull leaves a habitat to avoid program relinks.
+  function updateSpill(){
+    const light=field.trails.light
+    if(!light||!live.bioSpill||!T.PointLight){
+      spill?.removeFromParent()
+      spill=null
+      return
+    }
+    if(!spill){
+      spill=new T.PointLight(0,0)
+      spill.name='Undavell • disturbance'
+      scene.add(spill)
+    }
+    let best=0,mark
+    for(const m of light.marks){
+      const e=m[3]*(1-m[4]/live.bioFade)**live.bioCurve*Math.min(1,(m[4]+.025)/Math.max(.001,live.bioAttack))
+      if(e>best){best=e;mark=m}
+    }
+    const power=uniforms.bioPower.value[0]*live.bioSpill*live.bioDensity*live.bioSensitivity
+    spill.intensity=8*Math.min(live.bioLimit,power*best)
+    if(!mark)return
+    spill.color.set(live.bioColor)
+    const [x,z,r]=mark
+    spill.position.set(x,sample(field,x,z,time).height+.22,z)
+    spill.distance=1.5+r*3*live.bioWidth
+  }
+  const effects=new Map()
+  function bindField(key,source){
+    let slot=effects.get(key)
+    if(!source||slot&&slot.source.size!==source.size){
+      slot?.texture.dispose()
+      effects.delete(key)
+      slot=null
+      if(!source)return map
+    }
+    if(slot?.source===source&&slot.version===source.version)return slot.texture
+    if(!slot){
+      const fp=key==='hydraulic'
+      const texture=new T.DataTexture(source.data,source.size,source.height||source.size,T.RGBAFormat,fp?T.FloatType:T.UnsignedByteType)
+      texture.minFilter=texture.magFilter=fp?T.NearestFilter:T.LinearFilter
+      texture.generateMipmaps=texture.flipY=false
+      effects.set(key,slot={texture})
+    }
+    slot.source=source;slot.version=source.version
+    slot.texture.image.data=source.data
+    slot.texture.needsUpdate=true
+    return slot.texture
+  }
+  function clearFields(){for(const key of effects.keys())bindField(key,null)}
   const trails=wakeTrails(wet,(x,z)=>sample(field,x,z,time).height)
   trails.sync(live,field)
-  const floorAt=(x,z)=>bedDepthAt(live,depthGrid,x,z)
+  const floorAt=(x,z)=>field.flume?field.flume.at(x,z).depth-field.flume.at(x,z).height:bedDepthAt(live,depthGrid,x,z)
   function setDepthMap(source){
     if(disposed)throw Error('Surface disposed')
     installGrid(basinGrid(live,copyDepthMap(source)))
@@ -138,6 +197,7 @@ export function addWater(T,scene,options={}){
       depthTexture.needsUpdate=true
     }
     depthGrid=grid
+    syncBasin(field,live,0,grid)
     field.shore=shoreline(live,grid)
     assign(depthUniforms(live,depthGrid,depthTexture||map))
   }
@@ -214,7 +274,7 @@ export function addWater(T,scene,options={}){
       renderer.xr.enabled=false
       if(shadows){shadows.autoUpdate=false;shadows.needsUpdate=false}
       renderer.setRenderTarget(target)
-      if(target===capture||target===tankCapture)renderer.clear()
+      if(target===capture||target===tankCapture||target===lensWater)renderer.clear()
       renderer.render(world,view)
     }finally{
       rendering=false
@@ -228,7 +288,7 @@ export function addWater(T,scene,options={}){
   const levels=impactSampler()
   const impacts=new Float32Array(32).fill(-1000)
   field.impacts=impacts
-  const contactVelocity=new Float32Array(28)
+  const contactVelocity=new Float32Array(28),sternLevels=new Float32Array(26)
   const uniforms={profileAmount:{value:0},contactProfile:{value:dryHull},contactVelocity:{value:contactVelocity}}
   const assign=o=>{
     for(const [k,v] of Object.entries(o)){
@@ -311,17 +371,36 @@ export function addWater(T,scene,options={}){
   // right vector. Only Y reverses. The lens shift is expressed in NDC.
   let local=zoneUniforms(settings).zoneCount>0
   let oceanPass=settings.scene==='ocean'&&settings.area!=='tank'
-  let ramped=rampPath(settings.colorRamp),features=shaders.surfaceFeatures(settings)
+  let ramped=rampPath(settings.colorRamp),features=shaders.surfaceFeatures(settings,field)|finishFeatures(settings)
   const seaFragment=high=>shaders.waterShader(high&&oceanPass,false,local,oceanPass,ramped,features).replace(
     /vec2 st=mv\.xy\/[^;]+;/g,'$& st=vec2(st.x,1.-st.y)-.5*lensShift;')
   const sea=make(surfaceGeometry(),shaders.surfaceVertex(features),seaFragment(profile.detail===1))
+  const sheets=new Map()
+  function synchronizeSheets(dive){
+    const state=field.flume&&!dive&&sheetState(live,field,time)
+    if(state)assign(state)
+    for(const jetPass of [false,true]){
+      let mesh=sheets.get(jetPass)
+      const enabled=!!state&&(jetPass?state.sheetJet:state.sheetWave)[3]>.005
+      if(!mesh&&enabled){
+        const data=oceanMesh(80,36),g=new T.BufferGeometry()
+        g.setAttribute('grid',new T.BufferAttribute(data.vertices,2))
+        g.setIndex(new T.BufferAttribute(data.indices,1))
+        mesh=make(g,shaders.view+sheetVertex,shaders.view+sheetFragment,{...uniforms,jetPass:{value:jetPass}})
+        mesh.material.transparent=true
+        mesh.material.forceSinglePass=true
+        sheets.set(jetPass,mesh)
+      }
+      if(mesh)mesh.visible=enabled
+    }
+  }
   const skyGeo=new T.BufferGeometry()
   skyGeo.setAttribute('position',new T.BufferAttribute(new Float32Array(9),3))
   const sky=make(skyGeo,shaders.skyVertex,shaders.skyFragment)
   sky.material.depthWrite=false
   sky.renderOrder=-1000
   const sun=new T.DirectionalLight()
-  let coast,boat,cutter,legacyBoat,cruiser,landTexture,falls,mist,motes
+  let coast,boat,cutter,workingBoat,legacyBoat,cruiser,landTexture,falls,mist,motes
   assign({landscapeMap:map,landscapeReady:false})
   const banks=new Map(),coasts=new Map()
   let leafMap,shadeTarget,shadowScene,shadowCaster,sunKey=''
@@ -386,12 +465,33 @@ export function addWater(T,scene,options={}){
   }
   const floating=new Map()
   let binding=null
+  const fleet=new Map()
+  function hullResponse(entry,primary=false){
+    const {object,length,beam,sections}=entry,{x,z}=object.position,a=object.rotation.y
+    if(sections||field.flume){
+      if(primary)contactVelocity.fill(0)
+      const surface=sectionPlane(field,time,x,z,a,sections||[[-length*.4,beam*.4,1],[0,beam*.5,2],[length*.4,beam*.4,1]],wet)
+      if(surface)return surface
+    }
+    return waterplane(live,field,time,x,z,a,length,beam,primary&&live.hullContact?contactVelocity:null)
+  }
+  function updateFleet(){
+    for(const entry of fleet.values()){
+      const {object,length,waterline}=entry
+      const {x,z}=object.position,a=object.rotation.y
+      if(!wet(x,z)||live.physics==='off'){entry.wake=null;continue}
+      const surface=hullResponse(entry)
+      object.position.y=surface.y+waterline
+      object.rotation.set(-surface.pitch,a,surface.roll,'YXZ')
+      entry.wake={x:x-.47*length*Math.sin(a),z:z-.47*length*Math.cos(a)}
+    }
+  }
   // The host steers the pivot in local +Z. Read heading before applying
   // pitch or roll. The YXZ order keeps yaw independent of both wave axes.
   function driveBoat(dt){
     const {object,length,beam,waterline}=binding
     const {x,z}=object.position,a=object.rotation.y
-    const moving=!field.vessel&&live.physics!=='off'&&live.scene==='ocean'&&live.area!=='tank'&&
+    const moving=!field.vessel&&live.physics!=='off'&&live.area!=='tank'&&
       wet(x,z)
     if(moving){
       if(dt>0){
@@ -409,7 +509,7 @@ export function addWater(T,scene,options={}){
     binding.z=z
     pilot.advance(live,field)
     if(moving){
-      const surface=waterplane(live,field,time,x,z,a,length,beam,live.hullContact?contactVelocity:null)
+      const surface=hullResponse(binding,true)
       object.position.y=surface.y+waterline
       object.rotation.set(-surface.pitch,a,surface.roll,'YXZ')
     }
@@ -420,6 +520,8 @@ export function addWater(T,scene,options={}){
     if(![x,z,amount].every(Number.isFinite))throw new TypeError('Invalid impact')
     if(!wet(x,z))return
     impacts.copyWithin(0,4)
+    field.flume?.pulse(x,z,settings.impact*amount)
+    trails.touch(x,z,settings.impact*amount)
     impacts.set([x,z,when,Math.max(0,Math.min(3,settings.impact*amount))],28)
   }
   function ripple(x,z,amount=1){
@@ -483,7 +585,7 @@ export function addWater(T,scene,options={}){
     if(field.fft)field.fftFrame=undefined
     for(const [obj,{body}] of floating){
       if(live.physics==='off')continue
-      if(live.zoneDrift&&hasFlow(live)){
+      if(live.zoneDrift&&(field.flume||hasFlow(live))){
         obj.position.x=body.x
         obj.position.z=body.z
       }
@@ -542,45 +644,126 @@ export function addWater(T,scene,options={}){
       rain.visible=drops
       rain.geometry.setDrawRange(800,shaders.rainSide(live.quality)**2)
     }
-    if(dive&&!live.simpleBed&&live.particles>0&&!silt)silt=points(1600,marine.seaLifeVertex,marine.seaLifeFragment,{species:{value:3}})
+    if(dive&&!live.simpleBed&&(live.particles>0||live.bubblePlume>0)&&!silt)silt=points(1960,marine.seaLifeVertex,marine.seaLifeFragment,{species:{value:3}})
     if(silt){
-      silt.visible=dive&&!live.simpleBed&&live.particles>0
-      silt.geometry.setDrawRange(0,Math.round(live.particles*1600))
+      silt.visible=dive&&!live.simpleBed&&(live.particles>0||live.bubblePlume>0)
+      silt.geometry.setDrawRange(0,marine.divePoints(live))
     }
+  }
+  const bedNodes=new Map()
+  let bedTexture
+  function marineNode(data,species){
+    const g=new T.InstancedBufferGeometry()
+    const v=new T.InterleavedBuffer(data.vertices,6)
+    g.setAttribute('position',new T.InterleavedBufferAttribute(v,3,0))
+    g.setAttribute('tint',new T.InterleavedBufferAttribute(v,3,3))
+    g.setIndex(new T.BufferAttribute(data.indices,1))
+    return make(g,marine.seaLifeVertex,marine.seaLifeFragment,{...uniforms,species:{value:species}})
   }
   function marineScene(dive){
     const bounded=live.area==='tank'&&live.tankLife
+    const near=dive&&marine.nearBed(live,eye.y)
+    const image=near&&marine.diveArt(live,eye.y)
+    const bedReady=!!image?.naturalWidth
+    if(bedReady&&!bedTexture){
+      bedTexture=new T.Texture(image)
+      bedTexture.flipY=false
+      bedTexture.needsUpdate=true
+    }
+    const bedRange=bedReady?marine.bedRange(live):0
+    const bedCone=marine.bedCone(forward.y,right.y,uniforms.lens.value,...uniforms.lensShift.value)
+    assign({bedAtlas:bedTexture||map,bedReady,bedRange,bedCone})
+    for(const node of bedNodes.values())node.visible=false
+    if(bedReady){
+      for(let lane=0;lane<marine.bedLayers(live.scene);lane++){
+        const copies=marine.bedCopies(live,lane,bedRange)
+        if(!copies)continue
+        const key=live.scene+lane
+        if(!bedNodes.has(key)){
+          const node=marineNode(marine.bedMesh(live.scene,lane),6+lane)
+          node.material.transparent=node.material.forceSinglePass=true
+          bedNodes.set(key,node)
+        }
+        const node=bedNodes.get(key)
+        node.geometry.instanceCount=copies
+        node.visible=true
+      }
+    }
     if(dive&&!underwater){
-      underwater=make(skyGeo.clone(),shaders.skyVertex,marine.submerged)
+      underwater=make(skyGeo.clone(),shaders.skyVertex,features&512?finishShader(marine.submerged,true):marine.submerged)
       underwater.material.depthWrite=false
       underwater.renderOrder=-990
     }
     const detailed=bounded||dive&&!live.simpleBed
     if(detailed&&!school.length){
       for(const species of [0,1,2,4,5]){
-        const data=marine.marineMesh(species)
-        const g=new T.InstancedBufferGeometry()
-        const v=new T.InterleavedBuffer(data.vertices,6)
-        g.setAttribute('position',new T.InterleavedBufferAttribute(v,3,0))
-        g.setAttribute('tint',new T.InterleavedBufferAttribute(v,3,3))
-        g.setIndex(new T.BufferAttribute(data.indices,1))
-        school.push(make(g,marine.seaLifeVertex,marine.seaLifeFragment,{...uniforms,species:{value:species}}))
+        school.push(marineNode(marine.marineMesh(species),species))
       }
     }
     if(underwater){
       underwater.visible=dive
-      underwater.material.depthWrite=live.simpleBed||!!uniforms.mappedBed.value
+      underwater.material.depthWrite=live.simpleBed||!!uniforms.mappedBed.value||bedReady&&live.scene==='ocean'
     }
     if(school.length){
       school.forEach((node,i)=>{
-        const count=[live.fish,live.plants&&live.bed!=='abyss'?(bounded?121:484):0,live.rocks&&live.bed!=='abyss'?(bounded?64:256):0,
+        const count=[live.fish,(bounded||near)&&live.plants&&live.bed!=='abyss'?(bounded?121:484):0,(bounded||near)&&!bedReady&&live.rocks&&live.bed!=='abyss'?(bounded?64:256):0,
           bounded&&live.bed!=='abyss'?1:0,bounded&&live.coral&&live.bed!=='abyss'?18:0][i]
         node.visible=detailed&&!!count
-          node.material.transparent=dive&&!bounded&&live.style==='natural'
-          node.material.forceSinglePass=true
+        node.material.transparent=dive&&!bounded&&marine.detailedDive(live)
+        node.material.forceSinglePass=true
         node.geometry.instanceCount=count
       })
     }
+  }
+  // During a connected crossing, render only our underwater layers into
+  // a private target. The host retains its own scene, sky, post and camera.
+  let lensPlane,lensWater,lensWorld
+  function compositeLens(renderer,camera,width,height,level,centre){
+    if(!lensPlane){
+      lensWorld=new T.Scene()
+      lensWater=new T.WebGLRenderTarget(width,height)
+      lensPlane=make(skyGeo.clone(),shaders.skyVertex,marine.lensOverlay,{})
+      lensPlane.material.depthTest=lensPlane.material.depthWrite=false
+      lensPlane.material.transparent=lensPlane.material.forceSinglePass=true
+      lensPlane.renderOrder=10000
+    }
+    lensWater.setSize(width,height)
+    lensPlane.visible=false
+    const edge=marine.lensEdge((x,z)=>sample(field,x,z,time).height,eye.x,eye.z,centre,
+      forward.toArray(),right.toArray(),up.toArray(),uniforms.lens.value,uniforms.lensShift.value)
+    const wetLens=Math.min(1,.27*live.surfaceFilter+.92*live.ripples)
+    const info={...edge,wetLens,level,waterView:lensWater.texture}
+    const lensUniforms=lensPlane.material.uniforms
+    for(const [key,value] of Object.entries(info)){
+      if(lensUniforms[key])lensUniforms[key].value=value
+      else lensUniforms[key]={value}
+    }
+    eye.y=-.035
+    marineScene(true)
+    weatherPass(true,false)
+    // Reuse geometry and material, never reparent a host object.
+    let slot=0
+    for(const node of [underwater,...school,...bedNodes.values(),silt]){
+      if(!node?.visible)continue
+      let proxy=lensWorld.children[slot++]
+      if(!proxy||!!proxy.isPoints!==!!node.isPoints){
+        if(proxy)lensWorld.remove(...lensWorld.children.slice(slot-1))
+        proxy=node.isPoints?new T.Points(node.geometry,node.material):new T.Mesh(node.geometry,node.material)
+        proxy.frustumCulled=false
+        lensWorld.add(proxy)
+      }
+      proxy.geometry=node.geometry
+      proxy.material=node.material
+      proxy.renderOrder=node.renderOrder
+      proxy.visible=true
+    }
+    for(;slot<lensWorld.children.length;slot++)lensWorld.children[slot].visible=false
+    try{
+      drawPass(renderer,lensWater,lensWorld,camera)
+    }finally{
+      axes(camera)
+    }
+    lensPlane.visible=true
   }
   const skyColor=new T.Color(),ambientColor=new T.Color()
   const direction=new T.Vector3(),target=new T.Vector3()
@@ -595,8 +778,10 @@ export function addWater(T,scene,options={}){
     time+=step
     env.clock+=step
     evaluate(step)
+    syncBasin(field,live,step)
     pilot.advance(live,field,step)
     if(binding)driveBoat(dt)
+    if(fleet.size)updateFleet()
     if(binding&&field.userWake)field.userWake.beam=binding.beam
     const inherit=live.mode==='inherit',plain=live.mode==='plain'||live.mode==='current'&&!live.studioLight
     const need=renderProfile(live.quality)
@@ -615,7 +800,7 @@ export function addWater(T,scene,options={}){
     const bufferWidth=screen?.z||renderer.domElement.width||bufferHeight*camera.aspect
     const matte=flatFinish(live)
     const [texWidth,texHeight]=plain||matte?[1,1]:mirrorSize(live,live.quality,bufferWidth,bufferHeight,true,renderer.capabilities?.maxTextureSize)
-    const filtered=offshore||(live.style==='natural'&&live.windGrain>0&&profile.detail>.5)
+    const filtered=offshore||(shaders.detailedWater(live)&&live.windGrain>0&&profile.detail>.5)
     if(capture.texture.generateMipmaps!==filtered){
       capture.dispose()
       capture.texture.generateMipmaps=filtered
@@ -624,7 +809,7 @@ export function addWater(T,scene,options={}){
     if(capture.width!==texWidth||capture.height!==texHeight)capture.setSize(texWidth,texHeight)
     const fixed=live.mode==='current'
     const included=live.mode==='complete'||live.mode==='included'
-    const el=Math.abs(live.sun)*rad,az=live.bearing*rad
+    const el=shaders.skyElevation(live),az=live.bearing*rad
     const dir=direction.set(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el))
     let color=rgb(live.sunColor),intensity=live.intensity
     let irradiance=shaders.skyFill(live,inherit||plain),hostColor=[.65,.76,.84]
@@ -666,9 +851,14 @@ export function addWater(T,scene,options={}){
       uniforms.lens.value,uniforms.lensShift.value)
     if(active)assign(zones)
     const palette=rampPath(live.colorRamp)
-    const nextFeatures=shaders.surfaceFeatures(live)
+    const nextFeatures=shaders.surfaceFeatures(live,field)|finishFeatures(live)|(field.flume?1024:0)|(field.peaks?2048:0)
+    field.course=live.scene==='cove'&&live.area!=='tank'?sailCourse(live,time):null
+    if(underwater&&((features^nextFeatures)&512)){
+      underwater.material.fragmentShader=fragment(nextFeatures&512?finishShader(marine.submerged,true):marine.submerged)
+      underwater.material.needsUpdate=true
+    }
     if(local!==active||offshore!==oceanPass||offshore&&detailChange||ramped!==palette||features!==nextFeatures){
-      if((features^nextFeatures)&2)sea.material.vertexShader=vertex(shaders.surfaceVertex(nextFeatures))
+      if((features^nextFeatures)&3074)sea.material.vertexShader=vertex(shaders.surfaceVertex(nextFeatures))
       features=nextFeatures
       ramped=palette
       local=active
@@ -688,13 +878,14 @@ export function addWater(T,scene,options={}){
     }
     assign({linearBed})
     assign(depthUniforms(live,depthGrid,depthTexture||map))
-    assign({fftGrid:uploadSpectrum(),fftLengths:field.fft?.lengths||[0,0],fftOrbit:field.fft?.orbit||0,phaseBend:field.fft?.variation||0})
+    assign({fftGrid:uploadSpectrum(),fftLengths:field.fft?.lengths||[0,0],fftOrbit:field.fft?.orbit||0,fftRidge:field.fft?.ridge||[0,0,0,0],phaseBend:field.fft?.variation||0})
     assign(rampUniforms(live.colorRamp))
     if(ramped===2)assign({rampTable:uploadDye(live.colorRamp)})
-    assign({...live,offshore,frontShape:shaders.frontShape(live,offshore&&!inherit&&!plain),detail:profile.detail,habitat:envId,areaLength:live.length,areaId:['infinite','rectangle','ellipse','tank'].indexOf(live.area),
-      bedKind:['sand','stone','crystal','abyss','mud'].indexOf(live.bed),waterTint:rgb(live.waterTint),objectColor:rgb(live.objectColor),field:map,windBand:offshore?prepareBand():map,mirror:capture.texture,envMap:map,hasMap:false,inheritSky:false,hostColor,irradiance,externalLight:inherit||plain,plain,rmsSlope:field.rmsSlope,crestShape:field.crestShape,
+    assign({...live,bandPeaks:field.peaks||flatBands,offshore,leafAA:false,detailedWater:shaders.detailedWater(live),frontShape:shaders.frontShape(live,offshore&&!inherit&&!plain),detail:profile.detail,habitat:envId,areaLength:live.length,areaId:['infinite','rectangle','ellipse','tank'].indexOf(live.area),
+      bedKind:['sand','stone','crystal','abyss','mud'].indexOf(live.bed),waterTint:rgb(live.waterTint),objectColor:rgb(live.objectColor),field:map,windBand:offshore?prepareBand():map,mirror:capture.texture,mirrorScale:shaders.mirrorScale(live),envMap:map,hasMap:false,inheritSky:false,hostColor,irradiance,externalLight:inherit||plain,plain,rmsSlope:field.rmsSlope,crestShape:field.crestShape,ridgePinch:field.pinch,packetRms:field.packetRms,
       boat:(live.mode==='complete'||live.mode==='current')&&live.boat,...mooring(field,time,ride),
       bufferHeight,rainSide:shaders.rainSide(live.quality),reflectionPass:false,wakeFrame:field.userWake?.frame||field.vessel?.frame||[0,0,0,1],wakeScale:field.userWake?.scale||1,
+      wakeNight:inherit?Math.max(0,Math.min(1,1-Math.max(...irradiance))):Math.min(1,Math.max(0,-live.sun/8)),
       turnRate:field.userWake?.state.turnRate||field.vessel?.state.turnRate||0,
       shipSpeed:field.userWake?.state.speed||field.vessel?.state.speed||0,
       waves:field.waves,phases:field.phase,lag:field.lag,foamPhase:field.foamPhase,foamHistory:field.foamHistory,drift:field.drift,impacts,t:time,flip:1,
@@ -721,18 +912,19 @@ export function addWater(T,scene,options={}){
         contactProfile=hullProfile(field,time,{origin:[x,y,z],basis},-waterline,length,beam)
       }
     }
-    assign({contactProfile,profileAmount:contactProfile===dryHull?0:live.hullContact})
+    if(studioHull&&contactProfile!==dryHull&&(live.style==='fantasy'||live.style==='natural'))sternProfile(field,time,studioHull,live.draft,sternLevels)
+    assign({contactProfile,sternLevels,profileAmount:contactProfile===dryHull?0:live.hullContact})
     const sceneryOn=live.mode==='complete'||fixed
-    const image=sceneryOn&&(live.land||live.boat)&&live.style==='natural'&&!offshore&&envId!==6?sheetImage():null
+    const image=sceneryOn&&(live.land||live.boat)&&shaders.detailedWater(live)&&!offshore&&envId!==6?sheetImage():null
     const scanned=!!image?.naturalWidth
     if(scanned&&!landTexture){
       landTexture=new T.Texture(image)
       landTexture.flipY=false
       landTexture.needsUpdate=true
     }
-    assign({landscapeMap:landTexture||map,landscapeReady:scanned})
-    const grove=scanned?'scan':live.scene==='swamp'&&live.gameStyle>0
-    const bankKey=live.scene+(live.quality==='low'?' low':' full')+(scanned?' scan':grove?' grove':'')
+    assign({landscapeMap:landTexture||map,landscapeReady:scanned,land:sceneryOn&&live.land})
+    const grove=habitat.groveStyle(live,scanned)
+    const bankKey=live.scene+(live.quality==='low'?' low':' full')+grove
     if(envId>=3&&envId<=5&&sceneryOn&&live.land&&!banks.has(bankKey))banks.set(bankKey,landscape(habitat.shoreMesh(live.scene,live.quality==='low',grove),habitat.bankVertex,habitat.bankFragment))
     for(const [key,node] of banks)node.visible=live.mode==='complete'&&live.land&&key===bankKey
     projectShade(renderer,camera,sceneryOn&&live.land&&!plain?banks.get(bankKey):null)
@@ -752,11 +944,12 @@ export function addWater(T,scene,options={}){
       coasts.set(coastKey,scenery(offshore?channel(low):coastline(low?.4:.68,scanned),false))
     }
     if(sceneryOn&&live.boat){
-      if(offshore)cutter??=scenery(trawler(),true)
+      if(offshore&&live.style==='fantasy')workingBoat??=scenery(trawler(true,true),true)
+      else if(offshore)cutter??=scenery(trawler(false,true),true)
       else if(scanned&&envId===1)cruiser??=scenery(cruisingBoat(),true)
       else legacyBoat??=scenery(sailboat(),true)
     }
-    boat=offshore?cutter:scanned&&envId===1?cruiser:legacyBoat
+    boat=offshore?(live.style==='fantasy'?workingBoat:cutter):scanned&&envId===1?cruiser:legacyBoat
     coast=coasts.get(coastKey)
     if(coast)coast.visible=envId<3&&live.mode==='complete'&&live.land
     if(boat)boat.visible=live.mode==='complete'&&live.boat
@@ -765,7 +958,14 @@ export function addWater(T,scene,options={}){
     sea.material.forceSinglePass=true
     sky.renderOrder=offshore&&!sea.material.transparent?999:-1000
     sky.visible=included
-    const dive=live.underwater&&(live.crossing==='separate'?live.underwaterView:eye.y<0&&eye.y>-floorAt(eye.x,eye.z)&&wet(eye.x,eye.z))
+    if(lensPlane)lensPlane.visible=false
+    const connected=live.underwater&&live.crossing==='connected'&&live.area!=='tank'&&
+      marine.detailedDive(live)&&Math.abs(eye.y)<.52&&wet(eye.x,eye.z)
+    const centre=connected?Math.max(-.39,Math.min(.39,sample(field,eye.x,eye.z,time).height)):0
+    const gap=eye.y-centre
+    const crossing=connected&&Math.abs(gap)<=.054
+    assign({lensClearance:connected&&gap>-.054?Math.min(.5,1.2*camera.near+.014):0})
+    const dive=live.underwater&&!crossing&&(live.crossing==='separate'?live.underwaterView:gap<0&&eye.y>-floorAt(eye.x,eye.z)&&wet(eye.x,eye.z))
     const lit=offshore&&sceneryOn&&live.boat&&live.bloom>0&&!dive
     if(lit&&!lamps){
       lamps=points(7,shaders.lampVertex,shaders.lampFragment,{})
@@ -785,11 +985,21 @@ export function addWater(T,scene,options={}){
     }
     physics(step)
     assign(levels(live,field,impacts,time,live.colorRamp?.axis==='angle'?eye.toArray():null,depthGrid))
-    trails.step(step,field,display,floating)
+    trails.step(step,field,display,floating,step,time,live.bioEnabled&&live.bioSwimmer?eye.toArray():null)
+    if(features&512)assign({...lightUniforms(live,field,uniforms.wakeNight.value,live.quality,bindField),...finishUniforms(live)})
+    else if(effects.size){bindField('paint',null);bindField('light',null)}
+    updateSpill()
+    const hydraulic=bindField('hydraulic',field.flume?.surface)
+    if(field.flume)assign({hydraulic,hydraulicBox:field.flume.surface.box})
     const history=trailMap(field,live.quality==='auto'?'balanced':live.quality)
     assign({trailTexture:uploadTrail(history),trailBox:history?.box||emptyTrail,
       liquidContacts:field.trails.contacts,contactCount:field.trails.count})
-    assign({overheadLand:false,overheadMap:map})
+    assign({overheadLand:false,overheadMap:map,detailedWater:dive?marine.detailedDive(live):shaders.detailedWater(live)})
+    if(crossing){
+      assign({detailedWater:true})
+      compositeLens(renderer,camera,bufferWidth,bufferHeight,gap/.054,centre)
+      assign({detailedWater:shaders.detailedWater(live)})
+    }
     marineScene(dive)
     weatherPass(dive,included)
     if(live.area==='tank'&&!walls){
@@ -800,6 +1010,7 @@ export function addWater(T,scene,options={}){
     }
     if(walls)walls.visible=!dive&&live.area==='tank'
     sea.visible=!dive
+    synchronizeSheets(dive)
     if(tankCapture||live.tankRefraction>0&&walls?.visible)tankPass(renderer,camera,bufferWidth,bufferHeight)
     if(dive){
       if(capture.height>1&&marine.throughWindow(live,forward.y,right.y,up.y,uniforms.lens.value)){
@@ -821,6 +1032,11 @@ export function addWater(T,scene,options={}){
     m.zoom=camera.zoom
     m.aspect=camera.aspect
     m.projectionMatrix.copy(camera.projectionMatrix)
+    // Widen the mirror only. Keep the camera's off-axis shift intact
+    // because the surface sampler subtracts it after projection.
+    const scale=shaders.mirrorScale(live)
+    m.projectionMatrix.elements[0]*=scale
+    m.projectionMatrix.elements[5]*=scale
     m.position.copy(eye)
     m.position.y*=-1
     m.up.set(-up.x,up.y,-up.z)
@@ -828,11 +1044,13 @@ export function addWater(T,scene,options={}){
     m.updateMatrixWorld()
     if(!renderer.capabilities?.logarithmicDepthBuffer&&!renderer.capabilities?.reversedDepthBuffer&&
       clipReflection(m.projectionMatrix.elements,m.matrixWorld.elements))m.projectionMatrixInverse.copy(m.projectionMatrix).invert()
+    else if(scale!==1)m.projectionMatrixInverse.copy(m.projectionMatrix).invert()
     else m.projectionMatrixInverse.copy(camera.projectionMatrixInverse)
     const hidden=[]
     const oldBackground=scene.background,oldOverride=scene.overrideMaterial
     const showCrests=spindrift?.visible,showDrops=washSpray?.visible,showRain=rain?.visible,showSpray=spray?.visible,showCrown=crown?.visible
     const shown=sea.visible
+    if(lensPlane)lensPlane.visible=false
     try{
       axes(m)
       // The reflected camera already inverts Y. Only Studio fragments pack
@@ -879,16 +1097,19 @@ export function addWater(T,scene,options={}){
       if(walls)walls.visible=live.area==='tank'
       if(school.length)marineScene(false)
       sea.visible=shown
+      if(lensPlane)lensPlane.visible=crossing
       sky.visible=included
       axes(camera)
     }
   }
   installGrid(basinGrid(live,paintGrid(settings.depthPaint)))
+  syncBasin(field,live)
   function evaluate(dt){
     const before=live
     live=climate(settings,env,dt)
     if(waveChange(before,live))field=spectrum(live,field)
     installGrid(basinGrid(live,depthGrid))
+    syncBasin(field,live)
     trails.sync(live,field)
     field.shore=shoreline(live,depthGrid)
     field.impacts=impacts
@@ -932,21 +1153,39 @@ export function addWater(T,scene,options={}){
       priorBed={settings:original,map:settings.depthPaint}
       return map
     },
-    flowAt:(x,z)=>flowAt(live,x,z),
-    depthAt:(x,z)=>depthAt(live,depthGrid,x,z),
+    flowAt:(x,z)=>waterFlow(flowAt(live,x,z),field,x,z),
+    diagnostics(){
+      const textureBytes={}
+      for(const [k,v] of effects)textureBytes[k]=v.source.data.byteLength
+      return {...waveReport(field),textureBytes}
+    },
+    get volumeBalance(){return field.flume?.stats()??null},
+    resetVolume(){field.flume?.reset()},
+    depthAt:columnAt,
     bedDepthAt:floorAt,
     setWake(source){
       if(binding)throw Error('Detach the tracked boat before setting a manual wake')
       pilot.setWake(source)
       pilot.advance(settings,field)
     },
-    attachBoat(object,{length=8,beam=length*.29,waterline=0}={}){
-      if(disposed||binding||floating.has(object))throw Error('Expected one unbound hull per active surface')
+    attachBoat(object,{length=8,beam=length*.29,waterline=0,id,sections}={}){
+      if(disposed||binding?.object===object||binding&&id===undefined||fleet.has(object)||floating.has(object))throw Error('Choose an unbound hull and give additional boats a unique ID')
       if(!object?.isObject3D||object.parent!==scene||typeof object.rotation?.set!=='function'||
         ![length,beam,waterline,object.position.x,object.position.z,object.rotation.y].every(Number.isFinite)||
         length<2||length>112||beam<=0||beam>length)throw TypeError('Use a root-level hull, length 2–112 m, and beam up to its length')
+      const stations=hullSections(sections,length,beam)
+      if(id!==undefined){
+        const entry={object,length,beam,waterline,sections:stations,wake:null}
+        const stop=trails.add(()=>entry.wake,{id,radius:Math.min(16,Math.max(.05,beam*.5)),hull:true})
+        fleet.set(object,entry)
+        return ()=>{
+          if(fleet.get(object)!==entry)return false
+          stop()
+          return fleet.delete(object)
+        }
+      }
       if(settings.boat&&['complete','current'].includes(settings.mode))throw Error('Set boat:false before attaching a custom boat')
-      const entry={object,length,beam,waterline,x:object.position.x,z:object.position.z,speed:0}
+      const entry={object,length,beam,waterline,sections:stations,x:object.position.x,z:object.position.z,speed:0}
       binding=entry
       pilot.setWake(null)
       pilot.advance(settings,field)
@@ -985,7 +1224,7 @@ export function addWater(T,scene,options={}){
     ripple,
     resetBodies,
     addBody(object,{radius=1,density,shape='crate'}={}){
-      if(binding&&binding.object===object)throw Error('Detach the tracked boat before adding it as a body')
+      if(fleet.has(object)||binding&&binding.object===object)throw Error('Detach the tracked boat before adding it as a body')
       if(!['crate','ball'].includes(shape)||!object?.isObject3D||!Number.isFinite(radius)||radius<=0||
         density!==undefined&&(!Number.isFinite(density)||density<50))throw new TypeError('Expected a root scene object, radius and density')
       const body=makeBody(shape,object.position.x,object.position.z,settings)
@@ -1000,6 +1239,9 @@ export function addWater(T,scene,options={}){
       disposed=true
       for(const node of parts){node.removeFromParent();node.geometry.dispose();node.material.dispose()}
       floating.clear()
+      fleet.clear()
+      spill?.removeFromParent()
+      clearFields()
       trails.dispose()
       binding=null
       pilot.setWake(null)
@@ -1018,7 +1260,9 @@ export function addWater(T,scene,options={}){
       shadeTarget?.dispose()
       leafMap?.dispose()
       landTexture?.dispose()
+      bedTexture?.dispose()
       capture.dispose()
+      lensWater?.dispose()
       tankCapture?.dispose()
     }},env,()=>{evaluate(0);pilot.advance(live,field)})
 }

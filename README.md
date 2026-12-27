@@ -1,7 +1,7 @@
 <h1 align="center">Undavell Water Studio</h1>
 
 <p align="center">
-  Design animated water in your browser. Export a playable page or add the water to your Three.js scene.
+  Shape waves, paint currents and light a wake in your browser.<br>Export a playable page or use the water in your own Three.js scene.
 </p>
 
 <p align="center">
@@ -14,7 +14,9 @@
   <a href="https://mtsk-studio.github.io/undavell/"><img src="docs/open-studio.svg" width="264" alt="Open Water Studio" /></a>
 </p>
 
-![Tropical cove in Undavell, with a sailboat above a shallow reef and the editing controls around the water](docs/studio.webp)
+[![Real-world Open Sea in the Studio, with clear daylight on the waves and a workboat](docs/studio.webp)](https://mtsk-studio.github.io/undavell/?scene=ocean&type=natural&weather=clear&hour=13&quality=balanced)
+
+**Try a scene** &nbsp; [Open Sea in daylight](https://mtsk-studio.github.io/undavell/?scene=ocean&type=natural&weather=clear&hour=13&quality=balanced) · [Cinematic storm](https://mtsk-studio.github.io/undavell/?scene=ocean&type=cinematic&weather=storm&hour=14&quality=balanced) · [Painted bioluminescence](https://mtsk-studio.github.io/undavell/?scene=cove&type=cinematic&weather=clear&hour=22&glow=bay&panel=Effects&quality=balanced)
 
 ## Create your first water scene
 
@@ -22,11 +24,20 @@
 2. **Shape the water.** Open **Customize** to adjust waves, reflections and foam. Paint shallow channels, draw currents or animate the light.
 3. **Export your work.** Save playable HTML, keep your settings as JSON or copy the code for your project.
 
-Click the scene name, water type or weather in the preview to change just that choice. **Water library** takes you through all three again.
+Click the scene name, water type or weather to change just that choice. **Water library** takes you through all three again.
+
+For a guided project, [paint a glowing bay](docs/WORKSHOP.md#make-a-glowing-bay). The wake lights up when the boat crosses the region you paint.
 
 ## Use Undavell in your project
 
-Studio runs in a WebGL 2 browser without installation. For a website, [add water to a canvas](INTEGRATION.md#add-water-to-a-page). For a game or 3D app, [connect your Three.js scene](INTEGRATION.md#add-water-to-threejs) and use its camera and lighting.
+Water Studio runs in a WebGL 2 browser. The canvas player has no runtime dependencies. The Three.js adapter uses your existing renderer, camera and lights.
+
+| Start with | Use |
+| --- | --- |
+| A website or landing page | [Add water to a canvas](INTEGRATION.md#add-water-to-a-page) |
+| A game or existing 3D world | [Connect Three.js](INTEGRATION.md#add-water-to-threejs) and [attach a boat](BOAT.md) |
+| An offline project | [Download the Web ZIP](https://github.com/mtsk-studio/undavell/releases/download/v0.9.0-alpha.2/Undavell-Web-0.9.0-alpha.2.zip) and open `Undavell.html` |
+| A project that needs a fixed version | [Install the 0.9.0-alpha.2 preview](INTEGRATION.md#install-a-fixed-preview) · [Release notes](CHANGELOG.md) |
 
 <details>
 <summary><strong>Try a live ocean with the hosted module</strong></summary>
@@ -36,9 +47,11 @@ Save this as an HTML file and serve it over HTTP or HTTPS. Drag to look around a
 ```html
 <canvas id="sea" style="width:100%;height:65vh;display:block"></canvas>
 <script type="module">
-  import { water, recipe } from 'https://mtsk-studio.github.io/undavell/undavell-water.js'
+  import { water, recipe, oceanLooks } from 'https://mtsk-studio.github.io/undavell/undavell-water.js'
 
-  const ocean = recipe('ocean', 'game', 'day', { boat: false, land: false })
+  const ocean = recipe('ocean', 'natural', 'day', {
+    ...oceanLooks.windsea, hour: 13, boat: false, land: false
+  })
   water(document.querySelector('#sea'), ocean).controls()
 </script>
 ```
@@ -47,14 +60,16 @@ The hosted module follows the live Studio. To keep a fixed version, [install a G
 
 </details>
 
-For more control, see the [authoring guide](docs/AUTHORING.md), [boat physics guide](BOAT.md) and [Real-world scenery credits](docs/SCENERY.md). If you're using a coding assistant, give it [the integration notes](llms.txt) and your exported JSON.
+See the [authoring guide](docs/AUTHORING.md), [example settings](examples/workshop.mjs) and [scenery guide](docs/SCENERY.md). For a coding assistant, share [the integration notes](llms.txt) and your exported JSON.
 
 ## License and contributions
 
-Undavell uses the [Undavell Community License](LICENSE). Noncommercial use requires no public credit. For commercial projects, include the following credits in your project and documentation.
+Undavell uses the [Undavell Community License](LICENSE). Noncommercial use of the Undavell code requires no public credit. For commercial projects, include a readable credit in your project or its documentation.
 
-> Water created with the open-source Undavell Water Studio by MTSK Studio — https://github.com/mtsk-studio/undavell
+> Water created with Undavell by MTSK Studio - https://github.com/mtsk-studio/undavell
 
 Keep the license and notices when sharing the code. Selling the Studio or a derivative water editor is not allowed.
+
+**[Asset credits and licenses](credits.txt)** lists artists, field recordings, sources, licenses and modifications. Artwork keeps its own license. If your build includes CC BY 4.0 artwork, keep its attribution even in a free project. The water-only module omits these assets.
 
 [Contribute to Undavell](CONTRIBUTION.md) or [report an issue](https://github.com/mtsk-studio/undavell/issues).

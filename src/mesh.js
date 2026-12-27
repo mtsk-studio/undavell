@@ -17,6 +17,7 @@ export function flatGrid(size,x,z,segments){
 
 function meshFile(settings,options,placement){
   const cfg=resolve(settings)
+  if(cfg.flume)throw RangeError('Use a volume bake for simulated depths. GLB exports the procedural ocean only.')
   if(cfg.scene!=='ocean'||cfg.area==='tank'){
     throw new RangeError('Select Open Sea and a non-tank water shape')
   }
@@ -139,13 +140,13 @@ function meshFile(settings,options,placement){
 
 // Separate X and Z phases so even an animated patch needs only two rows
 // of sine and cosine evaluations per wave, instead of a pair per vertex.
-export function gridSampler({waves,phase,drift,crestShape,fft},segments,step,left,near,relative=false){
+export function gridSampler({waves,phase,drift,crestShape,peaks,pinch,packetRms,fft},segments,step,left,near,relative=false){
   const width=segments+1,stride=phase.length
   const columns=new Float64Array(width*stride),row=new Float64Array(stride)
   const harmonic=new Float64Array(waves.length/4)
   for(let i=0;i<waves.length;i+=4){
     const k=waves[i+2]
-    harmonic[i/4]=drift?Math.min(.14,crestShape*k*waves[i+3]):crestShape
+    harmonic[i/4]=peaks?.[i/4]?peaks[i/4]-1:drift?Math.min(.14,crestShape*k*waves[i+3]):crestShape
     for(let col=0;col<width;col++){
       const p=col*stride+i/2,angle=k*waves[i]*(left+col*step)
       columns[p]=Math.sin(angle)
@@ -175,12 +176,25 @@ export function gridSampler({waves,phase,drift,crestShape,fft},segments,step,lef
           z+=drift*c*b
           y+=h*(s+q*(2*s*s-1))
           // Derivatives of displaced X,Y,Z with respect to the grid axes.
-          const stretch=drift*k*h*s,slope=k*c*(1+4*q*s)
+          const stretch=drift*k*h*s
+          let slope=k*c*(1+4*q*s)
+          if(pinch&&i<60){
+            const radius=Math.sqrt(1.0009-s)
+            y+=h*pinch*(.90147891-radius-.59869553*s)
+            slope+=k*c*pinch*(.5/radius-.59869553)
+          }
           xx-=stretch*a*a
           xz-=stretch*a*b
           zz-=stretch*b*b
           yx+=slope*a
           yz+=slope*b
+        }
+        if(pinch&&packetRms>0){
+          const radius=Math.sqrt(y*y+.0625*packetRms**2)
+          const gain=.55*pinch,slope=1+gain*y/radius
+          y+=gain*(radius-.864*packetRms)
+          yx*=slope
+          yz*=slope
         }
         let zx=xz
         if(fft){

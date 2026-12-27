@@ -1,3 +1,5 @@
+import {readBasin} from './flume.js'
+import {readLight} from './bloom.js'
 import {readTrails} from './trails.js'
 // A snapshot of the procedural clocks. Keep GPU buffers, scene objects and
 // DOM state out of the snapshot so it can be stored as ordinary JSON.
@@ -38,6 +40,8 @@ export function validatePlayback(data){
     sky[k]=weather[k]
   }
   return {time,clock,sequenceTime,sequencePlaying,weather:sky,
+    ...(data.basin===undefined?{}:{basin:readBasin(data.basin)}),
+    ...(data.light===undefined?{}:{light:readLight(data.light)}),
     ...(data.trails===undefined?{}:{trails:readTrails(data.trails)}),
     route:{travelled:route.travelled,dx:route.dx,dz:route.dz}}
 }

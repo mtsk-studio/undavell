@@ -24,6 +24,7 @@ Open the local URL printed in the terminal. Restart after editing to rebuild the
 1. Describe the change and how to reproduce the original problem. A small settings JSON or Studio link helps.
 2. Test the affected controls, export and reload. For visual changes, compare at the same time, camera and quality. Include a screenshot or short clip in the pull request.
 3. For performance work, give the device, browser, viewport, quality and measured frame times. Try Balanced and a higher quality.
-4. Send source and relevant docs. Leave generated output, private projects, reference footage, local experiments and dependencies out of the commit.
+4. For any new third-party asset, verify the right to redistribute it in both the repository and exported projects. Add its title, creator, original URL, download link, license, modifications and scene usage to [credits.txt](credits.txt). Retain required notices in the exported files.
+5. Send source and relevant docs. Leave generated output, private projects, reference footage, local experiments and dependencies out of the commit.
 
 Write original implementation code. Do not paste code or include assets you have no right to contribute. By submitting a contribution you agree to the [Undavell Community License](LICENSE), including its contribution terms. Keep existing authorship and attribution notices intact.

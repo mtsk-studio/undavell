@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="/studio/layout.css">
 <link rel="stylesheet" href="/studio/ramp.css">
 <link rel="stylesheet" href="/studio/section.css">
+<link rel="stylesheet" href="/studio/effects.css">
 </head>
 <body>
 <canvas id="ocean" tabindex="0" aria-label="Interactive sea. Drag or use arrow keys to look around, scroll to zoom, click the water to make ripples. Press Space to pause."></canvas>
@@ -106,6 +107,7 @@
 <button data-view="detail">Surface detail</button>
 <button data-view="crosswind" hidden>Across the swells</button>
 <button data-view="alongside" hidden>Alongside the boat</button>
+<button data-view="wake" hidden>Wake from above</button>
 <button data-view="shore" hidden>Shoreline</button>
 <button data-view="sun">Facing the sun</button>
 <button data-view="drone">Drone view</button>
@@ -262,6 +264,7 @@
 <pre tabindex="0"></pre>
 <div class="row"><button id="downloadConfig"><svg><use href="#download"/></svg>Save JSON</button>
 <button class="pill light" id="copyCode"><svg><use href="#copy"/></svg>Copy code</button></div>
+<p id="artworkNotice" hidden>Sharing the full module or playable HTML? Keep the CC BY 4.0 artwork credits, even for free projects. <a href="/credits.txt" download="credits.txt">Save credits.txt</a></p>
 <div class="credit"><a href="https://github.com/mtsk-studio/undavell/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Commercial projects require credit</a><button id="copyCredit" type="button">Copy credit</button></div>
 <div id="saveLinks" class="row"><button id="downloadJS">Save undavell.js</button><button id="downloadHTML">Save playable HTML</button></div>
 </div></dialog>

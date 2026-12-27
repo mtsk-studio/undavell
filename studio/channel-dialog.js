@@ -1,4 +1,4 @@
-import {channelPath,waterChannel} from '../src/channel.js'
+import {channelPath,waterChannel,joinChannel} from '../src/channel.js'
 import {channelTemplate,resizeChannel,insertKnot,pathHistory} from './channel-tools.js'
 import {channelDiagram} from './channel-view.js'
 
@@ -136,6 +136,15 @@ export function channelEditor(sea,{make,save,apply}){
     quality.value=n
   })
   make('small',box,'Resizing scales the points with the map. Resolution follows the longer edge. A depth of zero cuts out the water. Your project supplies any dry ground.')
+  const join=button(box,'Join existing river',()=>{
+    joining=!joining
+    join.setAttribute('aria-pressed',String(joining))
+    join.textContent=joining?'Joining · cancel join':'Join existing river'
+    last=null
+    describe();schedule()
+  },'Keep deeper water from both channels. Existing currents stay active.')
+  let joining=false
+  const resolveCourse=path=>joining?joinChannel(path,sea.settings):waterChannel(path)
   const tools=block(side,'course-files')
   const preset=select(tools,'Channel templates',{'':'New path…',bend:'River bend',mouth:'Estuary',stream:'Stream'},kind=>{
     if(kind)commit(()=>channelTemplate(sea.settings,kind,value().bounds),null,0)
@@ -165,9 +174,9 @@ export function channelEditor(sea,{make,save,apply}){
   button(actions,'Cancel',()=>root.close())
   const accept=button(actions,'Apply channel',()=>{
     try{
-      const patch=waterChannel(value())
+      const patch=resolveCourse(value())
       apply(patch)
-      remember(value())
+      if(!joining)remember(value())
       root.close()
     }catch(e){message(e.message)}
   })
@@ -188,7 +197,7 @@ export function channelEditor(sea,{make,save,apply}){
     if(sea.settings.depthPaint)changes.push('depth map')
     const hint=changes.length?'Replaces the current '+changes.join(' and ')+'. Undo is available.':
       'Drag a point or its gold width handle. Double-click a line to insert a point.'
-    notice.textContent=hint
+    notice.textContent=joining?'Join keeps the deeper bed at every point. Save the branch path separately to edit again.':hint
     notice.classList.remove('course-error')
   }
   function schedule(){
@@ -200,7 +209,7 @@ export function channelEditor(sea,{make,save,apply}){
     const path=value()
     try{
       if(path!==last){
-        patch=waterChannel(path)
+        patch=resolveCourse(path)
         last=path
       }
       const {width,height}=patch.depthPaint
@@ -302,6 +311,7 @@ export function channelEditor(sea,{make,save,apply}){
   function open(mode){
     if(root.open||history||sea.settings.area==='tank')return
     const s=sea.settings
+    joining=false;join.hidden=!s.depthPaint;join.setAttribute("aria-pressed","false");join.textContent="Join existing river"
     try{history=pathHistory(recipes.get(s.depthPaint)||channelTemplate(s))}
     catch{history=pathHistory(channelTemplate({...s,depthPaint:null,area:'infinite'}))}
     resume=sea.playing

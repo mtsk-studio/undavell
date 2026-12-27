@@ -1,4 +1,35 @@
-// Studio-only monitoring. No sound files, startup audio, or exported dependencies.
+// Studio monitoring with locally packaged CC0 recordings. Muted on startup.
+const clamp=x=>Math.max(0,Math.min(1,x))
+
+// The open tank has its own quiet interior. Outdoor weather follows the
+// interpolated state so a manual slider and a moving front sound alike.
+export function soundscape(cfg){
+  const scene=cfg.area==='tank'?'tank':cfg.scene
+  const ocean=scene==='ocean',beach=scene==='cove',forest=scene==='swamp'
+  const oasis=scene==='oasis',falls=scene==='falls',tank=scene==='tank'
+  const wind=tank?0:clamp(cfg.storm*cfg.windResponse)
+  const rain=tank?0:clamp(cfg.rain)
+  const overcast=tank?0:clamp((cfg.clouds-.42)*2.2)
+  const shelter=forest?.44:oasis?.61:falls?.57:beach?.79:tank?0:1
+  const leaf=forest?1:oasis?.72:beach?.19:falls?.35:0
+  const roll=ocean?141:beach?337:forest?191:oasis?493:falls?218:102
+  const patter=forest?1320:oasis?2410:beach?3100:falls?1810:2550
+  return {scene,ocean,beach,forest,oasis,falls,tank,wind,rain,overcast,shelter,leaf,roll,patter}
+}
+
+// Motion in the immediate listening area. Use two different portions of
+// a wave so a flat crest at maximum height still has a breaking shoulder.
+export function localWater(sea,cfg,eye){
+  const [x,,z]=eye
+  const step=Math.max(.42,1.95*cfg.scale)
+  const angle=cfg.wind*Math.PI/180
+  const a=sea.sample(x,z),b=sea.sample(x+step*Math.sin(angle),z+step*Math.cos(angle))
+  const crest=clamp(.32+.43*(a.height+.58*b.height)/Math.max(.045,cfg.height))
+  const slope=clamp(2.1*Math.sqrt(Math.max(0,1-a.normal[1]*a.normal[1]))+.38*Math.abs(a.height-b.height)/step)
+  const level=clamp(cfg.height*6)
+  return {roll:level*(.12+.73*crest+.15*slope),breakup:level*crest*slope}
+}
+
 export function studioAudio(sea,button){
   const Context=window.AudioContext||window.webkitAudioContext
   if(!Context){button.hidden=true;return}
@@ -10,120 +41,145 @@ export function studioAudio(sea,button){
     button.setAttribute('aria-pressed',String(enabled))
   }
   function engine(ctx){
-    // A single short stereo random field, read at unrelated rates through
-    // independent resonances. Slow gain envelopes supply the wave rhythm.
-    const noise=ctx.createBuffer(2,Math.ceil(3.17*ctx.sampleRate),ctx.sampleRate)
-    for(let i=0;i<2;i++){
-      const data=noise.getChannelData(i)
-      for(let k=0;k<data.length;k++)data[k]=2*Math.random()-1
-    }
+    // The optional bank is loaded on the first user gesture. Keep decoded
+    // clips only while audible or fading, including during scene changes.
+    const bank=import('./recordings.js')
     const low=ctx.createBiquadFilter(),out=ctx.createGain()
     low.type='lowpass'
     low.Q.value=-3
     low.connect(out).connect(ctx.destination)
     out.gain.value=0
     master=out.gain
-    const layer=(type,hz,rate,q=.73)=>{
-      const stream=ctx.createBufferSource(),eq=ctx.createBiquadFilter(),gain=ctx.createGain()
-      stream.buffer=noise
-      stream.playbackRate.value=rate
-      stream.loop=true
-      eq.type=type
-      eq.frequency.value=hz
-      eq.Q.value=q
-      gain.gain.value=0
-      stream.connect(eq).connect(gain).connect(low)
-      stream.start(0,Math.random()*3)
-      return (value,freq=hz,tau=.32)=>{
-        gain.gain.setTargetAtTime(value,ctx.currentTime,tau)
-        eq.frequency.setTargetAtTime(freq,ctx.currentTime,.24)
+    const live=new Map()
+    const decode=async name=>{
+      const {fieldRecordings}=await bank
+      const raw=atob(fieldRecordings[name]),bytes=new Uint8Array(raw.length)
+      for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i)
+      return ctx.decodeAudioData(bytes.buffer)
+    }
+    const failed=error=>{
+      if(ctx!==context)return
+      mute()
+      clearTimeout(stopTimer)
+      ctx.close().catch(()=>{})
+      context=master=update=null
+      button.title='Recording unavailable. Click to retry.'
+      console.warn('Could not play scene recording',error)
+    }
+    bank.catch(failed)
+    function layer(name,amount){
+      const gain=Math.max(0,amount)
+      let channel=live.get(name)
+      if(!channel){
+        if(gain<.003)return
+        const bus=ctx.createGain()
+        bus.gain.value=0
+        bus.connect(low)
+        channel={bus,amount:gain,quiet:0}
+        live.set(name,channel)
+        decode(name).then(buffer=>{
+          if(ctx!==context||live.get(name)!==channel)return
+          const node=ctx.createBufferSource()
+          node.buffer=buffer
+          node.loop=true
+          node.connect(bus)
+          node.start(0,ctx.currentTime%buffer.duration)
+          channel.node=node
+          bus.gain.setTargetAtTime(channel.amount,ctx.currentTime,.23)
+        }).catch(failed)
+      }
+      if(gain<.003){
+        if(!channel.quiet)channel.quiet=ctx.currentTime
+        else if(ctx.currentTime-channel.quiet>1.8){
+          channel.node?.stop()
+          channel.bus.disconnect()
+          live.delete(name)
+          return
+        }
+      }else channel.quiet=0
+      if(channel.amount!==gain){
+        channel.amount=gain
+        channel.bus.gain.setTargetAtTime(gain,ctx.currentTime,name==='bow'?.085:.26)
       }
     }
-    const seaBed=layer('lowpass',430,.68),surf=layer('bandpass',910,.89)
-    const air=layer('bandpass',305,.56,1.8),spray=layer('bandpass',3850,1.07)
-    const depths=layer('lowpass',132,.42),thunder=layer('lowpass',98,.36)
-    const sheet=layer('bandpass',1640,.81,.58)
-    const clamp=x=>Math.max(0,Math.min(1,x))
-    // A rising droplet, a frog's falling double chirp, or a bubble.
-    function chirp(start,end,level,length,delay=0){
-      const oscillator=ctx.createOscillator(),env=ctx.createGain()
-      const at=ctx.currentTime+delay
-      oscillator.frequency.setValueAtTime(start,at)
-      oscillator.frequency.exponentialRampToValueAtTime(end,at+length)
-      env.gain.setValueAtTime(0,at)
-      env.gain.linearRampToValueAtTime(level,at+.008)
-      env.gain.exponentialRampToValueAtTime(.00001,at+length)
-      oscillator.connect(env).connect(low)
-      oscillator.start(at)
-      oscillator.stop(at+length+.01)
+    let lastTime=-1,lastScene='',strikeSlot=-1,clap=null,generation=0
+    function silenceClap(){
+      generation++
+      if(clap){clap.stop();clap=null}
     }
-    let lastTime=-1,next=0,previousScene=''
-    const beachWash=layer('bandpass',1580,.71),breeze=layer('bandpass',920,.82,2.4)
     function mix(){
       const cfg=sea.conditions,t=sea.time
       const active=enabled&&!document.hidden&&sea.playing&&cfg.speed>0&&sea.environmentEnabled&&
         !document.querySelector('#gallery[open]')&&(cfg.area==='tank'||cfg.mode!=='plain')
       if(!active){
+        silenceClap()
+        lastTime=-1
         out.gain.setTargetAtTime(0,ctx.currentTime,.032)
         return
       }
-      const tank=cfg.area==='tank',ocean=cfg.scene==='ocean',beach=cfg.scene==='cove'
-      const marsh=cfg.scene==='swamp',falls=cfg.scene==='falls'
-      const view=sea.view,wet=tank?0:clamp(.45-view.altitude*1.5)
-      const wind=tank?0:cfg.storm,rain=tank?0:cfg.rain
-      const gust=.62+.27*Math.sin(t*.76)+.11*Math.cos(t*1.91)
-      const scene=tank?'tank':cfg.scene
-      if(scene!==previousScene){previousScene=scene;next=t+.28}
-      const palm=scene==='oasis'
-      // A beach's receding wash, wind through fronds, the weight of the
-      // plunge and the aquarium pump follow different acoustic envelopes.
-      const breaker=Math.pow(.5+.5*Math.cos(.91*t+.39*Math.sin(t*.47)),3)
-      beachWash(beach?.154*breaker*(1.+wind):falls?.062*Math.min(1.4,cfg.flow):0,980+1210*breaker)
-      breeze(palm?.031*gust:marsh?.017*gust:tank?.018:0,tank?128:657+413*gust)
-      const wave=.52+.29*Math.sin(t*1.34)+.19*Math.sin(t*2.03+.46)
-      const away=tank?1:1/Math.sqrt(1+.018*Math.max(0,view.altitude-4))
-      const shore=tank?.072:ocean?.53:beach?.67:marsh?.17:falls?.29:.21
-      const wash=shore*(.37+1.4*cfg.height+.49*wind)
-      const plunge=falls&&!tank?Math.min(1.3,cfg.flow*Math.sqrt(cfg.fallsHeight/11))/
-        (1+.031*Math.hypot(view.x,view.z-21)):0
-      seaBed((.32+wave*.29)*wash+.33*plunge,256+142*wave+121*wind)
-      surf(wash*(.046+.21*wave*wave)+.052*plunge,647+742*wave)
-      sheet(.24*plunge*(.92+.08*gust)+.022*rain+.033*Number(tank))
-      air((.013+.26*wind*gust)*(marsh?1.25:1),182+gust*(wind*374+114))
-      spray(.119*rain+.041*wash*wave+.031*plunge,3200+975*gust)
-      depths(.51*wet+.095*Number(tank),129+26*wave)
-      low.frequency.setTargetAtTime(13900*Math.pow(.036,wet),ctx.currentTime,.094)
-      // Echoes trail the existing 10.87-second visual storm clock. Both
-      // strokes use absolute time, so a paused preview never queues a clap.
+      const {scene,tank,ocean,beach,forest,oasis,falls,wind,rain,overcast,shelter}=soundscape(cfg)
+      const eye=sea.cameraBasis.eye
+      const altitude=Math.max(0,eye[1])
+      const water=tank?{roll:0,breakup:0}:localWater(sea,cfg,eye)
+      const wet=tank?0:clamp(.46-eye[1]*1.55)
+      const distance=1/Math.sqrt(1+altitude*.046)
+      const air=(1-.88*wet)*distance, fair=1-.58*wind-.25*rain
+      const night=clamp((2-cfg.sun)/8)
+      const hull=ocean?sea.vessel:null
+      const near=hull?1/Math.sqrt(1+.003*(Math.max(0,Math.hypot(eye[0]-hull.x,eye[2]-hull.z)-13)**2)):0
+      const thrust=near*clamp((hull?.speed||0)/8)
+      const level=.72+.3*water.roll+.32*water.breakup
+      const current=falls?Math.min(1.4,Math.sqrt(Math.max(0,cfg.flow)))/(1+.029*Math.hypot(eye[0],eye[2]-19)):0
+      // Each track is an actual recording. Crossfade live gain instead
+      // of restarting the sound when a slider or the weather changes.
+      layer('waves',ocean?air*level*(.15+.29*wind+.16*water.breakup):0)
+      layer('bow',air*thrust*(.58+.63*water.breakup+.24*wind))
+      layer('beach',beach?air*level*(.42+.16*wind):0)
+      layer('rocks',air*(.31*current+(beach?.28*wind:0)))
+      layer('lap',air*level*(oasis?.54:beach?.27:forest?.18:near*.39))
+      layer('desert',oasis?air*(.49+.26*wind):0)
+      layer('marsh',forest?air*fair*(.37+.32*night):0)
+      layer('birds',air*fair*(1-night)*(forest?.27:beach?.15:oasis?.065:0))
+      layer('falls',air*.72*current)
+      layer('tank',tank?.25+.16*clamp(cfg.bubbles):0)
+      layer('dive',wet*1.15)
+      layer('wind',air*shelter*(.51*wind+.12*overcast+(ocean?.085:0)))
+      layer('rain',air*rain*(.62-.18*wind))
+      layer('squall',air*rain*clamp((wind-.68)/.32)*.59)
+      low.frequency.setTargetAtTime(15800*Math.pow(.076,wet),ctx.currentTime,.096)
+      // Match the storm clock in stormPulse. Delay the onset of the
+      // actual recorded strike and cancel pending claps on a seek.
       const slot=Math.floor(t/10.87)
-      const age=t-slot*10.87-5.1-Math.sin(12.89*slot)*1.53-Math.sin(3.37*slot)*.88-.81
-      const flash=cfg.flash?cfg.lightning*clamp((wind-.62)/.28):0
-      const echo=age<0?0:Math.exp(-age*1.14)*(.81+.17*Math.sin(13*age)+.11*Math.sin(21*age))
-      thunder(Math.min(1.54,1.37*flash*echo),102+139*echo,.071)
-      if(t<lastTime||t-lastTime>1)next=t+.3
-      if(t>=next){
-        const n=Math.random()
-        if(wet>.4||tank){
-          const f=215+370*n
-          if(wet>.4||cfg.bubbles>0)chirp(f,f*1.92,.023,.12)
-          next=t+.33+n*1.17
-        }else if(marsh&&wind<.59&&rain<.5){
-          const f=466+n*158
-          chirp(f,f*.63,.018,.22)
-          chirp(f*1.08,f*.64,.014,.16,.18)
-          next=t+2.7+n*5
-        }else{
-          if((!ocean&&!beach)||rain>.05)chirp(700+n*470,1780+n*820,.005,.068)
-          next=t+.18+n*(rain>.0?.27:1.74)
-        }
+      const hit=slot*10.87+5.1+1.53*Math.sin(12.89*slot)+.88*Math.sin(3.37*slot)
+      const onset=hit+.65+.38*shelter+.28*Math.sin(4.71*slot+.69)
+      const flash=!tank&&cfg.flash&&cfg.storm>.62&&cfg.lightning>0
+      if(!flash||scene!==lastScene||t<lastTime||t-lastTime>1.5){
+        if(clap||flash||strikeSlot>=0)silenceClap()
+        strikeSlot=-1
+      }else if(lastTime<onset&&t>=onset&&strikeSlot!==slot){
+        strikeSlot=slot
+        silenceClap()
+        const token=generation
+        decode(slot%2?'echo':'strike').then(buffer=>{
+          if(token!==generation||!enabled||ctx!==context||!sea.playing||!sea.conditions.flash)return
+          const src=ctx.createBufferSource(),bus=ctx.createGain()
+          src.buffer=buffer
+          bus.gain.value=.95*clamp(cfg.lightning)*clamp((cfg.storm-.62)/.28)
+          src.connect(bus).connect(low)
+          src.onended=()=>{bus.disconnect();if(clap===src)clap=null}
+          clap=src
+          src.start(0,.37)
+        }).catch(failed)
       }
       lastTime=t
-      out.gain.setTargetAtTime(clamp(Number(button.dataset.gain??54)/100)*away,ctx.currentTime,.11)
+      lastScene=scene
+      out.gain.setTargetAtTime(clamp(Number(button.dataset.gain??54)/100),ctx.currentTime,.08)
     }
     return mix
   }
   function mute(){
     enabled=false
+    update?.()
     clearInterval(timer)
     if(master)master.setTargetAtTime(0,context.currentTime,.015)
     clearTimeout(stopTimer)

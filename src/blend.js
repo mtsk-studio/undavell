@@ -23,16 +23,19 @@ const finish=new Set([...materialKeys,'deep','shoal','glow','emission','waterTin
   'transmission','tankRefraction','tankFade','surfaceSeal','bubbles','bubbleSize','marbling','contactFoam','splashSize','splashPigment','bankCover',
   'gameStyle','gameTint','gameLines','gameScale','gameFinish','gameCells','gameFacets','gamePixel','gameSparkle','gameFoam','gameDepth',
   'breakBias','foamScale','foamEdge','foamCover','ink','steps','inkWeight','brushScale','brushFlow','paintBreaks','skyBands','cloudInk',
-  'filmGrade','roughness','waterContrast','waterChroma','facetResponse','microDetail','grainScale','gustScale','crossRipples','windGrain','rippleCoupling','rippleFilter','distantWaves','slopeMask','glintBreakup','crestLight','crestTint','crestMix','exposure','clarity',
-  'shaftSpread','causticFocus','bedGrain','shaftTint','floorTint','overheadGain','diveFalloff','causticScale','causticSpeed','caustics','shafts','visibility','particles','particleSize'])
+  'filmGrade','roughness','waterContrast','waterChroma','facetResponse','microDetail','grainScale','gustScale','crossRipples','windGrain','rippleCoupling','rippleFilter','distantWaves','slopeMask','glintBreakup','glintScatter','crestLight','crestTint','crestMix','exposure','clarity',
+  'bubblePlume','diveLamp','shaftSpread','causticFocus','bedGrain','shaftTint','floorTint','overheadGain','diveFalloff','causticScale','causticSpeed','caustics','shafts','visibility','particles','particleSize'])
 const motion=new Set(['height','chop','ripples','scale','current','wind','swellTurn','currentTurn','foam','foamLife','foamCarry','foamTransport','hullInertia','hullContact','speed','impact',
   'bubbleSpeed','splashCrown','splashCohesion',
-  'swellBalance','swellPeriod','waveGroups','fftVariation','orbitalChop','swellMix','shortWaves','crossSwell','windPeak','peakShape','fftEnergy','fftSpread','oceanBand','rollerBand',
+  'windAlignment','kelvinWake','wakeGlow','bandGain','swellBalance','swellPeriod','waveGroups','crestFocus','calmCrests','ridgeDetail','calmHeight','fftVariation','orbitalChop','swellMix','shortWaves','crossSwell','windPeak','peakShape','fftEnergy','fftSpread','oceanBand','rollerBand',
   'windBandGain','chopBand','rippleBand','gustiness','rippleDispersion','rippleSpeed','crestSpray','wakeSplit','wakeFoam','sprayAmount','wakeStrength',
   'wakeTrail','wakeDuration','wakeSpread','wakeDrift'])
 const lighting=new Set(['sunColor','skyTop','sunPeak','intensity','skylight','sunSize','sunSpread','bearing','halo','stars',
-  'nightLift','bloom','cloudDepth','cloudTower','cloudScale','cloudSpeed','cloudShadow','cloudHeight','glintSize','glintExposure',
+  'nightLift','bloom','lensBloom','cloudDepth','cloudTower','cloudScale','cloudSpeed','cloudShadow','cloudHeight','glintSize','glintExposure',
   'stormLift','stormWindow','stormTint','mist','mistHeight','mistDrift','rainStreaks','rainSize','rainImpact','lightning','stormSwell','windResponse'])
+// Blend continuous optical controls without changing emitter bindings,
+// trigger switches, mask geometry or the simulation clock.
+for(const key of ['bioGain','bioFade','bioFloor','bioAttack','bioSensitivity','bioDrift','bioNoise','bioDensity','bioScale','bioProp','bioHull','bioArms','bioEdge','bioBubbles','bioDepth','bioHalo','bioLimit','bioWidth','bioCurve','bioSteps','bioPixel','bioSoft','bioTempo','bioColor','bioTail'])finish.add(key)
 const scopes={finish,motion,lighting,all:new Set([...finish,...motion,...lighting])}
 function hue(a,b,t){
   let hex='#'

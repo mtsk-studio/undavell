@@ -35,6 +35,43 @@ export function imageDepth({width,height,data},bounds,meters,invert=false){
   return {bounds:[...bounds],width,height,data:depths}
 }
 
+// Check the encoded dimensions before asking the browser to allocate a
+// decoded image. A compressed byte limit alone cannot bound that allocation.
+export function checkDepthImage(bytes){
+  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
+  const n=bytes.length
+  const size=(w,h)=>{
+    if(!w||!h||w>16384||h>16384||w*h>33554432)
+      throw RangeError('Choose a depth image up to 32 megapixels and 16384 pixels per side.')
+    return {width:w,height:h}
+  }
+  if(n>=33&&v.getUint32(0)===0x89504e47&&v.getUint32(4)===0x0d0a1a0a&&
+    v.getUint32(8)===13&&v.getUint32(12)===0x49484452)return size(v.getUint32(16),v.getUint32(20))
+  if(n>=25&&v.getUint32(0)===0x52494646&&v.getUint32(8)===0x57454250){
+    const tag=v.getUint32(12)
+    if(n>=30&&tag===0x56503858)return size(1+(v.getUint32(24,true)&0xffffff),1+(v.getUint32(26,true)>>>8))
+    if(tag===0x5650384c&&bytes[20]===47){
+      const packed=v.getUint32(21,true)
+      return size(1+(packed&16383),1+((packed>>>14)&16383))
+    }
+    if(n>=30&&tag===0x56503820&&bytes[23]===157&&bytes[24]===1&&bytes[25]===42)
+      return size(v.getUint16(26,true)&16383,v.getUint16(28,true)&16383)
+  }
+  if(n>4&&v.getUint16(0)===0xffd8){
+    let i=2
+    while(i+4<n&&bytes[i]===255){
+      while(bytes[i]===255)i++
+      if(i+3>n)break
+      const marker=bytes[i++],length=v.getUint16(i)
+      if(length<2||i+length>n||marker===0xda||marker===0xd9)break
+      if(length>=8&&[0xc0,0xc1,0xc2].includes(marker))
+        return size(v.getUint16(i+5),v.getUint16(i+3))
+      i+=length
+    }
+  }
+  throw TypeError('Choose a valid PNG, WebP or JPEG depth image.')
+}
+
 export function depthFiles(root,{current,commit,add,button}){
   const group=add('details',root)
   const title=add('summary',group,'Map files & resolution')
@@ -107,6 +144,8 @@ export function depthFiles(root,{current,commit,add,button}){
         if(!/\.(png|webp|jpe?g)$/i.test(selected.name))throw Error('Use a JSON, PNG, JPEG or WebP file.')
         const d=maximum()
         if(!d)return
+        const bytes=new Uint8Array(await selected.arrayBuffer())
+        checkDepthImage(bytes)
         const bitmap=await createImageBitmap(selected)
         try{
           const canvas=document.createElement('canvas')

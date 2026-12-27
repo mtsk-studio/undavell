@@ -83,8 +83,8 @@ export function sectionMenu(selector,buttons){
   if(selector.dataset.layout===table)return
   selector.replaceChildren()
   for(const [label,items] of [
-    ['Water',['Surface','Material','Finish','Motion']],
-    ['Depth and flow',['Shore','Paint','Zones','Dive']],
+    ['Water',['Surface','Material','Finish','Effects','Motion','Layers']],
+    ['Depth and flow',['Shore','Paint','Zones','Flow','Dive']],
     ['Scene',['Sky','Weather','Boat','Physics']],
     ['Studio',['Mix','Timeline','Pins','Project']]
   ]){

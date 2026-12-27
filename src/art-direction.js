@@ -46,7 +46,7 @@ const sceneMotion={
   ocean:{swellMix:1,fftVariation:.96,height:.31,wind:32,scale:1,chop:.81,shortWaves:1.07,crossSwell:1,
     swellBalance:1.31,stormSwell:.82,bedDepth:42},
   cove:{windResponse:.68,basinRelief:.97,bedDepth:9,shoreRange:2.7,shoreDamping:.81,height:.155,scale:1.02,
-    wind:32,waveSeed:37,crossSwell:1.31,chop:.68,fftEnergy:.86},
+    wind:32,windAlignment:.49,waveSeed:37,crossSwell:1.31,chop:.68,fftEnergy:.86},
   falls:{windResponse:.56,basinRelief:.97,bedDepth:4.5,shoreRange:1.9,shoreDamping:.91,zoneDrift:.81,flow:1.11,
     height:.075,scale:.57,wind:166,waveSeed:17,crossSwell:1.44,chop:.67,fftEnergy:.61},
   swamp:{windResponse:.42,basinRelief:.96,bedDepth:1.2,shoreRange:.9,shoreDamping:.89,height:.015,scale:.54,
@@ -64,18 +64,18 @@ const naturalScenes={
     crestLight:1.14,glintLimit:1.08,glitter:.67,reflection:.96,roughness:.83,mirrorWarp:.91,bearing:57,
     skyTop:'#366c9e',foam:.34,foamScale:.62,visibility:25,surfaceFilter:.67,absorbRed:.075,absorbGreen:.01,
     absorbBlue:.015,shafts:1.15,shaftSpread:.85,causticFocus:1.46,caustics:.57,causticScale:1.02,bedGrain:.79,
-    plants:.37,rocks:.58,fish:23,particles:.38},
-  falls:{depth:4.5,bed:'stone',deep:'#194548',shoal:'#6ca6a0',waterTint:'#3a7e77',floorTint:'#b9b5a4',
+    plants:.57,rocks:.63,fish:45,particles:.50,bubblePlume:.68,diveLamp:.37},
+  falls:{depth:4.5,bed:'stone',deep:'#194548',shoal:'#6ca6a0',waterTint:'#3a7e77',overheadGain:.94,floorTint:'#b9b5a4',
     shaftTint:'#bbf3f2',microDetail:1.12,windGrain:.87,grainScale:.66,ripples:.59,glintLimit:1.23,
     roughness:1.29,reflection:1.07,mirrorWarp:.84,glitter:.51,foam:.64,foamScale:.43,visibility:7,clarity:2.8,
     absorbRed:.11,absorbGreen:.045,absorbBlue:.04,surfaceFilter:.63,bedGrain:1.38,caustics:.41,
     causticSpeed:1.41,causticScale:.67,plants:.09,rocks:.89,foamTint:'#f9f9f2',fish:3,particles:.87,
     particleDrift:.14},
-  swamp:{depth:1.2,bed:'mud',deep:'#141e1e',shoal:'#735b37',waterTint:'#564d29',floorTint:'#c7a27b',
+  swamp:{depth:1.2,bed:'mud',deep:'#141e1e',shoal:'#735b37',waterTint:'#605b35',diveLamp:.16,floorTint:'#c7a27b',
     shaftTint:'#ffe1a4',microDetail:.79,windGrain:.73,grainScale:.65,ripples:.22,rippleSpeed:.51,reflection:1.4,
     roughness:.74,glintLimit:1.54,glitter:.41,foam:.03,visibility:3.5,clarity:.6,absorbRed:.17,absorbGreen:.23,
-    absorbBlue:.83,shafts:.94,overheadGain:1.12,caustics:.06,surfaceFilter:.76,bedGrain:1.52,causticSpeed:.56,
-    causticScale:1.21,fish:4,plants:.82,rocks:.05,particles:.86,particleSize:.91,particleDrift:.019,bankCover:.68,
+    absorbBlue:.83,shafts:.94,overheadGain:.94,caustics:.06,surfaceFilter:.76,bedGrain:1.52,causticSpeed:.56,
+    causticScale:1.21,fish:4,plants:.82,rocks:.48,particles:.86,particleSize:.91,particleDrift:.019,bankCover:.68,
     mirrorWarp:.71,skyTop:'#507798'},
   oasis:{depth:2.6,bed:'sand',deep:'#093335',shoal:'#62bc95',waterTint:'#286c62',floorTint:'#ffe2b1',
     shaftTint:'#fff3cd',microDetail:.9,windGrain:.74,grainScale:.55,rippleSpeed:.62,ripples:.21,roughness:.75,
@@ -89,7 +89,43 @@ const naturalScenes={
     caustics:.68,causticScale:.7,causticSpeed:.64,causticFocus:1.32,contactFoam:.26,plants:.51,rocks:.38,
     fish:15,shafts:.62}
 }
+// Start with the local floor, visibility, materials and wildlife. The film
+// treatment changes light and surface detail without changing the simulation.
+// Unset keys intentionally retain the optical properties of the Real-world basin.
+const filmScenes={
+  cove:{deep:'#06355c',shoal:'#29c9b3',waterTint:'#0b7489',crestTint:'#6df9db',crestMix:.68,
+    skyTop:'#265d97',sunColor:'#fff4df',bearing:22,cloudDepth:1.19,cloudTower:1.18,lensBloom:.28,
+    clarity:6.85,absorbRed:.106,caustics:.71,shafts:1.4,shaftSpread:.69,shaftTint:'#87f3ee',diveLamp:.52,bubblePlume:.83,foam:.29,
+    roughness:.86,reflection:1.17,ripples:.67,microDetail:1.23,glitter:.88,crestLight:1.58,
+    glintSize:.73,glintBreakup:.83,glintTint:'#ffefcf',glow:'#21dec2',emission:.085},
+  falls:{deep:'#073548',shoal:'#3db9a5',waterTint:'#117976',crestTint:'#9bf8e4',crestMix:.62,
+    skyTop:'#346699',sunColor:'#fff3df',bearing:-28,mist:.76,lensBloom:.26,lightTint:'#f0ffff',
+    clarity:3.6,caustics:.57,shafts:1.32,foam:.55,foamTint:'#e6fffa',foamCover:.93,
+    roughness:.96,reflection:1.18,ripples:.47,microDetail:1.18,glitter:.73,crestLight:1.34,
+    glintSize:.82,glintBreakup:.74,glow:'#50dbce',emission:.06},
+  swamp:{deep:'#182e1c',shoal:'#769345',waterTint:'#54692d',diveLamp:.19,floorTint:'#a9be62',bankCover:.67,
+    skyTop:'#547e91',sunColor:'#ffdfaa',bearing:23,sunPeak:43,mist:.59,motes:.52,lensBloom:.23,
+    clarity:.51,visibility:3.75,surfaceFilter:.82,absorbRed:.34,absorbGreen:.18,absorbBlue:.87,
+    shaftTint:'#fff2c2',shaftSpread:.51,shafts:1.33,overheadGain:1.04,caustics:.042,foam:.015,shadowTint:'#b6dedb',
+    ripples:.19,rippleSpeed:.49,microDetail:1.02,roughness:.73,reflection:1.46,mirrorWarp:.68,
+    glintTint:'#ffcd77',glitter:.61,glintSize:.86,glintBreakup:.68,glow:'#d7ff74',emission:.033},
+  oasis:{deep:'#03434b',shoal:'#36c7aa',waterTint:'#158b79',floorTint:'#ffdc97',
+    skyTop:'#3169a7',sunColor:'#ffe9ca',bearing:-23,cloudDepth:.82,cloudTower:.78,lensBloom:.28,
+    clarity:3.36,caustics:.72,causticFocus:1.5,shafts:.84,visibility:9,foam:.008,
+    ripples:.275,rippleSpeed:.69,microDetail:1.12,roughness:.78,reflection:1.28,mirrorWarp:.79,
+    glintTint:'#ffe1a4',glitter:.78,glintSize:.68,glintBreakup:.84,glow:'#4fdfb7',emission:.044},
+  tank:{deep:'#031c40',shoal:'#5deeee',waterTint:'#1498b4',glow:'#48cdec',emission:.093,
+    skyTop:'#284776',bearing:42,sunPeak:47,floorTint:'#ffedc5',shafts:.84,
+    transmission:.72,surfaceSeal:.43,tankRefraction:.69,caustics:.93,bubbles:.11,
+    reflection:1.31,roughness:.67,ripples:.38,glitter:.75,glintSize:.8,glintBreakup:.61,lensBloom:0}
+}
 export function artDirection(scene,style){
+  if(style==='fantasy'&&filmScenes[scene])return {
+    ...naturalScenes[scene],filmGrade:1,waterChroma:1.1,waterContrast:1.055,
+    sunSpread:1.08,skylight:1.06,cloudShadow:.52,bloom:.29,shadowTint:'#c5e2eb',
+    lightTint:'#fff9ef',glintLimit:.65,shimmer:1.26,glintScatter:.72,
+    rainSize:.75,rainImpact:.78,rainStreaks:.68,lightning:.6,...filmScenes[scene]
+  }
   if(style==='natural')return {...naturalScenes[scene]}
   if(style==='game')return {gameStyle:1,gameFinish:.82,sunPeak:36,...gameScenes[scene]}
   if(style!=='anime')return {}

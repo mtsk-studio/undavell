@@ -178,6 +178,8 @@ dialog::backdrop{background:#06152075;backdrop-filter:blur(6px)}
 select{font:inherit;max-width:60%;color:#fff;background:#163343;border:var(--border);border-radius:8px;padding:6px 10px;cursor:pointer}
 .modeLabel{margin:20px 0 8px}
 #explain{font-size:13px;margin-bottom:10px}
+#artworkNotice{font-size:12px;line-height:1.5;color:#b4cdd4;margin:12px 0 0}
+#artworkNotice a{color:var(--aqua);white-space:nowrap;text-underline-offset:3px}
 #warning{border-radius:12px;background:#ffc77516;padding:16px;color:#ffdf99;margin-top:16px}
 #warning p{font-size:13px;color:#fff3d5}
 #ack{width:100%;color:white}
@@ -371,6 +373,11 @@ body:has(#panel:not([hidden])) #nightNote,body:has(#day:not([hidden])) #nightNot
 #tiles button[aria-pressed=true] span{color:#a1f6e2}
 #tiles button canvas{transition:opacity .16s ease}
 #tiles button:hover canvas{opacity:.93}
+#tiles canvas[aria-busy=true]{background:linear-gradient(115deg,#132f3e 25%,#285062 48%,#132f3e 72%);background-size:250% 100%}
+@media(prefers-reduced-motion:no-preference){
+  #tiles canvas[aria-busy=true]{animation:loading-tile 1.7s ease-in-out infinite alternate}
+  @keyframes loading-tile{to{background-position:100% 0}}
+}
 #tiles small{line-height:1.45}
 #gallery{background:linear-gradient(155deg,#0a293cf5,#061e2df5);padding:24px 26px}
 #gallery h2{letter-spacing:-.04em}

@@ -113,17 +113,20 @@ void main(){
   float below=max(.0,surfaceY-world.y);
   waterPigment(below,surfaceY,face,-ray);
   float h=clamp(below/max(.001,bedDepth+surfaceY),0.,1.);
-  float floorY=max(.0,bedDepth+world.y);
+  // The lower glass pane has two horizontal axes. Use its distance
+  // to the rim for the bevel, so the whole base cannot light up as a seam.
+  bool underside=face.y<-.5;
+  float floorY=underside?max(.0,halfSize.z-abs(local.z)):max(.0,bedDepth+world.y);
   float side=abs(face.x);
   float u=mix(local.x,local.z,side);
   float span=mix(width,areaLength,side);
-  vec2 uv=vec2(u,world.y);
+  vec2 uv=underside?local.xz:vec2(u,world.y);
   float slope=dot(light.xz,mix(vec2(1.,0.),vec2(0.,1.),side));
   float shade=.85+.15*dot(face,light)-.085*side;
   float attenuation=exp(-(.73*below+.21*path)/max(.5,clarity));
   vec3 body=mix(deep*.74,mix(waterTint,shoal,.49),attenuation);
   body=dyeWater(mix(body,deep,.66*pow(h,1.34)));
-  vec2 beam=vec2(u+.42*slope*below,.17*below);
+  vec2 beam=underside?uv:vec2(u+.42*slope*below,.17*below);
   float noise=grain(vec2(.072,.1)*beam+vec2(.015*t,.31));
   float rayA=grain(beam*vec2(.48,.04)-vec2(.026*t,0.));
   float rayB=grain(beam*vec2(.134,.087)+vec2(.019*t,.66));
@@ -134,7 +137,7 @@ void main(){
   float net=texture(field,lookup+shift*.06+.013*t).b+texture(field,lookup.yx*1.3-shift*.04-.018*t).b;
   float bed=1.-smoothstep(.0,.035,max(.0,through.y+halfSize.y));
   float focus=(tankLife?.22:.84)*bed+.35*exp(-floorY*1.9);
-  if(styleId==0.){
+  if(detailedWater){
     vec3 hit=world+path*dir;
     float footprint=max(length(dFdx(hit)),length(dFdy(hit)));
     float pattern=focusLight(hit,submergedSun(),footprint);
@@ -157,10 +160,10 @@ void main(){
   body+=vec3(.44,.69,.67)*glintTint*limitGlint(ribbon*(.24+.87*ripple)+.82*crest);
   body*=shade*(1.-.36*storm)*(1.-.73*night)*irradiance;
   float seam=.82*exp(-edge*41.)+.59*exp(-floorY*39.);
-  if(styleId==0.){
+  if(detailedWater){
     // Filter the two glass edges and a narrow meniscus in metres. The
     // silhouette stays continuous as the projected pane becomes smaller.
-    float pixel=clamp(fwidth(u)+fwidth(world.y),.003,.19);
+    float pixel=clamp(fwidth(u)+fwidth(uv.y),.003,.19);
     float lip=1.-smoothstep(.006,.024+pixel,below);
     float bevel=1.-smoothstep(.009,.032+pixel,min(edge,floorY));
     float inset=1.-smoothstep(.007,.017+pixel,abs(edge-.058));
@@ -168,6 +171,22 @@ void main(){
     float room=reflection*(.52+.48*shade)*(.92-.67*night);
     seam=mix(seam,.67*lip+.82*bevel+.25*inset,.68);
     body+=room*glintTint*(.13*lip+.19*bevel+.55*fres)*(.76+.19*noise);
+    if(styleId==2.){
+      float focus=smoothstep(.42,.92,.44*noise+.56*ripple);
+      float caustic=exp(-below*3.2)*(.35+.65*focus);
+      float contour=exp(-abs(edge-.092)*13.)*(.42+.58*attenuation);
+      // A wide vertical softbox on the glass, with a moving line of
+      // concentrated light immediately under the refracting waterline.
+      vec3 reflected=reflect(ray,face);
+      float panel=dot(reflected,normalize(vec3(.62,.23,-.75)));
+      float strip=exp(-32.*abs(panel-.86))*(.35+.65*(1.-h));
+      float line=exp(-abs(below-.078-.048*ripple)*24.);
+      float focusBand=smoothstep(.54,.91,.72*ripple+.28*noise);
+      vec3 sheen=vec3(.54,.86,1.)*(.49*caustic+.24*contour+.3*fres*noise+.16*strip);
+      sheen+=glintTint*(.49*line+.32*lip)*(.43+.72*focusBand);
+      body+=filmGrade*room*sheen*intensity;
+      body+=filmGrade*shafts*attenuation*vec3(.055,.24,.29)*rays*(1.-h);
+    }
     // The far corner and the base are visible along the bent ray.
     float farEdge=min(halfSize.x-abs(through.x),halfSize.z-abs(through.z));
     float line=1.-smoothstep(.006,.031+pixel,abs(max(farEdge,through.y+halfSize.y)));
@@ -288,7 +307,7 @@ void main(){
   vec2 distortion=clamp(bend,vec2(-.023),vec2(.023))+.021*flow+.014*shift;
   float gain=tankRefraction*smoothstep(.0,.065,below)*opacity;
   vec2 offset=distortion*gain*clamp((ior-1.)*3.,0.,1.6);
-  if(tankLife&&styleId==0.){
+  if(tankLife&&detailedWater){
     // A flat pane bends rays but only the surface has moving ripples.
     offset=(clamp(bend,vec2(-.018),vec2(.018))+
       (.012*flow+.008*shift)*exp(-below*3.))*gain*clamp((ior-1.)*3.,0.,1.6);
@@ -300,11 +319,11 @@ void main(){
   // The offset is already weighted by refraction strength. Compositing
   // the displaced fish a second time over its original position creates
   // a double silhouette. Replace the covered area once at the wet wall.
-  if(styleId==0.&&tankLife)
+  if(detailedWater&&tankLife)
     coverage=max(src.a,warped.a)*opacity*smoothstep(0.,.065,below)*smoothstep(0.,.055,tankRefraction);
   vec3 tint=mix(vec3(1.),mix(waterTint,shoal,.32),.52+.37*(1.-attenuation));
   vec3 filtered=warped.rgb*tint*exp(-1.32*below/max(.5,clarity));
-  if(styleId==0.&&tankLife)
+  if(detailedWater&&tankLife)
     filtered=warped.rgb*mix(vec3(1.),mix(vec3(1.),tint,.51)*exp(-.64*below/max(.5,clarity)),opacity);
   vec3 transmitted=mix(color.rgb,filtered,warped.a);
   float portion=coverage*(1.-alpha);
@@ -312,7 +331,7 @@ void main(){
   // shorter optical path keeps its silhouette legible in dense liquids.
   float nearClear=opacity*transmission*medium.clear*exp(-.18*path/clarity-tankFade*below);
 #ifdef CAPTURED_CANVAS
-  if(styleId==0.&&tankLife){
+  if(detailedWater&&tankLife){
     // Use only the refracted background where the original silhouette
     // was displaced. Empty pixels must retain the pane's partial alpha.
     float throughGlass=max(1.-alpha,nearClear*(1.-max(accents,ribbon)));

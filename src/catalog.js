@@ -38,13 +38,20 @@ const oceanPaint={
     grainScale:.83,microDetail:1.3,waterChroma:1.18,waterContrast:1.08
   },
   fantasy:{
-    facetResponse:1,
-    ripples:.74,
-    grainScale:.82,microDetail:1.18,gustiness:1.18,roughness:.9,glintExposure:18,
-    reflection:1.05,glitter:1.18,glintSize:1.08,sunSpread:1.14,crestLight:1.05,
-    streaks:.56,foam:.29,foamLife:1.35,wash:.85,wakeFoam:.97,wakeSplit:.44,sprayAmount:1.04,crestSpray:.94,
-    deep:'#061b29',shoal:'#286b75',waterTint:'#15516a',surfaceFilter:.94,shafts:.62,waterContrast:1.05,
-    mist:.61,cloudDepth:1.16,bloom:.32,exposure:.88
+    facetResponse:1,ripples:.79,windGrain:.78,microDetail:1.41,grainScale:.78,
+    rippleCoupling:.72,rippleDispersion:1,rippleFilter:.37,crossRipples:.86,
+    // Give clear skies the same deep water and translucent lip as the
+    // storm grade. Let the moving sky supply the daylight colour.
+    gustiness:1.18,slopeMask:.7,glintBreakup:.72,glintScatter:.71,roughness:1.1,
+    glintExposure:22,glintLimit:.36,mirrorWarp:.92,fresnelPower:4.25,
+    reflection:1.23,glitter:.94,glintSize:.92,sunSpread:1.18,shimmer:1.31,
+    glintTint:'#ffe6c9',mirrorTint:'#d7e4e9',shadowTint:'#aacbd0',lightTint:'#fffefa',
+    crestLight:1.11,crestTint:'#0db3aa',crestMix:.55,streaks:.49,foam:.25,foamLife:1.65,
+    foamScale:.61,foamEdge:1.12,foamCover:1.06,breakBias:.12,
+    wash:1.14,wakeFoam:1.12,wakeSplit:.69,sprayAmount:1.27,crestSpray:.94,
+    deep:'#033344',shoal:'#168e89',waterTint:'#15516a',surfaceFilter:.94,shafts:.62,
+    waterContrast:1.13,waterChroma:.98,skyTop:'#2c5574',cloudHeight:420,skylight:1.07,
+    mist:.34,cloudDepth:1.16,bloom:.32,lensBloom:.46,exposure:1.01
   },
   game:{
     facetResponse:1,deep:'#043554',shoal:'#13b9a6',skyTop:'#1062a2',
@@ -71,6 +78,20 @@ const oceanPaint={
 // Optional starting points. Exported settings stay ordinary water options,
 // with no link to the preview scene, route, camera or a particular time.
 export const oceanLooks=Object.freeze({
+  // Long-period swell crosses the local wind sea. Shelter the short
+  // wave faces separately from the narrow reflection of the sun.
+  windsea:Object.freeze({style:'natural',waveSeed:37,wind:32,windAlignment:.51,orbitalChop:.76,
+    swellTurn:74,swellPeriod:7.6,swellBalance:1.43,crossSwell:1.27,waveGroups:.79,scale:1.09,
+    windBuild:.86,peakShape:3.3,windPeak:1.07,fftSpread:.87,fftEnergy:.92,
+    height:.335,calmHeight:.88,chop:.88,crestFocus:.73,calmCrests:.84,ridgeDetail:.57,
+    shortWaves:1.29,rollerBand:1.08,windBandGain:1.19,chopBand:1.15,distantWaves:.92,
+    ripples:1,microDetail:1.36,windGrain:.96,crossRipples:.94,rippleDispersion:1,
+    rippleCoupling:.78,rippleFilter:.21,grainScale:.81,gustiness:1.07,surfaceFilter:.68,
+    reflection:1.28,roughness:.87,fresnelPower:4.4,mirrorWarp:.94,slopeMask:.67,
+    glintSize:.6,glintBreakup:.86,glintLimit:.08,glitter:.96,shimmer:1.28,sunSpread:.92,
+    deep:'#073649',shoal:'#237b84',crestTint:'#21918e',crestMix:.53,crestLight:.73,
+    waterChroma:1.02,waterContrast:1.13,skyTop:'#31618e',cloudTower:1.12,cloudDepth:1.19,
+    mist:.31,cloudShadow:.71,foamCarry:.64,foamTransport:.75,wakeDuration:16,hullContact:1,hullInertia:1}),
   crossing:Object.freeze({style:'natural',swellPeriod:8.7,swellTurn:78,swellBalance:1.55,swellMix:.91,
     waveGroups:.84,orbitalChop:1,waveSeed:37,wind:-19,height:.48,scale:1.2,chop:.88,shortWaves:1.24,crossSwell:1.42,
     windPeak:1.05,peakShape:1.2,fftEnergy:.86,fftSpread:.96,rollerBand:1.3,windBandGain:1.15,
@@ -108,6 +129,15 @@ export const oceanLooks=Object.freeze({
     wakeFoam:1.3,wakeStrength:1.04,draft:1.25,surfaceFilter:.72,skyTop:'#2e6597',cloudDepth:1.2,
     cloudTower:1.21,cloudScale:.96,cloudShadow:.68,waterContrast:1.12,waterChroma:1.04,
     exposure:1.04,bloom:.15}),
+  // Keep the wave train, foam history and hull response together.
+  // Weather grades never reset them when a host calls weatherPatch.
+  stormlight:Object.freeze({style:'fantasy',distantWaves:.93,foamCarry:.71,foamTransport:1,hullContact:1,hullInertia:1,
+    windAlignment:.59,waveGroups:.85,windBuild:1,wakeDuration:17,waveSeed:71,swellTurn:63,swellPeriod:7.4,swellMix:.72,crestFocus:.85,calmCrests:.96,ridgeDetail:.96,calmHeight:.93,stormSwell:1.05,
+    swellBalance:1.13,wind:-28,orbitalChop:.68,height:.34,scale:1.14,shortWaves:1.36,
+    crossSwell:1.46,chop:.86,fftVariation:.97,fftSpread:.40,fftEnergy:.82,peakShape:3.5,
+    windPeak:.99,rollerBand:1.23,oceanBand:.96,chopBand:1.11,windBandGain:1.36,
+    windGrain:1,ripples:.81,microDetail:1.36,crossRipples:.94,rippleCoupling:.54,
+    grainScale:.88,wakeFoam:.91,wash:1}),
   passage:Object.freeze({style:'fantasy',waveSeed:91,wind:-57,swellTurn:83,height:.46,scale:1.44,
     chop:.76,shortWaves:1.22,crossSwell:1.28,swellBalance:1.59,stormSwell:1.02,ripples:.61,
     fftSpread:.72,fftEnergy:1.05,windPeak:1.2,chopBand:1.21,rippleBand:1.08,grainScale:.67,
@@ -208,17 +238,27 @@ export function gameLookKey(cfg){
 }
 // Keyframes control lighting, palette and surface finish. Direct time scrubbing keeps
 // the creator's chosen palette and continuously moves the light.
+const cinematicFront={
+  skyTop:'#445966',sunColor:'#fff3dc',cloudShadow:.24,cloudDepth:1.34,cloudScale:1.17,
+  cloudTower:1.56,cloudSpeed:1.31,mist:.91,mistDrift:1.13,mistHeight:.8,
+  stormWindow:1.02,stormLift:2,stormTint:.57,skylight:1.21,halo:.62,
+  bloom:.44,lensBloom:.54,lightTint:'#fffff6',shadowTint:'#b6d0da',mirrorTint:'#ffffff',
+  glintSize:1.24,glitter:1.28,glintLimit:.12,glintExposure:22,glintTint:'#ffd3a4',
+  glintBreakup:.61,glintScatter:.68,sunSpread:1.28,shimmer:1.29,reflection:1.29,
+  roughness:.96,exposure:.95,waterContrast:1.04,waterChroma:1.09,deep:'#042f3c',
+  shoal:'#138982',grainScale:.85,crestLight:.83,crestTint:'#0bb6ab',crestMix:.52,crestSpray:1.22,streaks:.49,
+  foam:.23,foamScale:.61,foamLife:1.65,breakBias:.07,foamCover:1.04,
+  rainSize:.75,rainImpact:.85,rainStreaks:.67,lightning:.62
+}
 const palettes={
   fantasy:{
-    dawn:{sunColor:'#ffe6ca',mist:.72,cloudTower:1.32},
-    gold:{sunColor:'#ffe3bd',mist:.56,glintSize:1.19},
-    dusk:{sunColor:'#ffc69d',skyTop:'#494467',glitter:1.34},
-    storm:{skyTop:'#344b5c',sunColor:'#e6f4ff',mist:.82,mistDrift:1.13,cloudScale:1.18,
-      cloudDepth:1.12,cloudTower:1.44,cloudShadow:.41,halo:.67,bloom:.27,glintSize:1.21,
-      reflection:1.13,glitter:1.33,sunSpread:1.5,microDetail:1.32,grainScale:.78,glintExposure:16,exposure:.86,crestLight:.83,
-      waterChroma:.85,waterContrast:1.05,foam:.26,sprayAmount:1.13},
-    night:{skyTop:'#192b44',sunColor:'#c6dfff',mist:.5,glitter:1.11,waterContrast:1.02},
-    tempest:{sunColor:'#bad5f4',cloudDepth:1.17,mist:.74,waterContrast:1.01,foam:.21}
+    dawn:{sunColor:'#ffe6ca',mist:.57,cloudTower:1.32,lensBloom:.52,deep:'#0a3442'},
+    gold:{sunColor:'#ffe9cc',mist:.5,glintSize:.85,lensBloom:.51,deep:'#093445',glitter:.94},
+    dusk:{sunColor:'#ffcca2',skyTop:'#494467',glitter:.9,deep:'#102838',mist:.58},
+    storm:cinematicFront,
+    night:{skyTop:'#192b44',sunColor:'#c6dfff',mist:.5,glitter:.86,waterContrast:1,lensBloom:.34},
+    tempest:{...cinematicFront,sunColor:'#bad5f4',skyTop:'#344859',mist:.78,waterContrast:.98,
+      glintSize:1,glitter:1.07,lensBloom:.57,foam:.23}
   },
   game:{
     dawn:{skyTop:'#6259a5',sunColor:'#ffd1ba',bearing:19,cloudTower:1.43,halo:1.22,mist:.64},
@@ -251,19 +291,19 @@ export function recipe(scene='cove',style='natural',condition='day',overrides={}
   const [,hour,weather]=conditions[condition]
   const treatment={
     natural:{},game:{foam:.57,glitter:1.35,reflection:1.28,ripples:.69},
-    fantasy:{deep:'#080e4c',shoal:'#17c6dc',waterTint:'#124d88',glow:'#51fff6',emission:1.03,shimmer:1.45,reflection:1.24,glitter:1.46,skyTop:'#5046ac',stars:1,bed:'crystal'},
+    fantasy:{},
     anime:{deep:'#104289',shoal:'#00d6d8',steps:5,ripples:.23,foam:.62}
   }[style]
   const film=style==='fantasy'
   if(scene==='ocean'){
-    const strait=film&&condition==='storm'
-    return resolve({preset,style,waveModel,...standardMotion,mode:'complete',hour,weather,land:strait,boat:true,
+    return resolve({preset,style,waveModel,...standardMotion,mode:'complete',hour,weather,land:film,boat:true,
       skyTop:film?'#394b66':'#306195',filmGrade:film?1:0,
+      fish:41,plants:.48,diveLamp:.32,
       mist:.46,mistDrift:film?.86:1,gustiness:1,
-      bearing:strait?1:film?7:10,shimmer:film?1.12:1,
+      bearing:film?6:10,shimmer:film?1.12:1,
       sunSpread:1,glintSize:film?1.04:.94,cloudDepth:.94,cloudTower:film?1.21:.93,
-      bloom:.22,heading:strait?29:film?52:36,shipX:strait?-7.5:-12,shipZ:strait?48:film?53:56,
-      shipSpeed:strait?5.2:film?2.8:3.5,
+      bloom:.22,heading:film?5:36,shipX:film?-7.5:-12,shipZ:film?48:56,
+      shipSpeed:film?5.2:3.5,sailingLimit:film?300:0,draft:film?1.29:1.05,
       cloudType:weather==='storm'?'front':'cumulus',...oceanPaint[style],...palettes[style]?.[condition],...artDirection(scene,style),...environmentMotion(scene),...overrides})
   }
   return resolve({preset,style,waveModel,...standardMotion,mode:scene==='tank'?'reflection-only':'complete',boat:base.boat,land:base.land,
@@ -278,11 +318,13 @@ for(const group of [scenes,waterTypes,conditions,dayTimes]){
 // from the recipes, so new controls do not need another migration list.
 // Keep the displaced surface and the hull on the same trajectory when
 // auditioning another finish. The strait changes the route, so keep land too.
-const motionKeys=new Set([
-  'swellTurn','swellPeriod','waveGroups','fftVariation','orbitalChop','currentTurn','windPeak','peakShape','oceanBand','rollerBand','windBandGain','chopBand','rippleBand',
+const spectrumKeys=[
+  'swellTurn','swellPeriod','waveGroups','windBuild','crestFocus','calmCrests','ridgeDetail','calmHeight','fftVariation','orbitalChop','currentTurn','windPeak','peakShape','oceanBand','rollerBand','windBandGain','chopBand','rippleBand',
   'height','wind','scale','chop','shortWaves','crossSwell','swellBalance','stormSwell',
-  'waveSeed','swellMix','waveModel','fftEnergy','fftSpread','gravity','bedDepth','current','speed','foamLife','foamCarry','foamTransport','rippleDispersion','rippleSpeed','physics',
-  'boat','land','shipX','shipZ','heading','shipSpeed','followBoat','draft','stability','hullInertia','hullContact','wakeStrength'
+  'windAlignment','waveSeed','swellMix','waveModel','fftEnergy','fftSpread','gravity','bedDepth','current','speed'
+]
+const motionKeys=new Set([...spectrumKeys,'foamLife','foamCarry','foamTransport','rippleDispersion','rippleSpeed','physics',
+  'boat','land','shipX','shipZ','heading','shipSpeed','sailingLimit','followBoat','draft','stability','hullInertia','hullContact','kelvinWake','wakeStrength'
 ])
 function transfer(cfg,from,to,keepMotion){
   const hold=keepMotion&&cfg.scene==='ocean'
@@ -304,7 +346,7 @@ export function conditionPatch(cfg,previousKey,targetKey,keepMotion=false){
   return {...transfer(cfg,from,to,keepMotion),hour,weather,cloudType,weatherCycle:false,cycle:0}
 }
 // A time shortcut can recolor the sky without changing weather. A weather
-// change can stage the strait without rewinding the clock or a running day.
+// change keeps the same route, clock and running day.
 function regrade(cfg,previous,key,keepMotion){
   if(previous===key)return {}
   const from=recipe(cfg.scene,cfg.style,previous)

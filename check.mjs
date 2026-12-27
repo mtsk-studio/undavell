@@ -7,8 +7,21 @@ import * as water from 'undavell/water'
 import * as bake from 'undavell/bake'
 import * as packedBake from './dist/undavell-bake.js'
 
+const examples = await import('./examples/workshop.mjs')
+const fork = examples.fork()
+assert.ok(fork.depthPaint)
+for (const patch of [fork, examples.beach, examples.channels, examples.storm, examples.graphic, examples.pool, examples.tank]) {
+  const preset = water.recipe('ocean', 'natural', 'day', patch)
+  const restored = full.waterPatch(JSON.stringify(preset), 'scene')
+  assert.equal(restored.scene, preset.scene)
+  if (patch.waveLayers) assert.equal(restored.waveLayers.length, patch.waveLayers.length)
+}
+
 const text = name => readFile(new URL('./dist/' + name, import.meta.url), 'utf8')
 const html = await text('Undavell.html')
+const credits = await readFile(new URL('./credits.txt', import.meta.url), 'utf8')
+assert.equal(await text('credits.txt'), credits.replaceAll('\r\n', '\n'))
+assert.ok(html.includes(Buffer.from(await text('credits.txt')).toString('base64')))
 const schema = JSON.parse(await text('undavell.schema.json'))
 assert.ok(html.includes(await text('undavell.js')))
 assert.match(html, /id="mapJobSource"/)
@@ -64,7 +77,7 @@ for (const scene of Object.keys(source.scenes)) {
 }
 assert.match(await text('undavell.js'), /\/\* Begin landscape \*\//)
 assert.doesNotMatch(await text('undavell-water.js'), /\/\* Begin landscape \*\//)
-for (const preset of ['crossing', 'offshore', 'pacific']) {
+for (const preset of Object.keys(source.oceanLooks)) {
   assert.ok(source.oceanLooks[preset])
   for (const lib of [water, full]) {
     assert.deepEqual(lib.oceanLooks[preset], source.oceanLooks[preset])
@@ -106,10 +119,10 @@ for (const mod of [source, full, water]) {
   const banks = mod.shapeBanks({ width:3, height:2, bounds:[0,0,2,1], data:[0,2,2,0,2,2] }, 1)
   assert.deepEqual(banks.data, [0,0,2,0,0,2])
 }
-for (const view of ['crosswind', 'alongside']) {
+for (const view of ['crosswind', 'alongside', 'wake']) {
   assert.ok(html.includes('data-view="' + view + '"'), view)
 }
-for (const control of ['copyCredit', 'exportInterior', 'lensAngle', 'saveBrief', 'saveSceneGLB']) {
+for (const control of ['copyCredit', 'artworkNotice', 'exportInterior', 'lensAngle', 'saveBrief', 'saveSceneGLB']) {
   assert.ok(html.includes('id="' + control + '"'), control)
 }
 console.log('Checked the standalone Studio, schema, exports and', total, 'recipes in both bundles')

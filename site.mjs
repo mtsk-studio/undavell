@@ -12,6 +12,7 @@ const files = {
   'index.d.ts': 'src/index.d.ts',
   'bake.d.ts': 'src/bake.d.ts',
   'llms.txt': 'llms.txt',
+  'credits.txt': 'credits.txt',
   'LICENSE.txt': 'LICENSE'
 }
 await mkdir(pages, { recursive: true })

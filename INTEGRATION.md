@@ -2,19 +2,23 @@
 
 [Open Water Studio](https://mtsk-studio.github.io/undavell/) to design a look. For a web page that just needs water, use a standalone canvas. For a world with its own lights, camera and objects, use the Three.js adapter. Both use WebGL 2 and share the same settings.
 
-The hosted ES modules below follow the live Studio. To keep behavior fixed, serve local copies from the same release as your settings. Keep the notices with the files and see [LICENSE](LICENSE) for usage and credit terms.
+The hosted ES modules below follow the live Studio. To keep behavior fixed, serve local copies from the same release as your settings. Keep the notices with the files and see [LICENSE](LICENSE) for code terms. For artwork, retain applicable notices from [credits.txt](credits.txt) in your distribution, including after minification.
 
 ## Install a fixed preview
 
-To keep the runtime version fixed, download the [v0.9.0-alpha.1 package](https://github.com/mtsk-studio/undavell/releases/download/v0.9.0-alpha.1/undavell-0.9.0-alpha.1.tgz) into your project folder. This is a GitHub prerelease. It predates the latest tank and splash controls on the live Studio. Choose the live module or build the current source if your settings use those controls.
+To keep the runtime version fixed, download the [v0.9.0-alpha.2 package](https://github.com/mtsk-studio/undavell/releases/download/v0.9.0-alpha.2/undavell-0.9.0-alpha.2.tgz) into your project folder. This is a GitHub prerelease. It includes both runtime editions, declarations, the bake module and the settings schema. No registry install is required.
 
 Leave the file compressed and run this command from your project folder.
 
 ```sh
-npm install ./undavell-0.9.0-alpha.1.tgz
+npm install ./undavell-0.9.0-alpha.2.tgz
 ```
 
 You can then import `water`, `recipe` or `addWater` from `'undavell/water'` in a bundled project. The package also includes TypeScript declarations and a separate `undavell/bake` module for generating maps.
+
+For offline editing, download the [Web ZIP](https://github.com/mtsk-studio/undavell/releases/download/v0.9.0-alpha.2/Undavell-Web-0.9.0-alpha.2.zip), extract it and open `Undavell.html` in a WebGL 2 browser. To run exported modules on your site, serve the files over HTTP or HTTPS. If you use the full edition, include the asset credits.
+
+The [workshop guide](docs/WORKSHOP.md) and [example settings](examples/workshop.mjs) show how to paint a glowing route, layer waves, adjust a shoreline and attach a host vessel. Export JSON to preserve the exact settings. Use a Studio project to resume editing with the same camera.
 
 ## Add water to a page
 

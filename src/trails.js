@@ -1,3 +1,5 @@
+import {lightField,sailCourse} from './bloom.js'
+import {readSource} from './fields.js'
 import {flowAt} from './zones.js'
 
 // A trail stores distance-spaced parcels of entrained air in world metres.
@@ -24,8 +26,12 @@ export function wakeTrails(wet,height){
   let previous=new WeakMap(),primary=null,disposed=false
   // Instantaneous waterline contacts are independent of distance-spaced wakes.
   // Each occupied slot is world X, Z, radius (metres) and contact strength.
-  const state={marks:[],revision:0,settings:null,cache:null,contacts:new Float32Array(32),count:0}
+  const state={light:null,marks:[],revision:0,settings:null,cache:null,contacts:new Float32Array(32),count:0}
   function clear(){
+    state.light?.reset()
+    clearFoam()
+  }
+  function clearFoam(){
     previous=new WeakMap()
     primary=null
     state.count=0
@@ -33,28 +39,38 @@ export function wakeTrails(wet,height){
     state.cache=null
     state.revision++
   }
-  function add(position,{radius=.45,strength=1}={}){
+  function add(position,{radius=.45,strength=1,id,hull=false}={}){
+    if(id!==undefined){
+      readSource(id)
+      if(['boat','swimmer'].includes(id)||[...sources].some(e=>e.id===id))throw RangeError('Choose a unique emitter ID')
+    }
     if(disposed)throw Error('Surface disposed')
     if(typeof position!=='function'&&(!position||![position.x,position.z].every(Number.isFinite)||
         position.y!==undefined&&!Number.isFinite(position.y)))throw TypeError('Expected a world position or a function')
     if(!Number.isFinite(radius)||radius<.05||radius>16||!Number.isFinite(strength)||strength<0||strength>2)
       throw RangeError('Trail radius must be 0.05–16 m and strength 0–2')
     if(sources.size>=16)throw RangeError('At most 16 additional wake emitters per surface')
-    const entry={position,radius,strength}
+    const entry={position,radius,strength,id,hull:!!hull}
     sources.add(entry)
-    return ()=>{previous.delete(entry);return sources.delete(entry)}
+    return ()=>{previous.delete(entry);state.light?.forget(id??entry);return sources.delete(entry)}
   }
   function sync(settings,field){
     const before=state.settings
     if(before&&(before.scene!==settings.scene||before.area!==settings.area||
         before.land!==settings.land||before.boat!==settings.boat||before.mode!==settings.mode||
-        before.physics!==settings.physics||before.wakeTrail>0&&!settings.wakeTrail))clear()
+        before.physics!==settings.physics))clear()
+    else if(before?.wakeTrail>0&&!settings.wakeTrail)clearFoam()
     state.settings=settings
+    if(settings.bioEnabled){
+      state.light??=lightField(wet)
+      state.light.sync(settings)
+    }else state.light=null
     if(settings.area!=='tank'||!settings.contactFoam||settings.physics==='off')state.count=0
     field.trails=state
   }
   function trace(key,x,z,radius,strength,dt,velocity){
-    const hull=velocity!==undefined
+    const hull=velocity!==undefined||!!key.hull
+    if(velocity===undefined&&dt>0)state.light?.move(key.id??key,x,z,radius,strength,dt,key.hull?'boat':'object')
     if(!(strength>0)||Math.abs(x)>1e9||Math.abs(z)>1e9||!wet(x,z)){previous.delete(key);return}
     const s=state.settings
     if(s.area==='tank'&&s.contactFoam&&state.count<8){
@@ -91,23 +107,35 @@ export function wakeTrails(wet,height){
       const vx=local.x,vz=local.z
       // The jets leave along the hull axis even when the stern swings
       // sideways. Deriving this axis from a single frame amplifies yaw jitter.
-      state.marks.push([px,pz,hull?key[2]:tx,hull?key[3]:tz,radius,speed,strength,dt*back/distance,vx,vz,+hull])
+      state.marks.push([px,pz,velocity!==undefined?key[2]:tx,velocity!==undefined?key[3]:tz,radius,speed,strength,dt*back/distance,vx,vz,+hull])
     }
     last.carry=distance+step-travelled
   }
   function bodyTrail(body,dt){
     const fraction=body.submerged
-    if(fraction<=.02||fraction>=.98){previous.delete(body);return}
+    if(fraction<=.02||fraction>=.98){previous.delete(body);state.light?.forget(body);return}
     trace(body,body.x,body.z,clamp(body.radius,.05,16),4*fraction*(1-fraction),dt)
   }
-  function step(dt,field,bodies,floating,sourceDt=dt){
+  function step(dt,field,bodies,floating,sourceDt=dt,time=0,eye=null){
     const s=state.settings
     // A paused host can attach, remove or reposition a body without
     // advancing its clock. Refresh contact positions but leave history alone.
     const still=dt===0&&s.area==='tank'&&s.contactFoam>0
+    if(state.light&&dt>0){
+      const light=state.light
+      light.begin(dt)
+      const demo=sailCourse(s,time)
+      if(demo)light.move('boat',demo.x,demo.z,demo.r,1,dt,'boat')
+      if(eye&&eye[1]<.2&&eye[1]>-s.bedDepth)light.move('swimmer',eye[0],eye[2],.57,1,dt,'swimmer')
+      const h=field.userWake||field.vessel
+      if(h&&!demo){
+        const [x,z,u,v]=h.frame,r=(h.beam||7.5*(h.scale||1))*.5,run=14*(h.scale||1)
+        light.move('boat',x-run*u,z-run*v,r,1,field.userWake?sourceDt:dt,'boat',Math.abs(h.state.speed))
+      }
+    }
     if((!(dt>0)&&!still)||s.physics==='off')return
     state.count=0
-    if(!s.wakeTrail&&!(s.area==='tank'&&s.contactFoam))return
+    if(!state.light&&!s.wakeTrail&&!(s.area==='tank'&&s.contactFoam))return
     const marks=state.marks
     let count=0
     if(!still){
@@ -133,7 +161,7 @@ export function wakeTrails(wet,height){
     if(sourceDt>0||still)for(const entry of sources){
       const p=typeof entry.position==='function'?entry.position():entry.position
       if(!p||![p.x,p.z].every(Number.isFinite)||p.y!==undefined&&!Number.isFinite(p.y)){
-        previous.delete(entry);continue
+        previous.delete(entry);state.light?.forget(entry.id??entry);continue
       }
       const immersion=p.y===undefined?1:1-Math.abs(p.y-height(p.x,p.z))/entry.radius
       trace(entry,p.x,p.z,entry.radius,entry.strength*Math.min(1,immersion*2.4),sourceDt)
@@ -144,8 +172,9 @@ export function wakeTrails(wet,height){
     if(!marks.length)state.cache=null
   }
   return {add,sync,step,clear,
-    snapshot:()=>state.marks.length?{trails:state.marks.map(row=>row.slice())}:{},
-    restore(rows){clear();if(rows)state.marks=readTrails(rows)},
+    touch:(x,z,p)=>state.light?.touch(x,z,p),
+    snapshot:()=>({...state.marks.length&&{trails:state.marks.map(row=>row.slice())},...state.light?.marks.length&&{light:state.light.marks.map(row=>row.slice())}}),
+    restore(rows,light){clear();if(rows)state.marks=readTrails(rows);state.light?.restore(light)},
     dispose(){disposed=true;clear();sources.clear()}}
 }
 
@@ -168,6 +197,10 @@ function stamp(map,x,z,radius,channel,energy){
     }
   }
 }
+function planing(speed,hull){
+  const rate=hull?clamp((speed-3)/5,0,1):1
+  return rate*rate*(3-2*rate)
+}
 export function trailMap(field,quality){
   const state=field.trails
   if(!state?.marks.length)return null
@@ -178,9 +211,9 @@ export function trailMap(field,quality){
   if(map?.size!==size){
     map=state.cache={size,data:new Uint8Array(size*size*4),version:0,box:[0,0,0,0]}
   }
-  const {wakeDuration:life,wakeDrift:drift,wakeSpread:spread,wakeSplit:split}=s
-  if(map.revision===revision&&map.life===life&&map.drift===drift&&map.spread===spread&&map.split===split)return map
-  Object.assign(map,{revision,life,drift,spread,split})
+  const {wakeDuration:life,wakeDrift:drift,wakeSpread:spread,wakeSplit:split,kelvinWake:arms=1}=s
+  if(map.revision===revision&&map.life===life&&map.drift===drift&&map.spread===spread&&map.split===split&&map.arms===arms)return map
+  Object.assign(map,{revision,life,drift,spread,split,arms})
   map.data.fill(0)
   let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity,pass=0
   const newest=marks[marks.length-1]
@@ -189,8 +222,9 @@ export function trailMap(field,quality){
   for(const m of marks){
     const [x,z,,,r,speed,,age,vx,vz,hull]=m
     if(age>=life||Math.abs(x-newest[0])>192||Math.abs(z-newest[1])>192)continue
+    if(age>=life*(.51+.49*planing(speed,hull)))continue
     const px=x+vx*age*drift,pz=z+vz*age*drift
-    const pad=2*r+Math.min(10*r,age*speed*.36)*spread
+    const pad=2*r+Math.min(28*r,age*speed)*Math.max(.40*arms,.22*spread*(.14+.86*arms))
     x0=Math.min(x0,px-pad);x1=Math.max(x1,px+pad)
     z0=Math.min(z0,pz-pad);z1=Math.max(z1,pz+pad)
     if(hull)pass=Math.max(pass,age)
@@ -204,24 +238,35 @@ export function trailMap(field,quality){
   for(const m of marks){
     const [x,z,tx,tz,r,speed,power,age,vx,vz,hull]=m
     if(age>=life||Math.abs(x-newest[0])>192||Math.abs(z-newest[1])>192)continue
-    const u=age/life,fade=(1-u)*(1-u)*(1+2*u)
+    // The parcel remembers the speed that made it, even if the helm
+    // stops. Use a fraction of the author-selected lifetime at idle.
+    const fast=planing(speed,hull)
+    const u=age/(life*(.51+.49*fast))
+    if(u>=1)continue
+    const ageCurve=hull?u*(1-.64*fast*(1-u)):u
+    const fade=(1-ageCurve)**2*(1+2*ageCurve)
     const drive=Math.min(1,speed/(hull?6:2.2))*power
     const a=(x+vx*age*drift-left)*k-.5,b=(z+vz*age*drift-back)*k-.5
-    const width=r*k,run=Math.min(28*width,speed*k*age)*spread
+    const width=r*k,distance=Math.min(28*width,speed*k*age)
+    const run=distance*spread*(.14+.86*arms)
     const seed=(hull?.35:.13)+.15*split
-    const slot=width*seed+run*(hull?.052:.095)
-    const brush=width*(hull?.45:.95)+run*(hull?.133:.19)
-    const fan=(hull?1.21:.67)*width+run*(hull?.265:.24)
+    const slot=width*seed*arms+run*(hull?.052:.095)
+    const brush=width*(hull?.45:.95)*(.82+.18*arms)+run*(hull?.133-.081*fast:.19)
+    const fan=arms*((hull?1.21:.67)*width+distance*Math.SQRT1_2*.5)
     const tip=(hull?.29:.66)*width+.039*run
     // Vortices drift out of phase along the two sides. Dissipate the
     // narrow diverging ridges sooner than the cloud of air in the middle.
     const swirl=width*.11*Math.sin((.63*x+.94*z)/r+age*.75)
     for(const side of [-1,1]){
       const curl=swirl*side
-      const shoulder=slot*side+swirl
+      // Break the old prop wash into scalloped filaments in release
+      // coordinates. The connected pressure arms fade independently.
+      const filament=hull?Math.sin(.59*x+.73*z+side*2.6+.4*age)+.58*Math.sin(1.05*x-.85*z+side+.3*age):0
+      const torn=fast*Math.min(1,3.8*u)
+      const shoulder=slot*side+swirl+brush*.31*torn*filament
       const edge=fan*side+2*swirl
-      stamp(map,a+tz*shoulder,b-tx*shoulder,brush,0,drive*fade*(1-.66*u)*(.92+curl/width))
-      stamp(map,a+tz*edge,b-tx*edge,tip,2,drive*fade*(1-u)*(.91-1.5*curl/width))
+      stamp(map,a+tz*shoulder,b-tx*shoulder,brush,0,drive*fade*(1-(hull?.66-.34*fast:.66)*u)*(.92+curl/width)*Math.max(.11,1+.78*torn*filament))
+      if(arms)stamp(map,a+tz*edge,b-tx*edge,tip,2,arms*drive*fade*(1-u)*(.91-1.5*curl/width))
     }
     stamp(map,a,b,width*.89+.151*run,1,drive*fade)
     stamp(map,a,b,width*1.1+.17*run,3,drive*fade*(1-u)*(1-u))

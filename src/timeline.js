@@ -2,12 +2,13 @@
 // topology, resource budgets or phase terms. Interpolating a wave direction
 // directly would rotate an entire infinite ocean around the origin.
 const fixed=new Set([
+  'flumeX','flumeZ','flumeDepth','flumeLink','flumeSlope','flumeSize','flumeHead','flumeLoop','bioSeed',
   'centerX','centerZ','width','length','bedDepth','bedRelief','fallsHeight','flow',
   'quality','renderScale','reflectionScale','speed','cycle','sun','wind','windPeak',
   'waveSeed','gravity','density','bodyDensity','bounce','drag','drop','scale',
-  'swellTurn','swellPeriod','waveGroups','fftVariation','orbitalChop','currentTurn','current','crossSwell','swellMix','fftSpread','peakShape',
+  'swellTurn','swellPeriod','waveGroups','crestFocus','fftVariation','orbitalChop','currentTurn','current','crossSwell','swellMix','fftSpread','peakShape',
   'oceanBand','rollerBand','windBandGain','chopBand','rippleBand','foamLife',
-  'heading','shipX','shipZ','shipSpeed','draft','stability','wakeStrength',
+  'heading','shipX','shipZ','shipSpeed','sailingLimit','draft','stability','wakeStrength',
   'particleDrift','schoolSpeed','schoolSpread','shaftSpread','fish','plants','rocks','vegetation','swimSpeed','objectColor',
   'cloudSpeed','cloudScale','rippleSpeed','rippleDispersion','causticSpeed','mistDrift','brushFlow',
   'foamScale','grainScale','gustScale','cloudHeight','brushScale','gameScale','causticScale','weatherEase'

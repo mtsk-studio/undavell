@@ -1,9 +1,19 @@
-// Real-world land only. Keep all downloaded data outside the simulation.
+// Real-world and Cinematic environments. Keep all downloaded data outside the simulation.
 // XYZ use a 16-bit grid per primitive, UVs are signed, indices are delta coded.
 import {sceneryData} from './scenery-data.js'
 const meshes=new Map()
 export const hasScenery=!!sceneryData.atlas
-let sheet
+let sheet,bedSheet
+// A dive is the only pass that needs the extra texture. Keep the sheet
+// separate so surface-only clients never decode it or allocate GPU storage.
+export function bedImage(){
+  if(!sceneryData.bedAtlas||typeof Image==='undefined')return null
+  if(!bedSheet){
+    bedSheet=new Image()
+    bedSheet.src='data:image/webp;base64,'+sceneryData.bedAtlas
+  }
+  return bedSheet
+}
 export function sheetImage(){
   if(!hasScenery||typeof Image==='undefined')return null
   if(!sheet){
@@ -19,14 +29,21 @@ export function sceneryMesh(name){
   const vertices=new Float32Array(parts.reduce((s,p)=>s+p[3]*6,0))
   const indices=new Uint32Array(parts.reduce((s,p)=>s+p[4],0))
   let offset=0,index=0
-  for(const [kind,lo,hi,count,length,b64] of parts){
+  for(const [kind,lo,hi,count,length,b64,normals] of parts){
     const bytes=atob(b64)
+    const directions=normals&&atob(normals)
     const word=i=>bytes.charCodeAt(i)|(bytes.charCodeAt(i+1)<<8)
     const scale=hi.map((x,j)=>(x-lo[j])/65535)
     for(let i=0;i<count;i++){
       let k=(offset+i)*6,p=i*10
       for(let j=0;j<3;j++)vertices[k+j]=lo[j]+scale[j]*word(p+j*2)
       vertices[k+3]=kind
+      // Scan vertices share the six-float layout with shoreline geometry.
+      // Six bits per normal component fit exactly beside the material ID.
+      if(directions){
+        const x=directions.charCodeAt(i*3),y=directions.charCodeAt(i*3+1),z=directions.charCodeAt(i*3+2)
+        vertices[k+3]+=(x+64*y+4096*z)/262144
+      }
       vertices[k+4]=((word(p+6)<<16)>>16)/2048
       vertices[k+5]=((word(p+8)<<16)>>16)/2048
     }

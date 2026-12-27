@@ -1,4 +1,10 @@
-import {trawler,channel,pose,hullProfile,mooring} from './maritime.js'
+import {frameCost,rgbaBytes} from './frame-cost.js'
+import {sheetState,sheetVertex,sheetFragment} from './sheet.js'
+import {finishFeatures,hasFinish,lightUniforms,sailCourse} from './bloom.js'
+import {finishUniforms} from './layers.js'
+import {finishShader} from './finish.js'
+const flatBands=new Float32Array(16)
+import {trawler,channel,coastStrips,pose,hullProfile,sternProfile,mooring} from './maritime.js'
 const dryHull=new Float32Array(56)
 import * as habitat from './habitat.js'
 import {shell,wallVertex,wallFragment} from './volume.js'
@@ -76,13 +82,28 @@ export function flatFinish(settings){
     (settings.gameFacets===1||settings.gamePixel===1)
 }
 export function shadowKey(state,profile,size,light,t){
-  const moving=state.vegetation>0&&state.storm>.1
+  // Foliage bends even in clear air. Share the same simulation clock
+  // with the caster pass, including when time is paused or scrubbed.
+  const moving=state.vegetation>0
   const gust=moving?Math.floor(t*(profile.detail<.6?3:profile.detail<1?6:10)):0
-  return [size,state.scene,state.style,state.landscapeReady,state.gameStyle>0,state.fallsHeight,state.vegetation,gust,
-    state.wind,Math.round(state.storm*8),...light.map(v=>Math.round(v*125))].join('/')
+  return [size,state.scene,state.style,state.landscapeReady,state.gameStyle>0,state.filmGrade>0,state.fallsHeight,state.vegetation,gust,
+    state.wind,Math.round(state.storm*8),...light.map(v=>Math.round(v*900))].join('/')
 }
 export function renderProfile(quality){
   return profiles[quality]||profiles.balanced
+}
+// Auto scales only the image. The wave clock, grid used for sampling
+// heights, and the user's explicit quality choices stay independent.
+export function autoBudget(quality,scene,pixels,fps){
+  if(quality==='balanced'){
+    if(fps>=23)return 0
+    return fps<7?280000:fps<12?420000:650000
+  }
+  if(fps>=20)return 0
+  const limit=pixels>440000?420000:280000
+  // Keep the last step for open water or genuinely overloaded views.
+  if(limit<420000&&scene!=='ocean'&&fps>=15)return 0
+  return pixels>limit*1.05?limit:0
 }
 export function frameInterval(config,auto='balanced'){
   if(config.frameRate==='native')return 0
@@ -116,16 +137,25 @@ export function mirrorSize(settings,quality,width,height,host=false,deviceLimit=
   return [Math.max(1,Math.floor(width*scale)),Math.max(1,Math.floor(height*scale))]
 }
 
+// At grazing angles the ocean grid projects many thin triangles onto a
+// few rows of pixels. Let the full-screen pass evaluate their shared light
+// once. Keep the forward path at the split lens, on small previews, and
+// when there is no multisample overdraw to recover.
+export function oceanResolve(quality,multisample,width,height,altitude){
+  return quality==='balanced'&&multisample&&width*height>=320000&&altitude>=.52
+}
+
 export function oceanMesh(cols,rows){
   const points=new Float32Array((cols+1)*(rows+1)*2)
-  const indices=new Uint32Array(cols*rows*6)
+  // WebGL reserves the highest index for primitive restart.
+  const Index=points.length/2<=65535?Uint16Array:Uint32Array
+  const indices=new Index(cols*rows*6)
   let k=0
   for(let y=0;y<=rows;y++) for(let x=0;x<=cols;x++){
     const i=y*(cols+1)+x
     points[2*i]=2*x/cols-1
     points[2*i+1]=y/rows
     if(x&&y){
-      // Avoid allocating a temporary array for every quad on tier changes.
       indices[k++]=i-cols-2
       indices[k++]=i-cols-1
       indices[k++]=i
@@ -172,6 +202,33 @@ export function groveRanges(groups,count,state,draw){
   if(begin<count)draw(begin,count-begin)
 }
 
+// Aerial views can see the whole wake without seeing a single cliff.
+// Test the support vertex facing each frustum plane in the pass's own
+// frame. The sky reflection has its own lens and reflected Y coordinate.
+export function cliffRanges(groups,count,{eye,forward,rightAxis,upAxis,lens,flip},draw){
+  const planes=[]
+  for(let i=0;i<2;i++)for(const sign of [-1,1]){
+    const axis=i?upAxis:rightAxis
+    const a=forward[0]*lens[i]+sign*axis[0]
+    const b=forward[1]*lens[i]+sign*axis[1]
+    const c=forward[2]*lens[i]+sign*axis[2]
+    planes.push([a,b*flip,c,a*eye[0]+b*eye[1]+c*eye[2]-.05])
+  }
+  let start=0
+  for(let j=0;j<groups.length;j++){
+    const box=groups[j]
+    for(let i=0;i<4;i++){
+      const p=planes[i]
+      if(p[0]*(p[0]<0?box.x0:box.x1)+p[1]*(p[1]<0?box.y0:box.y1)+
+         p[2]*(p[2]<0?box.z0:box.z1)>=p[3])continue
+      if(box.first>start)draw(start,box.first-start)
+      start=groups[j+1]?.first??count
+      break
+    }
+  }
+  if(start<count)draw(start,count-start)
+}
+
 // Bounds of the camera's footprint on mean water level. Express the
 // frustum in a horizontal frame, enclosing roll and off-axis projections.
 // Fit the same number of rows between the visible banks of the frustum.
@@ -194,9 +251,10 @@ export function waterRows(h,down,rollX,rollY,lens,shiftX=0,shiftY=0){
 }
 
 export function renderer(canvas,refresh=()=>{}){
-  const contactVelocity=new Float32Array(28)
+  const contactVelocity=new Float32Array(28),sternLevels=new Float32Array(26)
   const g=canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:true,preserveDrawingBuffer:false})
   if(!g)throw Error('WebGL 2 is unavailable. Enable hardware acceleration in your browser.')
+  const multisample=g.getParameter(g.SAMPLES)>1
   const limit=Math.min(g.getParameter(g.MAX_RENDERBUFFER_SIZE),g.getParameter(g.MAX_TEXTURE_SIZE),...g.getParameter(g.MAX_VIEWPORT_DIMS))
   const release=[]
   const create = type=>{
@@ -204,18 +262,44 @@ export function renderer(canvas,refresh=()=>{}){
     release.push(()=>g['delete'+type](item))
     return item
   }
-  function program(vertex,fragment){
+  const parallel=g.getExtension('KHR_parallel_shader_compile')
+  const meter=frameCost(g),{stage}=meter
+  release.push(meter.reset)
+  const waiting=new Set(),surfaceLinks=new Set(),vertexStages=new Map(),bindings=new Map()
+  release.push(()=>{waiting.clear();surfaceLinks.clear();vertexStages.clear();bindings.clear()})
+  function link(vertex,fragment,surface=false){
     const pass=create('Program')
     for(const [kind,text] of [[g.VERTEX_SHADER,vertex],[g.FRAGMENT_SHADER,fragment]]){
-      const shader=g.createShader(kind)
-      g.shaderSource(shader,text)
-      g.compileShader(shader)
+      // A material edit typically changes only the fragment stage.
+      // Programs sharing a vertex source can link to the same object.
+      const shared=kind===g.VERTEX_SHADER
+      let shader=shared&&vertexStages.get(text)
+      if(!shader){
+        shader=g.createShader(kind)
+        release.push(()=>g.deleteShader(shader))
+        g.shaderSource(shader,text)
+        g.compileShader(shader)
+        if(shared)vertexStages.set(text,shader)
+      }
       g.attachShader(pass,shader)
-      g.deleteShader(shader)
     }
     // Submit both stages together. Asking for compile results after each
     // stage stalls the main thread even when the following link succeeds.
     g.linkProgram(pass)
+    if(parallel)(surface?surfaceLinks:waiting).add(pass)
+    return pass
+  }
+  function program(vertex,fragment,surface=false){
+    const pass=link(vertex,fragment,surface)
+    let draw
+    const use=state=>(draw??=bindProgram(pass))(state)
+    if(surface)use.pass=pass
+    return use
+  }
+  function bindProgram(pass){
+    if(bindings.has(pass))return bindings.get(pass)
+    waiting.delete(pass)
+    surfaceLinks.delete(pass)
     if(!g.getProgramParameter(pass,g.LINK_STATUS)){
       const logs=g.getAttachedShaders(pass).map(shader=>g.getShaderInfoLog(shader))
       throw Error([...logs,g.getProgramInfoLog(pass)].filter(Boolean).join('\n'))
@@ -229,16 +313,27 @@ export function renderer(canvas,refresh=()=>{}){
       const apply=({
         [g.FLOAT]:v=>g.uniform1f(loc,v), [g.FLOAT_VEC2]:v=>g.uniform2fv(loc,v),
         [g.FLOAT_VEC3]:v=>g.uniform3fv(loc,v),[g.FLOAT_VEC4]:v=>g.uniform4fv(loc,v),
-        [g.SAMPLER_2D]:v=>g.uniform1i(loc,v),[g.SAMPLER_3D]:v=>g.uniform1i(loc,v),[g.BOOL]:v=>g.uniform1i(loc,v),[g.INT]:v=>g.uniform1i(loc,v),
+        [g.UNSIGNED_INT_SAMPLER_2D]:v=>g.uniform1i(loc,v),[g.SAMPLER_2D]:v=>g.uniform1i(loc,v),[g.SAMPLER_3D]:v=>g.uniform1i(loc,v),[g.BOOL]:v=>g.uniform1i(loc,v),[g.INT]:v=>g.uniform1i(loc,v),
         [g.FLOAT_MAT3]:v=>g.uniformMatrix3fv(loc,false,v)
       })[type]
       if(!apply) throw Error('Unhandled uniform '+key)
-      setters.push(state=>apply(state[key]))
+      // Uniform state belongs to this program, even across mirror passes.
+      // Scalars can be skipped by value. Vectors and arrays are often
+      // mutated in place (wake, FFT and camera), always upload those.
+      if(type===g.FLOAT||type===g.BOOL||type===g.INT||type===g.SAMPLER_2D||type===g.SAMPLER_3D){
+        let last=NaN
+        setters.push(state=>{
+          const value=state[key]
+          if(last!==value){apply(value);last=value}
+        })
+      }else setters.push(state=>apply(state[key]))
     }
-    return state=>{
+    const bind=state=>{
       g.useProgram(pass)
       for(const set of setters)set(state)
     }
+    bindings.set(pass,bind)
+    return bind
   }
   function upload({vertices,indices,groups},stride=6){
     const vao=create('VertexArray')
@@ -254,25 +349,109 @@ export function renderer(canvas,refresh=()=>{}){
     g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,create('Buffer'))
     g.bufferData(g.ELEMENT_ARRAY_BUFFER,indices,g.STATIC_DRAW)
     const count=indices.length
-    const range=(first,n)=>g.drawElements(g.TRIANGLES,n,g.UNSIGNED_INT,first*4)
+    const strideBytes=indices.BYTES_PER_ELEMENT
+    const format=strideBytes===2?g.UNSIGNED_SHORT:g.UNSIGNED_INT
+    const range=(first,n)=>{
+      meter.count(n/3)
+      g.drawElements(g.TRIANGLES,n,format,first*strideBytes)
+    }
     return (instances=1,view)=>{
       g.bindVertexArray(vao)
-      if(view&&groups?.length)groveRanges(groups,count,view,range)
-      else g.drawElementsInstanced(g.TRIANGLES,count,g.UNSIGNED_INT,0,instances)
+      if(view&&groups?.length){
+        const cull=groups[0].x0===undefined?groveRanges:cliffRanges
+        cull(groups,count,view,range)
+      }
+      else{
+        meter.count(count/3*instances)
+        g.drawElementsInstanced(g.TRIANGLES,count,format,0,instances)
+      }
     }
   }
   const clear=()=>{while(release.length)release.pop()()}
   try{
-    const sky=program(shaders.skyVertex,shaders.skyFragment)
-    const world=program(shaders.objectVertex,shaders.objectFragment)
+    // Keep the water-only export independent of the sky and island programs.
+    // Submit both stages up front and wait only at their first use.
+    let rockDepth
+    function depthPass(){
+      // Use the identical projected position and cutoff as objectFragment.
+      return rockDepth??=program(shaders.objectVertex,`#version 300 es
+precision highp float;
+in vec3 world;
+uniform float flip,facetResponse;
+out vec4 color;
+void main(){
+  if(world.y<-.07&&(flip<0.||facetResponse<=0.))discard;
+  color=vec4(0.);
+}`)
+    }
+    const skies=[],worlds=[]
+    function sceneryPass(cache,vertex,fragment,offshore){
+      const key=Number(offshore)
+      if(!cache[key]){
+        cache[key]=program(vertex,shaders.sceneryShader(fragment,offshore))
+      }
+      return cache[key]
+    }
+    function skyPass(sea,s){
+      // Only create a reduced program on an exact, fully covered opening.
+      // A general sky already in the cache also covers this endpoint. Don't
+      // force a second compilation at the end of a weather transition.
+      if(sea&&(!skies[1]||skies[2])&&shaders.fullFront(s)){
+        return skies[2]??=program(shaders.skyVertex,shaders.sceneryShader(shaders.stormSkyFragment,true))
+      }
+      return sceneryPass(skies,shaders.skyVertex,shaders.skyFragment,sea)
+    }
+    const worldPass=sea=>sceneryPass(worlds,shaders.objectVertex,shaders.objectFragment,sea)
+    const sky=state=>skyPass(state.offshore,state)(state)
+    const world=state=>worldPass(state.offshore)(state)
+    let flumeSheet,flumeGrid
     const surfaces=[]
+    const effects=new Map()
+    function bindField(key,source){
+      const unit=key==='paint'?21:key==='light'?22:23
+      let slot=effects.get(key)
+      if(!source){
+        if(slot){g.deleteTexture(slot.texture);effects.delete(key)}
+        return 0
+      }
+      const fp=key==='hydraulic'
+      if(slot?.source===source&&slot.version===source.version)return unit
+      g.activeTexture(g.TEXTURE0+unit)
+      if(!slot){
+        slot={texture:g.createTexture()}
+        effects.set(key,slot)
+        g.bindTexture(g.TEXTURE_2D,slot.texture)
+        for(const k of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,k,g.CLAMP_TO_EDGE)
+        g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,fp?g.NEAREST:g.LINEAR)
+        g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,fp?g.NEAREST:g.LINEAR)
+      }else g.bindTexture(g.TEXTURE_2D,slot.texture)
+      const {size,data,height=size}=source
+      const type=fp?g.FLOAT:g.UNSIGNED_BYTE
+      // A sparse wake reuses its CPU buffer. A skipped frame, a new field,
+      // or a dense update needs a complete upload to keep the GPU in sync.
+      const dirty=source.dirty
+      if(dirty&&slot.source?.data===data&&source.version===slot.version+1&&
+         dirty.length<=6&&dirty.reduce((sum,r)=>sum+r.w*r.h,0)<size*height*.65){
+        g.pixelStorei(g.UNPACK_ROW_LENGTH,size)
+        try{
+          for(const {x,y,w,h} of dirty)
+            g.texSubImage2D(g.TEXTURE_2D,0,x,y,w,h,g.RGBA,type,data,4*(y*size+x))
+        }finally{g.pixelStorei(g.UNPACK_ROW_LENGTH,0)}
+      }else if(slot.source?.size===size)g.texSubImage2D(g.TEXTURE_2D,0,0,0,size,height,g.RGBA,type,data)
+      else g.texImage2D(g.TEXTURE_2D,0,fp?g.RGBA32F:g.RGBA8,size,height,0,g.RGBA,type,data)
+      slot.source=source;slot.version=source.version
+      g.activeTexture(g.TEXTURE1)
+      return unit
+    }
+    const clearFields=()=>{for(const id of effects.keys())bindField(id,null)}
+    release.push(clearFields)
     const walls={}
-    let lamps,wall,yacht,cruiser,trawl,marineWorld,mirrorFrame=0,lastScene=''
+    let lamps,wall,yacht,cruiser,trawl,workingBoat,marineWorld,mirrorFrame=0,lastScene=''
     let atlasImage,landTexture
     function materials(state){
       state.landscapeReady=false
       state.landscapeMap=0
-      if(state.styleId!==0||state.offshore||state.habitat===6||!(state.land||state.boat))return
+      if(!state.detailedWater||state.offshore||state.habitat===6||!(state.land||state.boat))return
       if(!atlasImage){
         atlasImage=sheetImage()
         if(!atlasImage)return
@@ -414,12 +593,13 @@ export function renderer(canvas,refresh=()=>{}){
     }
     function shoreBatch(state){
       const small=state.detail<.6
-      const grove=state.landscapeReady?'scan':state.scene==='swamp'&&state.gameStyle>0
+      const grove=habitat.groveStyle(state,state.landscapeReady)
       return banks[state.scene+small+grove]??=upload(habitat.shoreMesh(state.scene,small,grove))
     }
     const impactLevels=impactSampler()
     let leaves,cast,atlas,target,zBuffer,mapSize=0,sunKey='',sunDir
     function projectShade(state,profile){
+      state.leafAA=false
       state.shadeSize=0
       state.canopyMap=6
       state.shadeMap=0
@@ -481,7 +661,15 @@ export function renderer(canvas,refresh=()=>{}){
         bank??=program(habitat.bankVertex,habitat.bankFragment)
         const draw=shoreBatch(state)
         bank(state)
+        if(state.leafAA){
+          g.enable(g.SAMPLE_ALPHA_TO_COVERAGE)
+          g.colorMask(true,true,true,false)
+        }
         draw(1,state)
+        if(state.leafAA){
+          g.colorMask(true,true,true,true)
+          g.disable(g.SAMPLE_ALPHA_TO_COVERAGE)
+        }
       }
       if(state.habitat===3){
         falls??=program(habitat.fallsVertex,habitat.fallsFragment)
@@ -493,11 +681,136 @@ export function renderer(canvas,refresh=()=>{}){
     let model,bowSpray,spindrift,spray,crown
     const props={}
     const grids={}
-    g.activeTexture(g.TEXTURE0)
-    g.bindTexture(g.TEXTURE_2D,create('Texture'))
-    g.texImage2D(g.TEXTURE_2D,0,g.RGBA,512,512,0,g.RGBA,g.UNSIGNED_BYTE,surfaceMap())
-    g.generateMipmap(g.TEXTURE_2D)
-    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR)
+    // Only defer opaque water. The record carries a sky sentinel for
+    // partially covered views, including gaps behind steep crests.
+    // The normal grid still writes the final MSAA depth
+    // at every sample along ships, shorelines and overlapping waves.
+    let flight,flightDisabled=false
+    const aerialPasses=new Map(),emptyWater=new Float32Array(4)
+    const records=new Map(),resolves=new Map()
+    const skyRecord=new Uint32Array([0,0,0,0xffffffff])
+    function releaseFlight(){
+      if(!flight)return
+      for(const texture of flight.maps)g.deleteTexture(texture)
+      g.deleteRenderbuffer(flight.z)
+      g.deleteFramebuffer(flight.geometry)
+      g.deleteFramebuffer(flight.shading)
+      flight=null
+    }
+    release.push(releaseFlight)
+    function flightBuffers(width,height,offshore){
+      const channels=offshore?4:3
+      if(flight?.width===width&&flight.height===height&&flight.channels===channels)return true
+      releaseFlight()
+      // Use even-height strips so derivative quads never cross a join.
+      // The lit image stays full size. Cap intermediate storage even at 4K.
+      const strips=Math.ceil(width*height/1048576)
+      const rows=min(height,2*Math.ceil(height/(2*strips)))
+      const maps=[],geometry=g.createFramebuffer(),shading=g.createFramebuffer(),z=g.createRenderbuffer()
+      flight={geometry,shading,z,maps,width,height,rows,channels}
+      const targets=[]
+      const attach=(i,format,slot)=>{
+        const map=g.createTexture()
+        maps.push(map)
+        g.activeTexture(g.TEXTURE0+16+i)
+        g.bindTexture(g.TEXTURE_2D,map)
+        g.texStorage2D(g.TEXTURE_2D,1,format,width,i===4?height:rows)
+        g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST)
+        g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST)
+        g.framebufferTexture2D(g.FRAMEBUFFER,slot,g.TEXTURE_2D,map,0)
+      }
+      g.bindFramebuffer(g.FRAMEBUFFER,geometry)
+      for(let i=0;i<channels;i++){
+        targets.push(g.COLOR_ATTACHMENT0+i)
+        attach(i,g.RGBA32UI,targets[i])
+      }
+      g.drawBuffers(targets)
+      g.bindRenderbuffer(g.RENDERBUFFER,z)
+      g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT24,width,rows)
+      g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,z)
+      g.bindRenderbuffer(g.RENDERBUFFER,null)
+      let ok=g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE
+      g.bindFramebuffer(g.FRAMEBUFFER,shading)
+      attach(4,g.RGBA8,g.COLOR_ATTACHMENT0)
+      ok=ok&&g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE
+      g.bindFramebuffer(g.FRAMEBUFFER,null)
+      g.activeTexture(g.TEXTURE1)
+      if(!ok){releaseFlight();flightDisabled=true}
+      return ok
+    }
+    function flightPasses({variant,features,detail,facets,offshore}){
+      let passes=aerialPasses.get(variant)
+      if(!passes){
+        const vertex=shaders.surfaceVertex(features,offshore)
+        // Glow, paint and optical edits change only the lighting program.
+        // Reuse the exact geometry and MSAA programs and their uniform cache.
+        const recordKey=(features&(2|1024|2048))|Number(offshore)
+        if(!records.has(recordKey))records.set(recordKey,link(vertex,shaders.aerialSurface(features&2,offshore),true))
+        const shade=link(shaders.skyVertex,shaders.waterShader(detail,facets,false,offshore,false,features,true),true)
+        if(!resolves.has(vertex))resolves.set(vertex,link(vertex,shaders.aerialResolve,true))
+        passes={pending:[records.get(recordKey),shade,resolves.get(vertex)]}
+        aerialPasses.set(variant,passes)
+      }
+      return passes
+    }
+    function fly(state,grid,plan){
+      const passes=flightPasses(plan),variant=plan.variant
+      if(passes.pending){
+        // During a camera move, keep drawing with the already-linked
+        // forward program while the browser builds the aerial variant.
+        if(parallel&&surfaces[variant]&&passes.pending.some(p=>!g.getProgramParameter(p,parallel.COMPLETION_STATUS_KHR)))return false
+        if(passes.pending.some(p=>!g.getProgramParameter(p,g.LINK_STATUS))){
+          flightDisabled=true
+          releaseFlight()
+          return false
+        }
+        passes.record=bindProgram(passes.pending[0])
+        passes.shade=bindProgram(passes.pending[1])
+        passes.finish=bindProgram(passes.pending[2])
+        passes.pending=null
+      }
+      if(!flightBuffers(canvas.width,canvas.height,state.offshore))return false
+      const {width,height,rows,geometry,shading}=flight
+      Object.assign(state,{flightPos:16,flightParcel:17,flightTangent:18,flightFold:19,flightColor:20})
+      for(let row=0;row<height;row+=rows){
+        g.bindFramebuffer(g.FRAMEBUFFER,geometry)
+        g.viewport(0,-row,width,height)
+        g.clear(g.DEPTH_BUFFER_BIT)
+        // Every strip reuses the same attachments. Mark uncovered pixels
+        // before rasterizing so an old wave can never appear above the sea.
+        g.clearBufferuiv(g.COLOR,0,skyRecord)
+        passes.record(state)
+        grid()
+        g.bindFramebuffer(g.FRAMEBUFFER,shading)
+        // A moving shoreline can expose a pixel from the previous frame.
+        // A zero alpha value is a dry sample, not black water.
+        if(!row)g.clearBufferfv(g.COLOR,0,emptyWater)
+        g.viewport(0,row,width,min(rows,height-row))
+        g.disable(g.DEPTH_TEST)
+        g.bindVertexArray(null)
+        state.flightY=row
+        passes.shade(state)
+        arrays(g.TRIANGLES,0,3)
+        g.enable(g.DEPTH_TEST)
+      }
+      g.bindFramebuffer(g.FRAMEBUFFER,null)
+      g.viewport(0,0,width,height)
+      passes.finish(state)
+      grid()
+      return true
+    }
+
+    let fieldTexture
+    function prepareField(){
+      if(fieldTexture)return
+      g.activeTexture(g.TEXTURE0)
+      fieldTexture=create('Texture')
+      g.bindTexture(g.TEXTURE_2D,fieldTexture)
+      g.texImage2D(g.TEXTURE_2D,0,g.RGBA,512,512,0,g.RGBA,g.UNSIGNED_BYTE,surfaceMap())
+      g.generateMipmap(g.TEXTURE_2D)
+      g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR)
+      g.activeTexture(g.TEXTURE1)
+    }
     g.activeTexture(g.TEXTURE1)
     const mirror=create('Texture')
     g.bindTexture(g.TEXTURE_2D,mirror)
@@ -505,10 +818,11 @@ export function renderer(canvas,refresh=()=>{}){
     g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR)
     for(const axis of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,axis,g.CLAMP_TO_EDGE)
     const frame=create('Framebuffer'),depth=create('Renderbuffer')
-    let w=0,h=0,lastMirrorEye=null
+    let w=0,h=0,lastMirrorEye=null,mirrorLevels=1,splitBytes=0
     function resize(width,height){
       w=width
       h=height
+      mirrorLevels=1
       g.bindTexture(g.TEXTURE_2D,mirror)
       g.texImage2D(g.TEXTURE_2D,0,g.RGBA,w,h,0,g.RGBA,g.UNSIGNED_BYTE,null)
       g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,mirror,0)
@@ -540,21 +854,38 @@ export function renderer(canvas,refresh=()=>{}){
         draw()
       }
     }
-    function backdrop(state,bodies,visible,deferSky=false){
-      g.clearColor(0,0,0,0)
+    function backdrop(state,bodies,visible,deferSky=false,main=false){
+      // Only the multisampled, opaque main view can use alpha to mask
+      // samples. Preserve alpha on cutouts for compositing and captures.
+      state.leafAA=main&&visible&&multisample&&state.land&&state.habitat>=3&&state.habitat<=5
+      g.clearColor(0,0,0,state.leafAA?1:0)
       g.clear(g.DEPTH_BUFFER_BIT | g.COLOR_BUFFER_BIT)
       g.enable(g.DEPTH_TEST)
       nature(state,state.land)
       if(state.land&&state.habitat<3){
-        world({...state,boat:false})
+        const landState={...state,boat:false}
         const detail=state.detail
         const key=(state.landscapeReady?'scan':'plain')+detail
-        const islands=state.offshore?(shore['channel'+detail]??=upload(channel(detail<.6))):(shore[key]??=upload(coastline(detail,state.landscapeReady)))
-        islands()
+        const islands=state.offshore?(shore['channel'+detail]??=upload(channel(detail<.6))):(shore[key]??=upload(coastStrips(coastline(detail,state.landscapeReady))))
+        // Offset away from the viewer, then use normal LESS in the
+        // color pass. Tied depths retain the original draw order.
+        if(state.offshore){
+          depthPass()(landState)
+          g.colorMask(false,false,false,false)
+          g.enable(g.POLYGON_OFFSET_FILL)
+          g.polygonOffset(0,2)
+          try{islands(1,state)}finally{
+            g.polygonOffset(0,0)
+            g.disable(g.POLYGON_OFFSET_FILL)
+            g.colorMask(true,true,true,true)
+          }
+        }
+        world(landState)
+        islands(1,state)
       }
       if(state.boat){
         world(state)
-        const hull=state.offshore?(trawl??=upload(trawler())):state.landscapeReady&&state.habitat===1?
+        const hull=state.offshore?(state.styleId===2?(workingBoat??=upload(trawler(true))):(trawl??=upload(trawler()))):state.landscapeReady&&state.habitat===1?
           (cruiser??=upload(cruisingBoat())):(yacht??=upload(sailboat()))
         hull()
       }
@@ -567,7 +898,7 @@ export function renderer(canvas,refresh=()=>{}){
         g.depthFunc(g.LEQUAL)
         g.bindVertexArray(null)
         sky(state)
-        g.drawArrays(g.TRIANGLES,0,3)
+        arrays(g.TRIANGLES,0,3)
         g.depthFunc(g.LESS)
       }
       if(state.offshore&&state.boat&&state.bloom>0){
@@ -577,19 +908,66 @@ export function renderer(canvas,refresh=()=>{}){
         g.depthMask(false)
         g.bindVertexArray(null)
         lamps({...state,bufferHeight:state.flip<0?h:canvas.height})
-        g.drawArrays(g.POINTS,0,7)
+        arrays(g.POINTS,0,7)
         g.depthMask(true)
         g.disable(g.BLEND)
       }
     }
     function marinePass(state,bodies,diving){
       marineWorld??={meshes:[]}
-      if(diving)marineWorld.water??=program(shaders.skyVertex,marine.submerged)
-      const {meshes,water}=marineWorld
+      if(diving)state.detailedWater=marine.detailedDive(state)
+      state.bedReady=false
+      state.bedAtlas=state.bedRange=0
+      state.bedCone=marine.bedCone(state.forward[1],state.rightAxis[1],state.lens)
+      const image=diving&&marine.diveArt(state,state.eye[1])
+      if(image&&!marineWorld.image){
+        marineWorld.image=image
+        if(!image.complete){
+          image.addEventListener('load',refresh,{once:true})
+          release.push(()=>image.removeEventListener('load',refresh))
+        }
+      }
+      if(image?.naturalWidth){
+        // The banks and their mirror are finished. Borrow the land sampler
+        // until the end of this pass, including during waterline blends.
+        g.activeTexture(g.TEXTURE13)
+        if(!marineWorld.atlas){
+          marineWorld.atlas=create('Texture')
+          g.bindTexture(g.TEXTURE_2D,marineWorld.atlas)
+          g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,image)
+          g.generateMipmap(g.TEXTURE_2D)
+          g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR)
+        }else g.bindTexture(g.TEXTURE_2D,marineWorld.atlas)
+        g.activeTexture(g.TEXTURE1)
+        state.bedReady=true
+        state.bedAtlas=13
+        state.bedRange=marine.bedRange(state)
+      }
+      try{drawMarine(state,bodies,diving)}
+      finally{
+        if(state.bedReady){
+          g.activeTexture(g.TEXTURE13)
+          g.bindTexture(g.TEXTURE_2D,landTexture||null)
+          g.activeTexture(g.TEXTURE1)
+        }
+      }
+    }
+    function divePass(state){
+      marineWorld??={meshes:[]}
+      return hasFinish(state)?(marineWorld.lit??=program(shaders.skyVertex,finishShader(marine.submerged,true))):
+        (marineWorld.water??=program(shaders.skyVertex,marine.submerged))
+    }
+    function lifePass(){
+      marineWorld??={meshes:[]}
+      return marineWorld.life??=program(marine.seaLifeVertex,marine.seaLifeFragment)
+    }
+    function drawMarine(state,bodies,diving){
+      const {meshes}=marineWorld
+      const water=diving&&divePass(state)
       const bounded=state.tankLife&&state.areaId===3
       if(diving){
         g.clear(g.DEPTH_BUFFER_BIT)
-        if(state.mappedBed){
+        if(state.mappedBed||state.bedReady&&state.habitat===0){
           g.enable(g.DEPTH_TEST)
           g.depthFunc(g.LEQUAL)
         }else g.disable(g.DEPTH_TEST)
@@ -597,19 +975,19 @@ export function renderer(canvas,refresh=()=>{}){
         state.linearBed=linearBed&&!!depthGrid
         g.bindVertexArray(null)
         water(state)
-        g.drawArrays(g.TRIANGLES,0,3)
+        arrays(g.TRIANGLES,0,3)
         g.depthFunc(g.LESS)
         g.enable(g.DEPTH_TEST)
         propsPass(state,bodies)
         if(state.simpleBed)return
       }
-      const life=marineWorld.life??=program(marine.seaLifeVertex,marine.seaLifeFragment)
-      const attenuate=diving&&!bounded&&state.styleId===0
+      const life=lifePass()
+      const attenuate=diving&&!bounded&&state.detailedWater
       if(attenuate){
         g.enable(g.BLEND)
         g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ONE,g.ONE_MINUS_SRC_ALPHA)
       }
-      if(state.bed!=='abyss'){
+      if(state.bed!=='abyss'&&(!diving||marine.nearBed(state,state.eye[1]))){
         if(bounded){
           meshes[4]??=upload(marine.marineMesh(4))
           life({...state,species:4})
@@ -620,24 +998,40 @@ export function renderer(canvas,refresh=()=>{}){
             meshes[5](18)
           }
         }
-        if(state.rocks){life({...state,species:2});(meshes[2]??=upload(marine.marineMesh(2)))(bounded?64:256)}
+        if(state.bedReady){
+          const batches=marineWorld.scans??=new Map()
+          for(let i=0;i<marine.bedLayers(state.scene);i++){
+            const copies=marine.bedCopies(state,i,state.bedRange)
+            if(!copies)continue
+            const mesh=marine.bedMesh(state.scene,i)
+            if(!batches.has(mesh))batches.set(mesh,upload(mesh))
+            life({...state,species:6+i})
+            batches.get(mesh)(copies)
+          }
+        }else if(state.rocks){life({...state,species:2});(meshes[2]??=upload(marine.marineMesh(2)))(bounded?64:256)}
         if(state.plants){life({...state,species:1});(meshes[1]??=upload(marine.marineMesh(1)))(bounded?121:484)}
       }
       if(state.fish){life({...state,species:0});(meshes[0]??=upload(marine.marineMesh(0)))(state.fish)}
       if(attenuate)g.disable(g.BLEND)
-      if(diving&&state.particles){
+      if(diving&&(state.particles||state.bubblePlume)){
         g.bindVertexArray(null)
         g.enable(g.BLEND)
         g.depthMask(false)
         g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ONE,g.ONE_MINUS_SRC_ALPHA)
         life({...state,species:3})
-        g.drawArrays(g.POINTS,0,Math.round(1600*state.particles))
+        arrays(g.POINTS,0,marine.divePoints(state))
         g.depthMask(true)
         g.disable(g.BLEND)
       }
     }
     let merge,upper,lower,wetWall,tankImage,tankW,tankH
     release.push(()=>{if(tankImage)g.deleteTexture(tankImage)})
+    function glassPass(glass){
+      if(!glass)return wall??=program(wallVertex,wallFragment)
+      const define=source=>source.replace('#version 300 es',
+        '#version 300 es\n#define TANK_REFRACTION 1\n#define CAPTURED_CANVAS 1')
+      return wetWall??=program(define(wallVertex),define(wallFragment))
+    }
     function captureTank(){
       const {width,height}=canvas
       g.activeTexture(g.TEXTURE12)
@@ -662,19 +1056,92 @@ export function renderer(canvas,refresh=()=>{}){
       g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE)
       g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE)
       g.copyTexImage2D(g.TEXTURE_2D,0,g.RGBA,0,0,canvas.width,canvas.height,0)
+      splitBytes=canvas.width*canvas.height*8
       g.activeTexture(g.TEXTURE1)
     }
+    // Lens diffusion belongs to the final camera, never a reflection pass
+    // or the host renderer. Keep only a quarter-resolution light pyramid
+    // plus the resolved frame. Reuse storage until the viewport changes.
+    let extract,scatter,lensTarget,sourceImage,highlights,lensW=0,lensH=0
+    function resetLens(){
+      if(sourceImage)g.deleteTexture(sourceImage)
+      if(highlights)g.deleteTexture(highlights)
+      sourceImage=highlights=null
+      lensW=lensH=0
+    }
+    release.push(resetLens)
+    function diffuse(strength){
+      stage('bloom')
+      extract??=program(shaders.skyVertex,shaders.brightPass)
+      scatter??=program(shaders.skyVertex,shaders.diffusePass)
+      lensTarget??=create('Framebuffer')
+      const width=canvas.width,height=canvas.height
+      const smallW=Math.ceil(width/4),smallH=Math.ceil(height/4)
+      if(width!==lensW||height!==lensH){
+        resetLens()
+        const allocate=(unit,w,h,levels)=>{
+          const tex=g.createTexture()
+          g.activeTexture(unit)
+          g.bindTexture(g.TEXTURE_2D,tex)
+          g.texStorage2D(g.TEXTURE_2D,levels,g.RGBA8,w,h)
+          g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,levels>1?g.LINEAR_MIPMAP_LINEAR:g.LINEAR)
+          g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE)
+          g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE)
+          return tex
+        }
+        sourceImage=allocate(g.TEXTURE14,width,height,1)
+        highlights=allocate(g.TEXTURE15,smallW,smallH,Math.min(8,1+Math.floor(Math.log2(Math.max(smallW,smallH)))))
+        lensW=width
+        lensH=height
+      }
+      g.activeTexture(g.TEXTURE14)
+      g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,0,0,width,height)
+      g.bindFramebuffer(g.FRAMEBUFFER,lensTarget)
+      g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,highlights,0)
+      g.viewport(0,0,smallW,smallH)
+      g.disable(g.DEPTH_TEST)
+      g.disable(g.BLEND)
+      g.bindVertexArray(null)
+      extract({image:14})
+      arrays(g.TRIANGLES,0,3)
+      g.bindFramebuffer(g.FRAMEBUFFER,null)
+      g.activeTexture(g.TEXTURE15)
+      g.generateMipmap(g.TEXTURE_2D)
+      g.activeTexture(g.TEXTURE1)
+      g.viewport(0,0,width,height)
+      g.enable(g.BLEND)
+      g.blendFuncSeparate(g.ONE_MINUS_DST_COLOR,g.ONE,g.ZERO,g.ONE)
+      scatter({highlights:15,lensBloom:strength,radius:Math.max(.25,Math.log2(height/270))})
+      arrays(g.TRIANGLES,0,3)
+      g.disable(g.BLEND)
+      g.enable(g.DEPTH_TEST)
+    }
+    function arrays(mode,offset,count){
+      if(mode===g.POINTS)meter.count(0,count)
+      else meter.count(count/3)
+      g.drawArrays(mode,offset,count)
+    }
+    function neutral(settings){
+      return {...settings,mode:'plain',land:false,boat:false,tankLife:false,
+        sun:50,bearing:30,sunColor:'#ffffff',intensity:0,glitter:0,shimmer:0,reflection:0,
+        clouds:0,cloudShadow:0,haze:0,stars:0,flash:false,rain:0,storm:0,mist:0,bloom:0,
+        fish:0,rocks:0,plants:0,particles:0,bubblePlume:0,diveLamp:0,shafts:0,caustics:0,bed:'abyss',sprayAmount:0}
+    }
     function draw(settings,waves,camera,t,impacts,bodies,host,quality){
-      if((host.depthGrid??null)!==depthGrid)uploadDepth(host.depthGrid)
+      prepareField()
+      if(flight&&(camera.eye[1]<.52||canvas.width!==flight.width||canvas.height!==flight.height))releaseFlight()
+      if(sourceImage&&(!settings.lensBloom||settings.area==='tank'||
+        quality==='low'||!['complete','included'].includes(settings.mode)))resetLens()
+      // The neutral material preview hides the Studio landscape, including
+      // its generated chart. A user-painted or imported bed is still water data.
+      const chart=settings.neutralPreview&&host.depthGrid?.basin?null:host.depthGrid
+      if((chart??null)!==depthGrid)uploadDepth(chart)
       // Both sides of a connected waterline share one history snapshot.
       uploadTrail(settings.neutralPreview?null:trailMap(waves,quality))
       // Inspection is a draw-time override. Keep the preset, weather clock,
       // spectrum and physics live so toggling back cannot reset the water.
       if(settings.neutralPreview){
-        settings={...settings,mode:'plain',land:false,boat:false,tankLife:false,
-          sun:50,bearing:30,sunColor:'#ffffff',intensity:0,glitter:0,shimmer:0,reflection:0,
-          clouds:0,cloudShadow:0,haze:0,stars:0,flash:false,rain:0,storm:0,mist:0,bloom:0,
-          fish:0,rocks:0,plants:0,particles:0,shafts:0,caustics:0,bed:'abyss',sprayAmount:0}
+        settings=neutral(settings)
         host={sky:'#778891',hasMap:false}
         bodies=[]
       }
@@ -683,50 +1150,203 @@ export function renderer(canvas,refresh=()=>{}){
         render(settings,waves,camera,t,impacts,bodies,host,quality,true)
         return
       }
-      const tankOutside=settings.area==='tank'&&(Math.abs(x-settings.centerX)>settings.width*.5||Math.abs(z-settings.centerZ)>settings.length*.5)
+      // An orbit below the waterline can still be wholly outside the tank.
+      const tankOutside=settings.area==='tank'&&(y<=-settings.bedDepth||
+        Math.abs(x-settings.centerX)>settings.width*.5||Math.abs(z-settings.centerZ)>settings.length*.5)
       if(!settings.underwater||tankOutside||settings.crossing!=='connected'||Math.abs(y)>=.52){
-        render(settings,waves,camera,t,impacts,bodies,host,quality)
+        render(settings,waves,camera,t,impacts,bodies,host,quality,tankOutside)
+        return
+      }
+      // A submerged lens only sees the air through refraction. The old
+      // half-metre split composited dry scenery over fully submerged views.
+      // Only blend the two views across the physical size of a small lens.
+      const wetOptics=settings.area!=='tank'&&marine.detailedDive(settings)
+      const centre=wetOptics?max(-.39,min(.39,sample(waves,x,z,t).height)):0
+      const gap=y-centre
+      if(wetOptics&&Math.abs(gap)>.054){
+        const under=gap<0
+        const lensY=under?min(y,-.035):max(y,.035)
+        render(settings,waves,lensY===y?camera:{...camera,eye:[x,lensY,z]},t,impacts,bodies,host,quality)
         return
       }
       merge??=program(shaders.skyVertex,marine.transition)
       upper??=create('Texture')
       lower??=create('Texture')
-      render(settings,waves,{...camera,eye:[x,.52,z]},t,impacts,bodies,host,quality)
+      // Let the lens move through the interface. A pair of fixed cameras
+      // separated by 1.04 m visibly freezes the bed in shallow water.
+      const natural=settings.style==='natural'&&settings.area!=='tank'
+      const clearance=wetOptics?.035:.52
+      render(settings,waves,{...camera,eye:[x,max(clearance,y),z]},t,impacts,bodies,host,quality)
       copyView(upper,3)
       const below=(settings.bedFollowsDepth||depthGrid?.basin)&&(depthGrid||settings.shelf)&&settings.area!=='tank'
         ?Math.min(.52,depthAt(settings,depthGrid,x,z)*.65):.52
-      render(settings,waves,{...camera,eye:[x,-below,z]},t,impacts,bodies,host,quality)
+      render(settings,waves,{...camera,eye:[x,-min(below,max(clearance,-y)),z]},t,impacts,bodies,host,quality)
       copyView(lower,4)
       g.disable(g.DEPTH_TEST)
       g.bindVertexArray(null)
       const illustrated=settings.area!=='tank'
-      const edge=[0,0,0]
-      if(illustrated){
-        // Reconstruct the curved edge of the water on the near side of
-        // the camera from the same displaced surface used by buoyancy.
-        const {forward,rightAxis,lens}=camera
-        for(let i=0;i<3;i++){
-          const across=(i-1)*lens[0]*.45
-          edge[i]=sample(waves,x+forward[0]*.45+rightAxis[0]*across,
-            z+forward[2]*.45+rightAxis[2]*across,t).height
+      const interfacePlane=marine.lensEdge((u,v)=>sample(waves,u,v,t).height,
+        x,z,centre,camera.forward,camera.rightAxis,camera.upAxis,camera.lens)
+      const wetLens=natural?min(.9,.27*settings.surfaceFilter+.92*settings.ripples):
+        settings.style==='fantasy'&&['cove','swamp','falls'].includes(settings.scene)
+        ?settings.filmGrade*Math.min(1,settings.ripples*3):0
+      stage('waterline')
+      merge({airView:3,waterView:4,level:wetOptics?gap/.054:y/.52,t,illustrated,...interfacePlane,wetLens,wetOptics,
+        ink:settings.ink,
+        lighting:Math.min(1,settings.intensity)*(1-.7*min(1,max(0,-settings.sun/8)))*(1-.57*settings.storm)})
+      arrays(g.TRIANGLES,0,3)
+    }
+    // Plan without drawing or advancing the simulation. Both preloading
+    // and live rendering use the same program key, including animated masks.
+    function surfacePlan(s,waves,camera,quality,grid){
+      const offshore=s.scene==='ocean'&&s.area!=='tank'
+      const base=offshore?shaders.surfaceFeatures(s,waves):shaders.inlandFeatures(s)
+      // The plain photographic ocean has a lightweight light input. Keep
+      // one linked program when toggling glow. Painted regions and material
+      // layers still require the full composition path.
+      const direct=offshore&&(base&64)&&quality==='balanced'&&!s.regions?.length&&!s.finishLayers?.length
+      const features=base|(direct?8192:finishFeatures(s))|(waves.flume?1024:0)|(waves.peaks?2048:0)
+      const detail=Number(offshore&&renderProfile(quality).detail===1)
+      const facets=offshore&&s.facetResponse===1
+      const zones=zoneUniforms(s)
+      const local=zones.zoneCount>0&&zonesInView(zones,camera.eye,camera.forward,camera.rightAxis,camera.upAxis,camera.lens)
+      const ramped=rampPath(s.colorRamp)
+      const variant=features*64+detail+(facets?2:0)+(local?4:0)+(offshore?8:0)+ramped*16
+      const sky=s.mode==='complete'||s.mode==='included'
+      const free=!s.shelf&&!grid
+      const flightTarget=offshore?free&&(features&64):
+        s.scene==='cove'&&(s.style==='natural'||s.style==='fantasy')&&(free||!s.shelf&&grid?.strand)
+      // An unmapped sea and the cove strand are opaque, even at the bank.
+      const overhead=camera.eye[1]>=16&&camera.forward[1]+Math.abs(camera.rightAxis[1])*camera.lens[0]+
+        Math.abs(camera.upAxis[1])*camera.lens[1]<-.09
+      const horizon=offshore&&oceanResolve(quality,multisample,canvas.width,canvas.height,camera.eye[1])
+      const aerial=!!(flightTarget&&sky&&!waves.flume&&!local&&!ramped&&s.area==='infinite'&&s.opacity===1&&
+        (overhead||horizon)&&!flightDisabled)
+      return {variant,offshore,features,detail,facets,local,zones,ramped,aerial,sky}
+    }
+    function forwardPass({variant,features,detail,facets,local,offshore,ramped}){
+      return surfaces[variant]??=program(shaders.surfaceVertex(features),
+        shaders.waterShader(detail,facets,local,offshore,ramped,features),true)
+    }
+    // A link can outlive its selection. Wait only for programs the current
+    // view will actually draw. A later edit can reuse an unfinished link,
+    // including a geometry pass shared by two aerial lighting variants.
+    function surfacePrograms(plan){
+      if(plan.aerial)return flightPasses(plan).pending??[]
+      return [forwardPass(plan).pass]
+    }
+    function preloadEffect(effect,s,waves,camera,host,quality){
+      if(!parallel||waiting.size||camera.eye[1]<0)return false
+      const plan=surfacePlan(s,waves,camera,quality,host.depthGrid)
+      if(effect==='glow'&&(plan.features&8192))return false
+      const extra=effect==='glow'?512:512|4096
+      const next=(plan.features&~8192)|extra
+      if(next===plan.features)return false
+      plan.variant+=(next-plan.features)*64
+      plan.features=next
+      if(!surfacePrograms(plan).some(pass=>surfaceLinks.has(pass)))return false
+      g.flush()
+      return true
+    }
+    function progress(plan,active){
+      // Submit links before synthesizing the texture. The worker driver
+      // can compile while the CPU prepares the very same wave samples.
+      if(!fieldTexture||plan.offshore&&!seaBands[+(!!(plan.features&32))]){
+        if(parallel&&(waiting.size||active.some(pass=>surfaceLinks.has(pass))))g.flush()
+        prepareField()
+        if(plan.offshore)prepareBand(!!(plan.features&32))
+      }
+      if(!parallel)return 0
+      for(const pass of waiting)if(g.getProgramParameter(pass,parallel.COMPLETION_STATUS_KHR))waiting.delete(pass)
+      let remaining=waiting.size
+      for(const pass of active)if(surfaceLinks.has(pass)){
+        if(g.getProgramParameter(pass,parallel.COMPLETION_STATUS_KHR))surfaceLinks.delete(pass)
+        else remaining++
+      }
+      return remaining
+    }
+    function prepare(s,waves,camera,host,quality,bodyCount,environmentEnabled){
+      if(!environmentEnabled){
+        s=neutral({...s,neutralPreview:true})
+        if(host.depthGrid?.basin)host={...host,depthGrid:null}
+        bodyCount=0
+      }
+      const [x,y,z]=camera.eye
+      const tank=s.area==='tank'
+      const outside=tank&&(y<=-s.bedDepth||Math.abs(x-s.centerX)>s.width*.5||Math.abs(z-s.centerZ)>s.length*.5)
+      const crossing=!outside&&s.underwater&&s.crossing==='connected'&&Math.abs(y)<.52
+      const below=!outside&&y<0
+      if(bodyCount)model??=program(shaders.objectVertex,shaders.propFragment)
+      if(crossing||below){
+        divePass(s)
+        if(!s.simpleBed)lifePass()
+        if(crossing)merge??=program(shaders.skyVertex,marine.transition)
+      }
+      if(tank){
+        const glass=s.tankRefraction>0&&s.transmission>0&&s.opacity>0&&
+          (bodyCount||s.tankLife||s.mode==='complete'&&(s.boat||s.land))
+        if(s.tankLife)lifePass()
+        glassPass(glass)
+      }
+      const plan=surfacePlan(s,waves,camera,quality,host.depthGrid)
+      const {offshore,sky}=plan
+      const scene=s.mode==='complete',included=scene||s.mode==='current'
+      const land=included&&s.land,boat=included&&s.boat
+      const isolated=s.mode==='inherit'||s.mode==='plain'||s.mode==='current'&&!s.studioLight
+      const mirror=!isolated&&!flatFinish(s)&&s.reflection>0
+      const id=habitat.habitatId(s.scene)
+      // Queue the most expensive work first. Never synchronously ask for
+      // link status until the extension reports completion.
+      const surface=!below||crossing
+      const active=surface?surfacePrograms(plan):[]
+      // Start the relevant embedded image while programs link. Otherwise
+      // the first prepared frame builds a second, temporary landscape and
+      // changes appearance a frame later when the scan arrives.
+      if((land||boat)&&!offshore&&id!==6&&shaders.detailedWater(s))sheetImage()
+      if(below||crossing)marine.diveArt(s,y)
+      if(surface&&(sky||mirror)||below&&marine.throughWindow(s,camera.forward[1],camera.rightAxis[1],camera.upAxis[1],camera.lens)){
+        if(surface)skyPass(offshore,s)
+        if(boat||land&&id<3)worldPass(offshore)
+        if(land&&offshore)depthPass()
+        if(boat&&offshore&&s.bloom>0)lamps??=program(shaders.lampVertex,shaders.lampFragment)
+      }
+      if(id>=3&&id<=5){
+        if(land){
+          bank??=program(habitat.bankVertex,habitat.bankFragment)
+          if(!isolated&&s.landShadows)cast??=program(habitat.shadowVertex,habitat.shadowFragment)
+          if(scene&&s.motes>0)motes??=program(habitat.moteVertex,habitat.moteFragment)
+        }
+        if(id===3){
+          falls??=program(habitat.fallsVertex,habitat.fallsFragment)
+          if(s.mist)fog??=program(habitat.mistVertex,habitat.mistFragment)
         }
       }
-      merge({airView:3,waterView:4,level:y/.52,t,illustrated,edge,
-        vertical:[camera.forward[1],camera.upAxis[1]*camera.lens[1]],ink:settings.ink,
-        lighting:Math.min(1,settings.intensity)*(1-.7*min(1,max(0,-settings.sun/8)))*(1-.57*settings.storm)})
-      g.drawArrays(g.TRIANGLES,0,3)
+      if(!surface)return progress(plan,active)
+      if(offshore&&boat&&scene&&s.physics!=='off'&&s.wash>0&&s.sprayAmount>0&&(s.shipSpeed>.4||s.height>.13))
+        bowSpray??=program(shaders.bowVertex,shaders.sprayFragment)
+      if(shaders.crestCount(s,waves.rmsSlope,quality))spindrift??=program(shaders.crestVertex,shaders.sprayFragment)
+      if(sky&&(s.rain>0||s.weather==='storm'||s.weather==='rain')&&s.rainStreaks>0)spray??=program(shaders.sprayVertex,shaders.sprayFragment)
+      if(sky&&quality!=='low'&&s.area!=='tank'&&s.lensBloom>0){
+        extract??=program(shaders.skyVertex,shaders.brightPass)
+        scatter??=program(shaders.skyVertex,shaders.diffusePass)
+      }
+      if(waves.flume&&(s.flumeCurl||s.flumeFill))flumeSheet??=program(shaders.view+sheetVertex,shaders.view+sheetFragment)
+      return progress(plan,active)
     }
     function render(settings,waves,camera,t,impacts,bodies,host,quality,dry=false){
+      stage('setup')
       const profile=renderProfile(quality)
       const inheritSky=settings.mode==='inherit',plain=settings.mode==='plain'||settings.mode==='current'&&!settings.studioLight
       const isolated=inheritSky||plain
       const scene=settings.mode==='complete'
       const visual=inheritSky?{...settings,sun:host.sun,bearing:host.bearing,clouds:0,
         cloudShadow:0,sunColor:host.color,glitter:host.intensity?settings.glitter:0,intensity:host.intensity||.8,haze:host.haze,stars:0,flash:false}:settings
-      const angle=Math.abs(visual.sun)*rad,az=visual.bearing*rad
+      const angle=shaders.skyElevation(visual),az=visual.bearing*rad
       const boat=(scene||settings.mode==='current')&&settings.boat
-      const offshore=settings.scene==='ocean'&&settings.area!=='tank'
-      const features=shaders.surfaceFeatures(visual)
+      const plan=surfacePlan(visual,waves,camera,quality,depthGrid)
+      const {offshore,features}=plan
+      if(flight&&!plan.aerial)releaseFlight()
+      waves.course=settings.scene==='cove'&&settings.area!=='tank'?sailCourse(settings,t):null
       if(offshore)prepareBand(!!(features&32))
       uploadSpectrum(waves.fft,t)
       const ride=!offshore&&boat&&settings.physics!=='off'
@@ -734,9 +1354,10 @@ export function renderer(canvas,refresh=()=>{}){
       const state={
         trailTexture:trailTexture?11:0,trailBox,
         liquidContacts:waves.trails?.contacts||emptyContacts,contactCount:waves.trails?.count||0,
-        fftGrid:waves.fft?9:0,fftLengths:waves.fft?.lengths||[0,0],fftOrbit:waves.fft?.orbit||0,phaseBend:waves.fft?.variation||0,
+        fftGrid:waves.fft?9:0,fftLengths:waves.fft?.lengths||[0,0],fftOrbit:waves.fft?.orbit||0,fftRidge:waves.fft?.ridge||[0,0,0,0],phaseBend:waves.fft?.variation||0,
+        lensClearance:settings.underwater&&settings.crossing==='connected'&&camera.eye[1]<.52&&camera.eye[1]>=0&&settings.area!=='tank'?.093:0,
         waterRows:waterRows(camera.eye[1],-camera.forward[1],camera.rightAxis[1],camera.upAxis[1],camera.lens),
-        ...visual,...camera,offshore,frontShape:shaders.frontShape(visual,offshore&&!isolated),habitat:habitat.habitatId(settings.scene),plain,externalLight:isolated,irradiance:shaders.skyFill(visual,isolated),rmsSlope:waves.rmsSlope,crestShape:waves.crestShape,detail:profile.detail,areaLength:settings.length,areaId:['infinite','rectangle','ellipse','tank'].indexOf(settings.area),t,flip:-1,reflectionPass:offshore,impacts,field:0,windBand:offshore?7:0,mirror:1,envMap:2,hostColor:rgb(host.sky),hasMap:host.hasMap,
+        ...visual,...camera,offshore,detailedWater:shaders.detailedWater(visual),frontShape:shaders.frontShape(visual,offshore&&!isolated),habitat:habitat.habitatId(settings.scene),plain,externalLight:isolated,irradiance:shaders.skyFill(visual,isolated),rmsSlope:waves.rmsSlope,crestShape:waves.crestShape,ridgePinch:waves.pinch,packetRms:waves.packetRms,detail:profile.detail,areaLength:settings.length,areaId:['infinite','rectangle','ellipse','tank'].indexOf(settings.area),t,flip:-1,reflectionPass:offshore,impacts,field:0,windBand:offshore?7:0,mirror:1,mirrorScale:shaders.mirrorScale(visual),envMap:2,hostColor:rgb(host.sky),hasMap:host.hasMap,
         boat,land:(scene||settings.mode==='current')&&settings.land,inheritSky,bolt,night:min(1,max(0,-visual.sun/8)),
         cloudKind:['cumulus','cirrus','front'].indexOf(visual.cloudType),
         floorTint:rgb(visual.floorTint),shaftTint:rgb(visual.shaftTint),scatterTint:rgb(visual.scatterTint),mirrorTint:rgb(visual.mirrorTint),glintTint:rgb(visual.glintTint),shadowTint:rgb(visual.shadowTint),lightTint:rgb(visual.lightTint),
@@ -745,24 +1366,34 @@ export function renderer(canvas,refresh=()=>{}){
         ...mooring(waves,t,ride),
         light:[sin(az)*cos(angle),sin(angle),cos(az)*cos(angle)],
         wind:[sin(settings.wind*rad),cos(settings.wind*rad)],
-        wakeFrame:waves.userWake?.frame||waves.vessel?.frame||[0,0,0,1],wakeScale:waves.userWake?.scale||1,
+        wakeFrame:waves.userWake?.frame||waves.vessel?.frame||[0,0,0,1],wakeScale:waves.userWake?.scale||1,wakeNight:min(1,max(0,-visual.sun/8)),
         turnRate:waves.userWake?.state.turnRate||waves.vessel?.state.turnRate||0,
         shipSpeed:settings.neutralPreview?0:waves.userWake?.state.speed||waves.vessel?.state.speed||0,
         waves:waves.waves,phases:waves.phase,lag:waves.lag,foamPhase:waves.foamPhase,foamHistory:waves.foamHistory,drift:waves.drift
       }
       for(const k of ['deep','shoal','glow','skyTop','sunColor','objectColor','waterTint'])state[k]=rgb(visual[k])
+      state.bandPeaks=waves.peaks||flatBands
+      if(features&8192)Object.assign(state,lightUniforms(visual,waves,state.wakeNight,quality,bindField))
+      else if(features&512)Object.assign(state,lightUniforms(visual,waves,state.wakeNight,quality,bindField),finishUniforms(settings))
+      else if(effects.size){bindField('paint',null);bindField('light',null)}
+      state.hydraulic=bindField('hydraulic',waves.flume?.surface)
+      state.hydraulicBox=waves.flume?.surface.box
       state.profileAmount=offshore&&boat&&settings.physics!=='off'?settings.hullContact:0
       state.contactVelocity=contactVelocity
       if(offshore&&boat)Object.assign(state,pose(settings,waves,t,state.profileAmount?contactVelocity:null))
+      if(state.profileAmount&&(state.styleId===2||state.styleId===0))sternProfile(waves,t,state,settings.draft,sternLevels)
+      state.sternLevels=sternLevels
       state.contactProfile=state.profileAmount?hullProfile(waves,t,state,settings.draft):dryHull
       Object.assign(state,rampUniforms(settings.colorRamp),depthUniforms(settings,depthGrid,depthGrid?8:0))
       materials(state)
+      if(state.land&&state.landShadows&&state.habitat>=3&&state.habitat<=5&&!isolated)stage('shadows')
       projectShade(state,profile)
       if(camera.eye[1]<0&&!dry){
         state.flip=1
         state.overheadLand=marine.throughWindow(settings,camera.forward[1],camera.rightAxis[1],camera.upAxis[1],camera.lens)
         state.overheadMap=0
         if(state.overheadLand){
+          stage('window')
           // Reuse the dormant reflection buffer for an upward view. The
           // projection is world-aligned, so panning never invalidates it.
           const size=min(limit,profile.coastal)
@@ -782,6 +1413,7 @@ export function renderer(canvas,refresh=()=>{}){
           state.overheadMap=1
         }
         g.viewport(0,0,canvas.width,canvas.height)
+        stage('dive')
         marinePass(state,bodies,true)
         return
       }
@@ -790,25 +1422,35 @@ export function renderer(canvas,refresh=()=>{}){
       // Fully matte Game motifs discard the reflection sample. Keep the
       // sampler complete but skip the extra scene draw and mip chain.
       const mirrorOff=isolated||flatFinish(settings)
-      const filtered=offshore||(settings.style==='natural'&&settings.windGrain>0&&profile.detail>.5)
+      const hasSky=scene||settings.mode==='included'
+      if(hasSky||!mirrorOff&&settings.reflection>0){
+        skyPass(offshore,visual)
+        if(boat||state.land&&state.habitat<3)worldPass(offshore)
+      }
+      const filtered=offshore||(state.detailedWater&&settings.windGrain>0&&profile.detail>.5)
       const [mw,mh]=mirrorOff?[1,1]:mirrorSize(settings,quality,canvas.width,canvas.height,false,limit)
       // The camera and hull travel together. Reusing the last mirror for
       // a fraction of a metre is safe during steady tracking. Rotations,
       // jumps, waterline changes and edits still refresh immediately.
-      const key=[...camera.forward,...camera.lens,settings.mode,settings.preset,boat,state.land,offshore,filtered].join(',')
+      const key=[...camera.forward,...camera.lens,state.mirrorScale,settings.mode,settings.preset,boat,state.land,offshore,filtered].join(',')
       const tracking=waves.vessel&&settings.followBoat&&state.shipSpeed>0
       const moved=!lastMirrorEye||camera.eye[1]!==lastMirrorEye[1]||
         Math.hypot(camera.eye[0]-lastMirrorEye[0],camera.eye[2]-lastMirrorEye[2])>(tracking?.47:0)
       const resizeNeeded=w!==mw||h!==mh
       const cadence=profile.cadence
       if(resizeNeeded||!mirrorOff&&settings.reflection>0&&(lastScene!==key||moved||mirrorFrame++%cadence===0||bolt>.05||settings.force)){
+        stage('reflection')
         g.bindFramebuffer(g.FRAMEBUFFER,frame)
         if(resizeNeeded)resize(mw,mh)
         g.viewport(0,0,w,h)
-        if(!mirrorOff&&settings.reflection>0)backdrop(state,bodies,true)
+        if(!mirrorOff&&settings.reflection>0){
+          const capture=state.mirrorScale===1?state:{...state,lens:camera.lens.map(axis=>axis/state.mirrorScale)}
+          backdrop(capture,bodies,true)
+        }
         g.bindFramebuffer(g.FRAMEBUFFER,null)
         g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,filtered?g.LINEAR_MIPMAP_LINEAR:g.LINEAR)
         if(filtered)g.generateMipmap(g.TEXTURE_2D)
+        mirrorLevels=filtered?32:1
         lastMirrorEye=camera.eye
       }
       lastScene=key
@@ -816,12 +1458,16 @@ export function renderer(canvas,refresh=()=>{}){
       state.flip=1
       state.reflectionPass=false
       const scenery=scene?state:{...state,boat:false,land:false}
-      const hasSky=scene||settings.mode==='included'
       // In the main camera an opaque surface writes depth across most
       // of the screen. Let the depth test skip the hidden cloud layers.
       // A transparent export or a reflected camera still needs its sky first.
-      const deferSky=offshore&&hasSky&&settings.opacity===1&&!state.wetFeather
-      backdrop(scenery,bodies,hasSky,deferSky)
+      // The inland depth path can be translucent on an imported shore.
+      // Only defer the sky if every fragment written by water is opaque.
+      const transparentBank=!depthGrid?.basin&&(settings.shelf||depthGrid)&&settings.shoreTransparency>0
+      const deferSky=hasSky&&settings.opacity===1&&!state.wetFeather&&settings.area!=='tank'&&
+        (offshore||!transparentBank)
+      stage('scenery')
+      backdrop(scenery,bodies,hasSky,deferSky,true)
       if(settings.area==='tank'&&settings.tankLife)marinePass(state,bodies,false)
       // The main framebuffer already contains the interior. Copy before the
       // top and side draws to avoid a feedback loop or redrawing the scene.
@@ -835,50 +1481,53 @@ export function renderer(canvas,refresh=()=>{}){
         tankImage=null
         tankW=tankH=0
       }
-      const levelOfDetail=Number(offshore&&profile.detail===1)
-      const facets=offshore&&settings.facetResponse===1
-      const zones=zoneUniforms(settings)
-      const local=zones.zoneCount>0&&zonesInView(zones,camera.eye,camera.forward,camera.rightAxis,camera.upAxis,camera.lens)
-      if(local)Object.assign(state,zones)
-      const ramped=rampPath(settings.colorRamp)
-      if(ramped===2){uploadDye(settings.colorRamp);state.rampTable=10}
-      const variant=features*64+levelOfDetail+(facets?2:0)+(local?4:0)+(offshore?8:0)+ramped*16
-      const shade=surfaces[variant]??=program(shaders.surfaceVertex(features),
-        shaders.waterShader(levelOfDetail,facets,local,offshore,ramped,features))
-      shade(state)
+      stage('surface')
+      if(plan.local)Object.assign(state,plan.zones)
+      if(plan.ramped===2){uploadDye(settings.colorRamp);state.rampTable=10}
       const grid=grids[quality]??=upload(oceanMesh(...profile.grid),2)
+      const aerial=plan.aerial&&fly(state,grid,plan)
+      if(!aerial)forwardPass(plan)(state)
       const tank=settings.area==='tank'
       if(settings.opacity<1||state.wetFeather>0||tank&&settings.transmission>0||(!offshore||isolated)&&settings.shoreTransparency>0&&!depthGrid?.basin&&(settings.shelf||depthGrid)){
         g.enable(g.BLEND)
         g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ONE,g.ONE_MINUS_SRC_ALPHA)
       }
-      grid()
-      if(deferSky){g.disable(g.BLEND);skyAndLamps(scenery,true)}
+      if(!aerial)grid()
+      if(deferSky){stage('sky');g.disable(g.BLEND);skyAndLamps(scenery,true)}
+      if(waves.flume&&(state.flumeCurl||state.flumeFill)){
+        stage('sheets')
+        const props=sheetState(settings,waves,t)
+        flumeSheet??=program(shaders.view+sheetVertex,shaders.view+sheetFragment)
+        flumeGrid??=upload(oceanMesh(80,36),2)
+        g.enable(g.BLEND)
+        g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ONE,g.ONE_MINUS_SRC_ALPHA)
+        for(const jetPass of [false,true])if((jetPass?props.sheetJet:props.sheetWave)[3]>.005){
+          flumeSheet({...state,...props,jetPass})
+          flumeGrid()
+        }
+      }
       if(tank){
-        if(glass){
-          const define=source=>source.replace('#version 300 es',
-            '#version 300 es\n#define TANK_REFRACTION 1\n#define CAPTURED_CANVAS 1')
-          wetWall??=program(define(wallVertex),define(wallFragment))
-        }else wall??=program(wallVertex,wallFragment)
+        stage('glass')
+        const drawWall=glassPass(glass)
         const shellDraw=walls[quality]??=upload(shell(...profile.grid))
         g.enable(g.BLEND)
         g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ONE,g.ONE_MINUS_SRC_ALPHA)
         // In a standalone aquarium the captured canvas contains the
         // entire background. The pane composes it in premultiplied RGBA.
-        if(glass&&settings.tankLife&&settings.style==='natural')g.disable(g.BLEND)
-        if(glass)wetWall(state)
-        else wall(state)
+        if(glass&&settings.tankLife&&state.detailedWater)g.disable(g.BLEND)
+        drawWall(state)
         shellDraw()
       }
       g.disable(g.BLEND)
       g.bindVertexArray(null)
+      stage('particles')
       if(state.habitat===3&&settings.mist){
         fog??=program(habitat.mistVertex,habitat.mistFragment)
         g.enable(g.BLEND)
         g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ONE,g.ONE_MINUS_SRC_ALPHA)
         g.depthMask(false)
         fog(state)
-        g.drawArrays(g.POINTS,0,quality==='low'?510:1280)
+        arrays(g.POINTS,0,quality==='low'?510:1280)
         g.depthMask(true)
         g.disable(g.BLEND)
       }
@@ -888,7 +1537,7 @@ export function renderer(canvas,refresh=()=>{}){
         g.depthMask(false)
         g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ONE,g.ONE_MINUS_SRC_ALPHA)
         motes(state)
-        g.drawArrays(g.POINTS,0,quality==='low'?163:364)
+        arrays(g.POINTS,0,quality==='low'?163:364)
         g.depthMask(true)
         g.disable(g.BLEND)
       }
@@ -899,7 +1548,7 @@ export function renderer(canvas,refresh=()=>{}){
         g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ONE,g.ONE_MINUS_SRC_ALPHA)
         g.depthMask(false)
         bowSpray({...state,falling:false,bufferHeight:canvas.height})
-        g.drawArrays(g.POINTS,0,quality==='low'?448:profile.detail===1?1568:1008)
+        arrays(g.POINTS,0,quality==='low'?448:profile.detail===1?1568:1008)
         g.depthMask(true)
         g.disable(g.BLEND)
       }
@@ -910,7 +1559,7 @@ export function renderer(canvas,refresh=()=>{}){
         g.blendFuncSeparate(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA,g.ONE,g.ONE_MINUS_SRC_ALPHA)
         g.depthMask(false)
         spindrift({...state,falling:false,bufferHeight:canvas.height})
-        g.drawArrays(g.POINTS,0,particles)
+        arrays(g.POINTS,0,particles)
         g.depthMask(true)
         g.disable(g.BLEND)
       }
@@ -926,20 +1575,39 @@ export function renderer(canvas,refresh=()=>{}){
           if(state.splashCrown>0&&impacts.some((v,i)=>i%4===3&&v>.32&&t-impacts[i-1]<1.32)){
             crown??=program(shaders.crownVertex,shaders.crownFragment)
             crown(state)
-            g.drawArrays(g.TRIANGLES,0,shaders.crownCount)
+            arrays(g.TRIANGLES,0,shaders.crownCount)
           }
           spray({...state,falling:false,bufferHeight:canvas.height,rainSide:1})
-          g.drawArrays(g.POINTS,0,800)
+          arrays(g.POINTS,0,800)
         }
         if(drops){
           const rainSide=shaders.rainSide(quality)
           spray({...state,falling:true,bufferHeight:canvas.height,rainSide})
-          g.drawArrays(g.POINTS,800,rainSide*rainSide)
+          arrays(g.POINTS,800,rainSide*rainSide)
         }
         g.depthMask(true)
         g.disable(g.BLEND)
       }
+      if(!tank&&hasSky&&quality!=='low'&&settings.lensBloom>0&&canvas.width&&canvas.height)
+        diffuse(settings.lensBloom)
     }
-    return {draw,environment,dispose:clear,limit}
+    function timedDraw(...args){return meter.measure(draw,...args)}
+    function costs(){
+      const textureBytes={}
+      for(const [k,v] of effects)textureBytes[k]=v.source.data.byteLength
+      // The three local rows preserve unquantized position and tangents.
+      // Ocean fold history needs a fourth. Account for RGBA8 resolve too.
+      if(flight)textureBytes.aerial=flight.width*(flight.channels*16*flight.rows+4*flight.height)
+      if(w*h>1)textureBytes.reflection=rgbaBytes(w,h,mirrorLevels)
+      if(depthGrid)textureBytes.depth=depthGrid.width*depthGrid.height*4
+      if(trailTexture)textureBytes.trails=trailSize*trailSize*4
+      if(fftData)textureBytes.spectrum=fftData.byteLength
+      if(mapSize)textureBytes.shadows=mapSize*mapSize*4
+      if(lensW)textureBytes.bloom=rgbaBytes(lensW,lensH)+rgbaBytes(Math.ceil(lensW/4),Math.ceil(lensH/4),8)
+      if(tankImage)textureBytes.glass=rgbaBytes(tankW,tankH)
+      if(splitBytes)textureBytes.waterline=splitBytes
+      return {textureBytes,...meter.report()}
+    }
+    return {draw:timedDraw,prepare,preloadEffect,costs,profile:meter.profile,environment,dispose:clear,limit}
   }catch(e){clear();throw e}
 }

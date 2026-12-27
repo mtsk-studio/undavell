@@ -1,13 +1,16 @@
+import {playbackMeter} from './frame-cost.js'
 import {timelineDriver,resetTimeline} from './timeline.js'
 import {capturePlayback,validatePlayback,withSkyClock} from './transport.js'
+import {waveReport} from './layers.js'
+import {waterFlow,flumeDriver} from './flume.js'
 import {flowAt} from './zones.js'
 import {wakeTrails} from './trails.js'
 import {resolve,sample,spectrum,waveChange,climate,rad,inside} from './surface.js'
-import {basinGrid,shoreline,copyDepthMap,depthAt,paintGrid,linkedBed,bedDepthAt} from './bathymetry.js'
+import {sceneBanks,basinGrid,shoreline,copyDepthMap,depthAt,paintGrid,linkedBed,bedDepthAt,swampPace} from './bathymetry.js'
 import {seaShot} from './shot.js'
-import {voyage,pose} from './maritime.js'
+import {voyage,pose,clearArm} from './maritime.js'
 import {basinDepth,duneFloor,pool} from './terrain.js'
-import {renderer,cameraFrame,canvasSize,frameInterval} from './renderer.js'
+import {renderer,cameraFrame,canvasSize,frameInterval,autoBudget} from './renderer.js'
 import {advance,drops,makeBody} from './dynamics.js'
 export {waterMaterials,blendWater} from './blend.js'
 export {rampColor,waterRamps} from './ramp.js'
@@ -31,7 +34,7 @@ export function frameTank(s,aspect,yaw=-24,pitch=18){
     const dot=v=>v[0]*dx+v[1]*dy+v[2]*dz
     distance=Math.max(distance,Math.max(Math.abs(dot(rightAxis))/(.79*lens[0]),Math.abs(dot(upAxis))/(.64*lens[1]))-dot(forward))
   }
-  return {yaw,pitch,fov,x:x-distance*forward[0],z:z-distance*forward[2],altitude:Math.max(.1,-d*.5-distance*forward[1])}
+  return {yaw,pitch,fov,x:x-distance*forward[0],z:z-distance*forward[2],altitude:-d*.5-distance*forward[1]}
 }
 
 export function water(canvas,options={}){
@@ -43,6 +46,7 @@ export function water(canvas,options={}){
       if(config.tankView!=='section')view.fov*=zoom
     }
   }
+  const recorder=playbackMeter()
   let gpu=renderer(canvas,change)
   let t=0,playing=true,frame=0,previous=0,hidden=false,lost=false,disposed=false,dirty=true
   const env={weather:{},clock:0}
@@ -56,14 +60,17 @@ export function water(canvas,options={}){
   let map=null
   host.depthGrid=basinGrid(live,paintGrid(config.depthPaint))
   field.shore=shoreline(live,host.depthGrid)
-  const floorAt=(x,z)=>bedDepthAt(live,host.depthGrid,x,z)
-  const wet=(x,z)=>inside(config,x,z)&&depthAt(live,host.depthGrid,x,z)>0
+  const floorAt=(x,z)=>field.flume?field.flume.at(x,z).depth-field.flume.at(x,z).height:bedDepthAt(live,host.depthGrid,x,z)
+  const syncBasin=flumeDriver((x,z)=>depthAt(live,host.depthGrid,x,z))
+  syncBasin(field,live)
+  const columnAt=(x,z)=>field.flume?.at(x,z).depth??depthAt(live,host.depthGrid,x,z)
+  const wet=(x,z)=>inside(config,x,z)&&columnAt(x,z)>.000001
   const trails=wakeTrails(wet,(x,z)=>sample(field,x,z,t).height)
   trails.sync(live,field)
   let bodies=[]
   let held=null
   const stats={fps:0,width:0,height:0,quality:'balanced'}
-  let start=0,frames=0,auto='balanced',slow=0,stalled=false,autoLimit=Infinity,deadline=0
+  let start=0,frames=0,auto='balanced',slow=0,validMs=0,samples=0,autoLimit=Infinity,deadline=0
   const events=new AbortController()
   const on=(target,name,callback)=>target.addEventListener(name,callback,{signal:events.signal})
   let pinnedWidth,pinnedHeight
@@ -127,23 +134,27 @@ export function water(canvas,options={}){
     const ship=field.vessel.state
     const mode=pilot.navigation.view
     if(mode==='bow'){
-      // Film the shoulder as the water breaks away from the hull. Stay on
-      // the channel side of the boat and aim with the ship as it turns.
+      // Film the bow from the unobstructed shoulder as the ship turns.
       const a=ship.heading*rad,s=Math.sin(a),c=Math.cos(a)
-      const side=live.land?cabin.side??=(ship.x>0?-1:1):1
+      let side=cabin.side??1
       const arm=10.3+clamp((1-aspect)*6,0,4)
-      const x=ship.x+16*s+side*arm*c,z=ship.z+16*c-side*arm*s
-      const eyeX=live.land?clamp(x,-21,21):x
-      const yaw=Math.atan2(ship.x+8*s-eyeX,ship.z+8*c-z)/rad
-      return cameraFrame({...cabin,yaw:yaw+cabin.yaw,x:eyeX,z,altitude:2.1},aspect)
+      let reach=live.land?clearArm(ship,16*s+side*arm*c,16*c-side*arm*s):1
+      if(reach<1&&clearArm(ship,16*s-side*arm*c,16*c+side*arm*s)===1){
+        cabin.side=side=-side
+        reach=1
+      }
+      const x=ship.x+reach*(16*s+side*arm*c),z=ship.z+reach*(16*c-side*arm*s)
+      const yaw=Math.atan2(ship.x+8*s-x,ship.z+8*c-z)/rad
+      const lift=Math.min(1,2*(1-reach))
+      return cameraFrame({...cabin,yaw:yaw+cabin.yaw,x,z,altitude:2.1+13*lift,pitch:cabin.pitch+45*lift},aspect)
     }
     if(mode==='chase'){
       const bearing=(ship.heading+cabin.yaw)*rad
       const length=42+clamp((1-aspect)*32,0,20)
-      const x=ship.x-length*Math.sin(bearing),z=ship.z-length*Math.cos(bearing)
-      const eyeX=live.land?clamp(x,-18,18):x
-      // Limit the orbit to the channel and re-aim at the hull after clipping.
-      return cameraFrame({...cabin,yaw:Math.atan2(ship.x-eyeX,ship.z-z)/rad,x:eyeX,z,altitude:9.1},aspect)
+      const dx=-length*Math.sin(bearing),dz=-length*Math.cos(bearing)
+      const f=live.land?clearArm(ship,dx,dz):1
+      return cameraFrame({...cabin,yaw:bearing/rad,x:ship.x+f*dx,z:ship.z+f*dz,
+        altitude:9.1+10*(1-f),pitch:cabin.pitch+46*(1-f)},aspect)
     }
     // Transform the eye and all three axes with the same heave, pitch and
     // roll as the hull. Looking around never changes the vessel heading.
@@ -174,9 +185,9 @@ export function water(canvas,options={}){
   function camera(){
     if(cabin&&field.vessel&&pilot.navigation)return mountedCamera(canvas.width/canvas.height)
     const frame=cameraFrame(view,canvas.width/canvas.height)
-    if(live.scene==='oasis'&&live.style==='natural'&&live.mode==='complete'&&live.land&&
+    if(live.scene==='oasis'&&(live.style==='natural'||live.style==='fantasy')&&sceneBanks(live,host.depthGrid)&&
        live.area!=='tank'&&environmentEnabled&&view.altitude>=0&&pool(view.x,view.z)>.9){
-      const floor=duneFloor(view.x,view.z,stats.quality==='low')
+      const floor=duneFloor(view.x,view.z,stats.quality==='low',live.style==='fantasy'&&live.filmGrade>0?'film':'scan')
       frame.eye[1]=Math.max(frame.eye[1],floor+.31)
     }
     if(tracking()){
@@ -211,13 +222,23 @@ export function water(canvas,options={}){
         const dep=viewDepth(view.x,view.z)
         view.altitude=dep<.36?.55:Math.max(view.altitude,Math.min(.52,dep*.25)-dep)
       }
-      gpu.draw({...live,neutralPreview:!environmentEnabled,force:dirty||!playing},field,camera(),t,impacts,bodies,host,stats.quality)
+      try{
+        gpu.draw({...live,neutralPreview:!environmentEnabled,force:dirty||!playing},field,camera(),t,impacts,bodies,host,stats.quality)
+      }catch(error){
+        // A reset can interrupt a synchronous shader link before the
+        // browser dispatches webglcontextlost. Keep real shader errors.
+        if(!canvas.getContext('webgl2')?.isContextLost())throw error
+        lost=true
+        return
+      }
       dirty=false
     }
   }
   function ripple(x,z,amount=1){
     if(![x,z,amount].every(Number.isFinite))throw new TypeError('Invalid impact')
     if(!wet(x,z))return
+    field.flume?.pulse(x,z,amount*config.impact)
+    trails.touch(x,z,amount*config.impact)
     impacts.copyWithin(0,4)
     impacts.set([x,z,t,clamp(amount*config.impact,0,3)],28)
     if(!playing)dirty=true
@@ -226,6 +247,7 @@ export function water(canvas,options={}){
   function step(dt,sourceDt=dt){
     env.clock+=dt
     evaluate(dt)
+    syncBasin(field,live,dt)
     pilot.advance(live,field,dt)
     // All floating objects share the rendered spectral frame across
     // their smaller integration steps. Public time queries remain exact.
@@ -236,11 +258,40 @@ export function water(canvas,options={}){
       for(const body of bodies)advance(body,live,field,t,dt/n,ripple,wet,floorAt)
     }
     if(field.fftFrame!==undefined){t=field.fftFrame;field.fftFrame=undefined}
-    trails.step(dt,field,bodies,undefined,sourceDt)
+    trails.step(dt,field,bodies,undefined,sourceDt,t,live.bioEnabled&&live.bioSwimmer?camera().eye:null)
+  }
+  let preparing=false,shaderCount=0
+  function pendingShaders(){
+    if(disposed||lost)return 0
+    return gpu.prepare(live,field,camera(),host,stats.quality,bodies.length,environmentEnabled)
+  }
+  // Warm only the selected view. A second caller shares the renderer's
+  // queue. Explicit render() and step() stay synchronous for offline export.
+  async function prepare(onProgress){
+    if(disposed)throw Error('Surface disposed')
+    const token={}
+    preparing=token
+    try{
+      for(;;){
+        if(disposed||lost)throw Error('Water renderer unavailable')
+        const count=pendingShaders()
+        if(count!==shaderCount||!count)onProgress?.(count)
+        shaderCount=count
+        if(!count)return
+        await new Promise(requestAnimationFrame)
+      }
+    }finally{
+      if(preparing===token){preparing=false;shaderCount=0;resume()}
+    }
   }
   function tick(now){
     frame=0
+    if(preparing)return
     if(document.hidden||hidden||lost||disposed||!playing&&!dirty)return
+    if(dirty){
+      shaderCount=pendingShaders()
+      if(shaderCount){previous=0;invalidate();return}
+    }
     const interval=frameInterval(config,auto)
     if(playing&&!dirty&&previous&&interval&&now+.5<deadline){invalidate();return}
     // Advance the deadline instead of rounding each interval to the next
@@ -249,10 +300,15 @@ export function water(canvas,options={}){
     deadline=dirty||!deadline||now-deadline>=interval?now+interval:deadline+interval
     // A sleeping tab can get a one-second animation cadence. Keep the
     // real callback rate in stats but exclude interrupted windows from Auto.
-    if(previous&&now-previous>450)stalled=true
+    if(previous&&now>previous&&now-previous<=850){
+      validMs+=now-previous
+      samples++
+    }
     if(playing&&previous)step(Math.min(.1,(now-previous)*.001)*config.speed)
     previous=now
     draw()
+    if(playing&&config.speed>0)recorder.frame(now,stats)
+    else recorder.cancel('Playback stopped. Start again while playing.')
     if(!start)start=now
     frames++
     if(now-start>=1000){
@@ -260,10 +316,11 @@ export function water(canvas,options={}){
       if(config.quality==='auto'&&playing&&config.speed>0){
         // A small display may already be below the next budget. Do not
         // sacrifice resolution for an isolated stall or a paused preview.
-        const count=stats.width*stats.height
-        const budget=auto==='balanced'?650000:count>440000?420000:280000
-        const canReduce=auto==='balanced'||config.scene==='ocean'&&count>budget*1.05
-        slow=canReduce&&!stalled&&stats.fps<(auto==='balanced'?23:20)?slow+1:0
+        // Drop single outliers such as shader compilation, without
+        // ignoring a whole second of otherwise consistently slow frames.
+        const budget=validMs>=660&&samples>=2?
+          autoBudget(auto,config.scene,stats.width*stats.height,1000*samples/validMs):0
+        slow=budget?slow+1:0
         if(slow>=2){
           auto='low'
           autoLimit=budget
@@ -272,7 +329,7 @@ export function water(canvas,options={}){
         }
       }
       start=now
-      stalled=false
+      validMs=samples=0
       frames=0
     }
     if(playing&&config.speed>0)invalidate()
@@ -283,13 +340,35 @@ export function water(canvas,options={}){
   function change(){dirty=true;invalidate()}
   function resume(){
     start=previous=frames=slow=0
-    stalled=false
+    validMs=samples=0
     change()
   }
-  on(document,'visibilitychange',resume)
+  on(document,'visibilitychange',()=>{
+    if(document.hidden)recorder.cancel('Studio was hidden during the measurement.')
+    resume()
+  })
   on(canvas,'contentvisibilityautostatechange',e=>{hidden=e.skipped;resume()})
-  on(canvas,'webglcontextlost',e=>{e.preventDefault();lost=true})
-  on(canvas,'webglcontextrestored',()=>{gpu=renderer(canvas,change);gpu.environment(map);lost=false;resume()})
+  on(canvas,'webglcontextlost',e=>{
+    e.preventDefault()
+    lost=true
+    recorder.cancel('WebGL context lost.')
+    cancelAnimationFrame(frame)
+    frame=0
+    stats.fps=0
+  })
+  on(canvas,'webglcontextrestored',()=>{
+    // Avoid recreating the same large framebuffers immediately after
+    // a GPU reset. Do not change the selected waves or explicit tiers.
+    if(config.quality==='auto'){
+      auto='low'
+      autoLimit=280000
+      resize()
+    }
+    gpu=renderer(canvas,change)
+    gpu.environment(map)
+    lost=false
+    resume()
+  })
   const observer=new ResizeObserver(()=>{resize();change()})
   observer.observe(canvas)
   resize()
@@ -322,7 +401,7 @@ export function water(canvas,options={}){
           return
         }
       }
-    }else if(below&&config.scene==='oasis'&&!tank&&config.bed!=='abyss'){
+    }else if(below&&config.scene==='oasis'&&sceneBanks(live,host.depthGrid)&&config.bed!=='abyss'){
       floor=basinDepth(next.x,next.z,config.bedDepth)
       const limit=.36
       if(floor<limit){
@@ -355,6 +434,7 @@ export function water(canvas,options={}){
     live=climate(config,env,dt)
     if(waveChange(before,live))field=spectrum(live,field)
     host.depthGrid=basinGrid(live,host.depthGrid)
+    syncBasin(field,live,0,host.depthGrid)
     trails.sync(live,field)
     field.shore=shoreline(live,host.depthGrid)
     field.impacts=impacts
@@ -393,13 +473,12 @@ export function water(canvas,options={}){
         drag.moved=true
         const scale=drag.fov/canvas.clientHeight
         if(cabin){
-          const limit=pilot.navigation.view==='chase'&&live.land?36:125
-          cabin.yaw=clamp(drag.yaw-dx*scale,-limit,limit)
+          cabin.yaw=(drag.yaw-dx*scale)%360
           cabin.pitch=clamp(drag.pitch-dy*scale,-42,62)
           change()
         }else if(framed&&config.tankView==='orbit'){
           yaw=(drag.yaw-dx*scale*2.4)%360
-          pitch=clamp(drag.pitch-dy*scale,9,73)
+          pitch=clamp(drag.pitch-dy*scale,-73,73)
           refit()
           change()
         }else look({pitch:drag.pitch-dy*scale,yaw:drag.yaw-dx*scale})
@@ -437,7 +516,7 @@ export function water(canvas,options={}){
       if(!config.underwater)return false
       const start=config.area==='tank'?{x:config.centerX,z:config.centerZ}:{}
       let depth=viewDepth(start.x??view.x,start.z??view.z)
-      if(config.scene==='oasis'&&config.area!=='tank'&&
+      if(config.scene==='oasis'&&sceneBanks(live,host.depthGrid)&&
         !linkedBed(live,host.depthGrid)&&config.bed!=='abyss'){
         depth=Math.min(depth,basinDepth(view.x,view.z,config.bedDepth))
       }
@@ -480,12 +559,15 @@ export function water(canvas,options={}){
     setDepthMap(source){
       if(disposed)throw Error('Surface disposed')
       host.depthGrid=basinGrid(live,copyDepthMap(source))
+      syncBasin(field,live,0,host.depthGrid)
       field.shore=shoreline(live,host.depthGrid)
-      if(view.altitude<0)look({})
+      if(!framed&&view.altitude<0)look({})
       change()
     },
-    flowAt:(x,z)=>flowAt(live,x,z),
-    depthAt:(x,z)=>depthAt(live,host.depthGrid,x,z),
+    flowAt:(x,z)=>waterFlow(flowAt(live,x,z),field,x,z),
+    get volumeBalance(){return field.flume?.stats()??null},
+    resetVolume(){field.flume?.reset();change()},
+    depthAt:columnAt,
     bedDepthAt:floorAt,
     setWake(source){pilot.setWake(source);pilot.advance(live,field);if(!playing||!config.speed)change()},
     addTrail:trails.add,
@@ -499,10 +581,12 @@ export function water(canvas,options={}){
     resetVessel(){if(pilot.navigation)helm(null);pilot.reset();trails.clear();pilot.advance(live,field);change()},
     get playing(){return playing},
     get stats(){return {...stats}},
+    diagnostics(){return {...waveReport(field),...gpu.costs()}},
+    profile(enable=true){return gpu.profile(!!enable)},
     get time(){return t},
-    capturePlayback:()=>({...capturePlayback(t,env,pilot.route),...(!pilot.navigation&&trails.snapshot())}),
+    capturePlayback:()=>({...capturePlayback(t,env,pilot.route),...(!pilot.navigation&&trails.snapshot()),...field.flume&&{basin:field.flume.capture()}}),
     restorePlayback(snapshot){
-      const {time,route,trails:history,...saved}=validatePlayback(snapshot)
+      const {time,route,trails:history,light,basin,...saved}=validatePlayback(snapshot)
       if(pilot.navigation)helm(null)
       shotStart=null
       t=time
@@ -510,7 +594,9 @@ export function water(canvas,options={}){
       Object.assign(env,saved)
       pilot.restore(route)
       evaluate(0)
-      trails.restore(history)
+      trails.restore(history,light)
+      if(field.flume&&basin)field.flume.restore(basin)
+      else field.flume?.reset()
       pilot.advance(live,field)
       resetBodies()
       change()
@@ -551,10 +637,10 @@ export function water(canvas,options={}){
         auto='balanced'
         autoLimit=Infinity
         slow=start=frames=0
-        stalled=false
+        validMs=samples=0
         resize()
       }
-      if(view.altitude<0){
+      if(!framed&&view.altitude<0){
         if(config.underwater)look({altitude:view.altitude})
         else this.surface()
       }
@@ -570,6 +656,11 @@ export function water(canvas,options={}){
     look,
     swim(forward,right,up=0){
       const a=view.yaw*rad
+      if(live.scene==='swamp'&&view.altitude<=0){
+        const pace=swampPace(live,view.x,view.z,view.altitude,floorAt(view.x,view.z))
+        forward*=pace
+        right*=pace
+      }
       const target=view.altitude+up
       if(config.crossing==='connected'&&config.underwater&&(target<0)!==(view.altitude<0)){
         const [x,,z]=camera().eye
@@ -578,11 +669,12 @@ export function water(canvas,options={}){
       if(config.crossing==='separate'&&view.altitude<0&&target>=-.25){look({altitude:-.25});return}
       look({x:view.x+forward*Math.sin(a)+right*Math.cos(a),z:view.z+forward*Math.cos(a)-right*Math.sin(a),altitude:view.altitude+up})
     },
-    pause(){playing=false;change()},
+    pause(){recorder.cancel('Playback paused.');playing=false;change()},
     play(){playing=true;resume()},
     step(seconds=1/60){
       if(!Number.isFinite(seconds)||seconds<0||seconds>1)throw RangeError('Expected a frame duration between 0 and 1 second')
       if(disposed)throw Error('Surface disposed')
+      recorder.cancel('Playback switched to manual stepping.')
       playing=false
       cancelAnimationFrame(frame)
       frame=0
@@ -637,10 +729,23 @@ export function water(canvas,options={}){
       const at=[eye[0]+d*dir[0],eye[2]+d*dir[2]]
       return wet(...at)?at:null
     },
+    prepare,
+    get pendingShaders(){return shaderCount},
+    measurePlayback(seconds=10,signal){
+      if(!playing||!config.speed||lost||hidden||document.hidden||disposed)
+        return Promise.reject(Error('Keep the water visible and playing, then try again.'))
+      return recorder.measure(seconds,signal)
+    },
+    preloadEffect(effect){
+      if(!['glow','material'].includes(effect))throw RangeError('Expected glow or material')
+      if(lost||disposed||!environmentEnabled||preparing)return false
+      return gpu.preloadEffect(effect,live,field,camera(),host,stats.quality)
+    },
     render:draw,
     dispose(){
       if(disposed)return
       disposed=true
+      recorder.cancel('Surface disposed.')
       cancelAnimationFrame(frame)
       observer.disconnect()
       events.abort()

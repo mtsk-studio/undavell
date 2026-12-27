@@ -1,6 +1,6 @@
 import {waterMaterials,waterTools,activeWaveModel,conditionKey,stylePatch,weatherPatch,timePatch,dayTimes} from './undavell.js'
 import {manualChannels} from '../src/timeline.js'
-import {water,scenes,waterTypes,conditions,recipe,oceanLooks,gameLooks,gamePatch,gameLookKey,defaultView,choices} from './undavell.js'
+import {water,scenes,waterTypes,conditions,recipe,oceanLooks,gameLooks,gamePatch,gameLookKey,defaultView,choices,ranges} from './undavell.js'
 
 function displayTime(hour){
   const minutes=Math.round(hour*60)%1440
@@ -57,7 +57,7 @@ export function library(sea,api){
     title()
   }
   gameMenu.onchange=()=>applyGame(gameMenu.value)
-  const extraNames={crossing:'Crossing swells',offshore:'Offshore daylight',pacific:'Pacific daylight',atlantic:'Atlantic daylight',passage:'Silver passage',swell:'Ocean swell',toon:'Toon surf'}
+  const extraNames={windsea:'Wind sea',crossing:'Crossing swells',offshore:'Offshore daylight',pacific:'Pacific daylight',atlantic:'Atlantic daylight',stormlight:'Stormlight',passage:'Silver passage',swell:'Ocean swell',toon:'Toon surf'}
   const names=['Water type','Scene','Weather']
   const prompts=['Choose a water type','Choose a scene','Choose weather']
   const builtins=$('builtins')
@@ -92,12 +92,17 @@ export function library(sea,api){
     if(!gameMenu.hidden)gameMenu.value=gameLookKey(s)||''
     clockRefresh()
   }
+  // The Studio starts every Cinematic sea with one wave train. The
+  // underlying library still lets projects switch finishes on the same
+  // physical water. A deliberate choice of another look takes priority.
+  const defaultLook=(scene,style)=>scene!=='ocean'?undefined:style==='fantasy'?'stormlight':style==='natural'?'windsea':undefined
   function apply(scene,style,key,move=true,look,overrides={}){
-    activeLook=look
+    activeLook=look??defaultLook(scene,style)
     palette=key
     // A named look owns its tuned surface and lighting. A scene transfer
     // still supplies the live clock, weather, wave model and quality.
-    const config=recipe(scene,style,key,{quality:sea.settings.quality,...overrides,...oceanLooks[activeLook],...(scene==='tank'?changeArea(true):{})})
+    const settings=look?{...overrides,...oceanLooks[look]}:{...oceanLooks[activeLook],...overrides}
+    const config=recipe(scene,style,key,{quality:sea.settings.quality,...settings,...(scene==='tank'?changeArea(true):{})})
     sea.set(config)
     if(move&&scene!=='tank')sea.look(sceneView(scene))
     if(scene==='tank')sea.frame()
@@ -108,10 +113,10 @@ export function library(sea,api){
     title()
   }
   const locked=()=>$('keepMotion').checked
-  const previewStyle=(style,look)=>stylePatch(sea.settings,style,{condition:palette,keepMotion:locked(),fromLook:activeLook,look})
+  const previewStyle=(style,look=defaultLook(sea.settings.scene,style))=>stylePatch(sea.settings,style,{condition:palette,keepMotion:locked(),fromLook:activeLook,look})
   function styleChange(style,look){
     const patch=previewStyle(style,look)
-    activeLook=look
+    activeLook=look??defaultLook(sea.settings.scene,style)
     return patch
   }
   $('keepMotion').onchange=()=>{
@@ -141,14 +146,15 @@ export function library(sea,api){
     const cfg=sea.settings
     const {mode,...sky}=cfg.area==='tank'&&outdoor?outdoor:skyState()
     const keep={frameRate:cfg.frameRate,renderScale:cfg.renderScale,reflectionScale:cfg.reflectionScale,weatherTrack:cfg.weatherTrack,
-      waveModel:cfg.waveModel,skylight:cfg.skylight,
+      waveModel:cfg.waveModel,
       physics:cfg.physics,gravity:cfg.gravity,drag:cfg.drag,bodyDensity:cfg.bodyDensity,bounce:cfg.bounce,
       swimSpeed:cfg.swimSpeed,impact:cfg.impact,splashCrown:cfg.splashCrown,
       splashCohesion:cfg.splashCohesion,splashSize:cfg.splashSize,splashPigment:cfg.splashPigment,
-      rainImpact:cfg.rainImpact,rainSize:cfg.rainSize,rainStreaks:cfg.rainStreaks,lightning:cfg.lightning,flash:cfg.flash,...sky}
+      flash:cfg.flash,...sky}
+    for(const key of Object.keys(cfg))if(key.startsWith('bio')||['finishLayers','waveLayers','regions'].includes(key))keep[key]=cfg[key]
     if(cfg.area!=='tank'&&destination!=='tank')Object.assign(keep,{underwater:cfg.underwater,simpleBed:cfg.simpleBed,crossing:cfg.crossing})
     const defaults=recipe(cfg.scene,cfg.style,palette,activeLook?oceanLooks[activeLook]:{})
-    for(const key of ['density','windResponse','fftEnergy','fftSpread']){
+    for(const key of ['density','windResponse','fftEnergy','fftSpread','skylight','rainImpact','rainSize','rainStreaks','lightning']){
       if(cfg[key]!==defaults[key])keep[key]=cfg[key]
     }
     // Transfer hand-edited finish settings without overwriting the distinct
@@ -245,7 +251,10 @@ export function library(sea,api){
         frame.getContext('2d').drawImage(cached,0,0)
         stills.delete(key)
         stills.set(key,cached)
-      }else jobs.push({settings,frame,key,enabled})
+      }else{
+        frame.setAttribute('aria-busy','true')
+        jobs.push({settings,frame,key,enabled})
+      }
     }
     if(which===0){
       // The guided picker compares types in Open Sea. A direct edit
@@ -253,7 +262,7 @@ export function library(sea,api){
       for(const [id,[,label,hint]] of Object.entries(waterTypes)){
         const config=direct||openSea&&current.area==='infinite'
           ?id===current.style&&(direct||!activeLook)?current:{...current,...previewStyle(id)}
-          :recipe('ocean',id,palette,sceneOptions(id))
+          :recipe('ocean',id,palette,{...oceanLooks[defaultLook('ocean',id)],...sceneOptions(id)})
         card(label,hint,id===current.style,config,()=>{
           if(direct&&id===current.style)lib.close()
           else chooseType(id,undefined,direct)
@@ -263,7 +272,7 @@ export function library(sea,api){
       const style=current.style
       for(const [id,[label]] of Object.entries(scenes)){
         const selected=id===current.scene
-        const config=selected?current:recipe(id,style,palette,sceneOptions(style,id))
+        const config=selected?current:recipe(id,style,palette,{...oceanLooks[defaultLook(id,style)],...sceneOptions(style,id)})
         card(label,'',selected,config,()=>{
           if(!selected)apply(id,style,palette,true,undefined,sceneOptions(style,id))
           if(direct||id==='tank')lib.close()
@@ -291,7 +300,7 @@ export function library(sea,api){
     if(direct&&focus.getBoundingClientRect().bottom>lib.getBoundingClientRect().bottom)
       focus.scrollIntoView({block:'nearest',inline:'nearest'})
     // One thumbnail per frame. A detached, paused renderer keeps the working scene untouched.
-    function paint(){
+    async function paint(){
       if(!lib.open||generation!==token||!jobs.length)return
       if(!preview){
         canvas=document.createElement('canvas')
@@ -305,8 +314,18 @@ export function library(sea,api){
       preview.set(settings)
       if(settings.area==='tank')preview.frame()
       else preview.look(sceneView(settings.scene))
+      // A scene or weather change may reuse this context before the
+      // driver is done. A superseded task must never publish that frame.
+      if(preview.prepare){
+        try{await preview.prepare()}catch(error){
+          if(!lib.open||generation!==token)return
+          throw error
+        }
+        if(!lib.open||generation!==token)return
+      }
       preview.render()
       frame.getContext('2d').drawImage(canvas,0,0)
+      frame.setAttribute('aria-busy','false')
       // Keep the snapshot independent of the button and its event closures.
       const copy=document.createElement('canvas')
       copy.width=frame.width
@@ -471,7 +490,9 @@ export function library(sea,api){
   }else if(initial==='ocean'&&(requested==='fft'||query.get('waveModel')==='fft')&&Object.hasOwn(waterTypes,query.get('fftBase'))){
     const vessel=query.get('vessel'),speed={still:0,fast:6,off:0}
     palette=Object.hasOwn(conditions,timing)?timing:'day'
-    const config=recipe('ocean',query.get('fftBase'),palette,{quality:sea.settings.quality})
+    const style=query.get('fftBase')
+    activeLook=defaultLook('ocean',style)
+    const config=recipe('ocean',style,palette,{quality:sea.settings.quality,...oceanLooks[activeLook]})
     sea.set({...config,waveModel:'fft',followBoat:true,...(vessel==='off'?{boat:false,land:false}:{}),
       ...(Object.hasOwn(speed,vessel)?{shipSpeed:speed[vessel]}:{})})
     sea.look(sceneView('ocean'))
@@ -483,6 +504,13 @@ export function library(sea,api){
     apply(scene,valid?requested:'natural',Object.hasOwn(conditions,timing)?timing:'day')
   }
   const weather=query.get('weather'),hour=Number(query.get('hour')),patch={}
+  for(const key of ['kelvinWake','wakeGlow','windAlignment','diveLamp','bubblePlume','windBuild','wakeDuration','shipSpeed']){
+    const value=query.get(key)?.trim()
+    if(value&&Number.isFinite(+value)){
+      const [lo,hi]=ranges[key]
+      patch[key]=Math.max(lo,Math.min(hi,+value))
+    }
+  }
   if(requested==='fft')patch.waveModel='fft'
   else if(choices.waveModel.includes(query.get('waveModel')))patch.waveModel=query.get('waveModel')
   if(sea.settings.style==='game'&&Object.hasOwn(gameLooks,query.get('game')))Object.assign(patch,gamePatch(sea.settings,query.get('game')))
@@ -495,7 +523,20 @@ export function library(sea,api){
   if(sea.settings.area!=='tank'&&query.get('hour')&&hour>=0&&hour<=23.99)Object.assign(patch,{hour,cycle:0})
   const material=query.get('material')
   if(Object.hasOwn(waterMaterials,material))Object.assign(patch,waterMaterials[material])
-  if(Object.keys(patch).length)applyClock(patch)
+  // A preview link can use a smaller canvas without changing the wave
+  // model, forcing an outdoor sky, or changing any preset's defaults.
+  const adjustLight=Object.keys(patch).length>0
+  const scale=Number(query.get('renderScale'))
+  const [minScale,maxScale,step]=ranges.renderScale
+  if(scale>=minScale&&scale<=maxScale)patch.renderScale=Number((Math.round(scale/step)*step).toFixed(2))
+  // A shared URL describes the opening frame. Apply its weather before
+  // the first draw, without easing from the gallery's default clear sky.
+  // Interactive changes below still transition on the simulation clock.
+  if(adjustLight||patch.renderScale){
+    const openingWeather=sea.playing&&patch.weather!==undefined
+    if(openingWeather)sea.pause()
+    try{applyClock(patch,adjustLight)}finally{if(openingWeather)sea.play()}
+  }
   if(query.get('shelf')==='1'&&sea.settings.scene==='ocean'){
     sea.set({shelf:true,followBoat:false})
     sea.look({altitude:10,pitch:25,fov:54})

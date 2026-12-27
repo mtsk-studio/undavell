@@ -223,7 +223,7 @@ export function depthBrush(root,sea,onCommit=()=>{},onFrame=view=>sea.look(view)
     if(map)commit({...map,bounds:defaultBounds()})
     else{customBounds=false;seed();update()}
   })
-  add('small',root,'Drag to paint. Dry cuts out water. Your project supplies the ground. The map overrides the depth shelf. Link the underwater floor in Shore.')
+  add('small',root,'Drag to paint water depth in metres. Dry cutout removes water where your project supplies land. Painting replaces the depth shelf or basin. For diving and object contact, enable Depth map drives seabed in Shore.')
 
   function defaultBounds(){
     const s=sea.settings

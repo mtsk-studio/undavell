@@ -8,6 +8,29 @@ Start with **Game → Open Sea → Clear** at noon. Open **Customize**. To compa
 
 On a wide display, drag the divider or focus it and press Left or Right. Hold Shift for a larger step. Press Enter or double-click to reset the width. Use the button beside **My looks** to float the inspector over a full-width view. The browser remembers the layout locally when storage is available. On compact screens use the section picker and expand the drawer for long lists.
 
+## Cinematic scenery
+
+Start with **Cinematic** and select a scene. Try **Clear** in Tropical cove, then switch to **Windy** to see the reflected cliffs break up. Palm oasis has warm sand and shallow jade water. The swamp holds tree reflections in much darker water. Waterfall keeps white water near the impact even on still days. Glass tank uses its own lighting and resumes your outdoor weather when you leave it.
+
+- **Surface → Fine wind ripples** controls the small moving slopes. **Glint breakup** and **Glint scatter** control how sunlight catches those slopes. For a still reflection, reduce ripples and mirror distortion.
+- **Finish → Water contrast** and **Water saturation** adjust the water independently of the shoreline. **Lighting → Lens diffusion** softens bright clusters on the standalone camera at Balanced or higher. Three.js hosts supply their own camera effects.
+- Wind, rain and cloud cover change the visible finish continuously. The base settings stay editable and the physical water depth stays the same as in Real-world. For example, use `recipe('oasis','cinematic','gold',{weather:'breeze'})` to start with a warm evening pool.
+
+## Try Stormlight
+
+Choose **Cinematic → Open Sea → Storm**, set the time to **13:00** and select **Balanced** or higher. The Studio starts Cinematic Open Sea with **Stormlight**. Kestrel starts between the same islands in all six weather conditions. Toggle **Kestrel trawler** and **Rocky islands** to hide them independently. To reapply the wave settings, turn off **Keep waves and course** and select **Stormlight** in **My looks → Studio presets**. Set the time to 22:00 and pan past the moon to see the bright trail give way to the reflected sky. Switch to Rain to keep the same crossing swells under a softer sky.
+
+- **Weather → Calm wave height** starts at 93% of the base height in still air. As wind rises, the waves regain their full height. Storm swell adds lift on top.
+- **Motion → Calm crest sharpness** keeps 96% of the sharp ridge shape in still air. Lower it for softer Clear and Breeze conditions. Stormlight keeps both FFT bands on Auto, even at Low quality.
+- **Motion → JONSWAP wind buildup** concentrates longer swells around a dominant period in Windy. Storm adds more energy across a broader band. Adjust Peak emphasis for the concentration. Both controls work on Standard and FFT. Clear keeps the base train.
+- **Motion → Crest focus** starts at 85%. Lower it to round the swell crests while preserving wind ripple scale. Weather changes their height, breaking and spray without reseeding the pattern.
+- **Surface → Glint scatter** starts at 89% in this storm. With **Facet lighting** enabled, wave slopes catch different parts of the light coming through the clouds. Lower scatter to concentrate the glints. Use **Glint softening** to limit the brightest flecks.
+- **Lighting → Lens diffusion** starts at 54%. Lower it to keep the edges crisp. It softens the whole standalone image, including lamps and clouds. It runs above water in Complete scene and Water + atmosphere at Balanced or higher. Set it to zero to skip the extra frame copy and light filter. Three.js projects keep their own camera effects.
+- **Scene sound** mixes field recordings in the Studio. Bow wash follows boat speed, distance and nearby waves. Thunder follows lightning with a short delay. Audio stays in the Studio.
+- **Surface → Render resolution** trades sharpness for playback speed without changing the waves. Try 80% on integrated graphics. You can share this setting in the Studio link with `?look=stormlight&condition=storm&quality=balanced&renderScale=0.8`.
+
+Use `recipe('ocean','cinematic','storm',{...oceanLooks.stormlight,hour:13,quality:'balanced'})`. The named look defines the swells, foam and hull response. The recipe supplies the weather and lighting. Add `land:false,boat:false` to preview it in open water. Calm wave height and Calm crest sharpness both support keyframes. A Finish transfer includes glint scatter, while a Lighting blend includes lens diffusion.
+
 ## Try Crossing swells
 
 Start in **Real-world → Open Sea → Clear** at **11:24**. Choose **High** and leave the wave model on **Auto**. In **My looks → Studio presets**, turn off **Keep waves and course** and switch from **Offshore daylight** to **Crossing swells**. Choose **Camera views → Across the swells** for a low view over the ridges. Return to **Scene view** to see the boat. To isolate one change, stay on Crossing swells and move just that slider to zero and back.
@@ -36,20 +59,22 @@ Use `recipe('ocean', 'natural', 'day', oceanLooks.crossing)` in a project. The p
 
 ## Light in shallow water
 
+Choose **Tropical cove → Shoreline** from the camera menu. Fly up to see the shelf around the island, then descend over the transition to blue water. The depth grid drives the shoreline, the shallows and the floor. In the full Dive mode, **Bubble plumes** controls rising clusters and **Dive lamp** picks out nearby particles. For the strongest backscatter, raise **Particles** in a murky scene. **Surface only** and **Simple** skip the detailed dive effects.
+
 In a complete Real-world scene, **Floor depth** sets the depth of the bottom and **Clarity** controls how far you can see through the water. In the dive controls, adjust the size, focus and speed of caustics to shape the moving light on the bottom. The same pattern is visible through the surface. In a Real-world glass tank the aquarium controls also affect light seen through the sides, even when the fish are off.
 
 ## Tune a sheltered body of water
 
 Start with **Shore → Basin shape** in a complete cove, waterfall, swamp or oasis. The same floor affects shallow waves, dive clearance and resting props across all four styles. Change the optical depth to recolor water without moving that floor. A painted map or a depth shelf takes priority. When integrating water alone, supply the depth of your own terrain.
 
-**Shore → Floating plants** (`bankCover`) adds drifting clusters near shallow banks. Set it to zero for a clean surface. Try 68% on a 1.2 m marsh and face the camera toward the roots. The clusters are a surface effect. They have no collision geometry.
+**Shore → Floating plants** (`bankCover`) adds drifting clusters near shallow banks. Set it to zero for a clean surface. Try 68% on a 1.2 m marsh and face the camera toward the roots. In a full Forest Swamp dive with Physical motion, mats near the banks and submerged foliage slow horizontal swimming. You can always swim up. Turn down **Floating plants** and **Dive → Plants** to reduce the effect. It estimates resistance from local vegetation, without per-leaf collisions.
 
 **Motion → Current** affects the speed of each wave according to its heading. **Physics → Current drift** lets loose props move with that flow, local current strokes and waterfall outflow. Keep drift at zero if the host owns horizontal motion. The physical mode uses local gravity, buoyancy, drag and a depth limit. The waterfall jet and boat response are approximations. A named look may specify its own waves and route.
 
 | Real-world starting point | Floor depth | Clarity | What to inspect |
 | --- | ---: | ---: | --- |
 | Palm Oasis | 2.6 m | 2.1 m | Palm silhouettes at grazing angles and sand near the edge |
-| Forest Swamp | 1.2 m | 0.6 m | Dark reflections, open channels and floating plants |
+| Forest Swamp | 1.2 m | 0.6 m | Shallow banks, a winding V-shaped channel and pockets down to about 2.5 m |
 | Tropical Cove | 9 m | 8.6 m | Light sand grading into a deeper channel |
 | Waterfall | 4.5 m | 2.8 m | Main and side outflows, foam and underwater bubbles |
 | Glass Tank | 4 m | 12 m | Refraction at the wall with Aquarium on and off |
@@ -89,9 +114,9 @@ Choose **Rain** or **Storm** and open **Weather → Precipitation**. **Raindrop 
 
 For code, call `gamePatch` with the destination settings. For example, `const pool = recipe('falls', 'game', 'day')` followed by `sea.set({...pool, ...gamePatch(pool, 'bubble')})` sets the pool, waterfall and dive together. Save the resulting settings to keep that exact palette.
 
-All new Studio recipes start with **Physical** motion. Open **Physics** to change buoyancy and drag, **Motion** for splash size and cohesion, and **Dive** for floor depth, visibility and swim speed. The starting floor depths in metres are 42 for Open Sea, 9 for Tropical cove, 4.5 for Waterfall, 1.2 for Forest swamp, 2.6 for Palm oasis and 4 for Glass tank. These are adjustable design depths. Bathymetry and the oasis bank can make the local water shallower.
+All new Studio recipes start with **Physical** motion. Open **Physics** to change buoyancy and drag, **Motion** for splash size and cohesion, and **Dive** for floor depth, visibility and swim speed. The starting floor depths in metres are 42 for Open Sea, 9 for Tropical cove, 4.5 for Waterfall, 1.2 for Forest swamp, 2.6 for Palm oasis and 4 for Glass tank. These are adjustable design depths. Bathymetry can make the local water shallower or deeper. **Basin shape** changes the strength of the banks and pools. The **Depth brush** overrides the generated basin with your own map. Enable **Depth map drives seabed** to use a painted depth map for swim limits and floor contact.
 
-Use **Scene sound** beside Play to hear the preview. Studio synthesizes the sound locally after you enable it. It follows weather, the location and whether the camera is submerged. Pause silences it. Sound stays in Studio and is excluded from settings, library bundles and movie exports.
+Use **Scene sound** beside Play to hear the preview. On first use Studio loads about 4 MB of locally hosted [CC0 field recordings](../credits.txt) and decodes only active tracks. It follows weather, the location and whether the camera is submerged. Pause silences it. Sound stays in Studio and is excluded from settings, library bundles and movie exports.
 
 ## Compare two finishes
 
@@ -140,7 +165,7 @@ Choose **Cinematic → Open Sea**, **Storm** and **13:00**. In **Customize → M
 
 These four settings work on every Open Sea style. They can be keyframed or blended with the Lighting scope. The first three fade with storm strength. Mist height also works in clear weather. Inherited lighting bypasses the Studio atmosphere. The settings change the light and the apparent depth of the air. They leave wave motion and the hull simulation alone.
 
-The preset also uses a 0.46 m base swell, a +83° swell direction offset from the wind and 90% Cross ripples. Storm weather increases the live wave amplitude and whitecaps. To test the surface without the boat or rocks, disable **Kestrel trawler** and **Strait cliffs**. Both are preview objects.
+The preset also uses a 0.46 m base swell, a +83° swell direction offset from the wind and 90% Cross ripples. Storm weather increases the live wave amplitude and whitecaps. To test the surface without the boat or rocks, disable **Kestrel trawler** and **Rocky islands**. Both are preview objects.
 
 ### Tune Atlantic daylight
 
@@ -156,13 +181,19 @@ These three shading controls leave the wave geometry and boat physics unchanged.
 
 ## Test a moving wake
 
-In **Customize → Physics → Wake trails**, start at 100% strength, 9 seconds, 1× spread and 35% drift. Try a slow turn in Open Sea with the cliffs off. Stop the boat and watch the older foam broaden. Raise drift on water with a current, or set it to zero to isolate the route. Try 125% strength and 14 seconds on the same course to compare.
+Set **Boat speed** to 9 m/s. The Stormlight wake can last up to 17 seconds and Wind sea up to 16. The foam lifetime depends on speed when released, so slowing down leaves the old trail behind.
+
+Choose **Open Sea → Camera → Wake from above** while the boat is cruising. In **Customize → Boat**, set **Kelvin wake** to 0% for a narrow track or 100% for two spreading pressure ridges. The full V uses a half-angle of about 19.47°. **Wake height** changes the displacement. **Wake spread** under Physics widens old foam independently. A ship turning across its previous path leaves foam on the route it actually took.
+
+For a night test, set the time to 22:00, turn **Bioluminescent wake** up to 45% and keep **Wake trails** enabled. The blue glow follows disturbed water and fades in daylight. It starts off. In a host scene use a moving hull or a tracked point, such as a paddle tip. An anchored boat won't draw a trail.
+
+In **Customize → Physics → Wake trails**, start at 100% strength, 9 seconds, 1× spread and 35% drift. Try a slow turn in Open Sea with the cliffs off. Stop the boat and watch the older foam broaden. Raise drift on water with a current, or set it to zero to isolate the route.
 
 In other scenes, choose a ball or crate in Physics. Let it settle, then drag it sideways near the surface. Lifting a prop clear of the waves breaks the trace. If physics is off, switch it on first.
 
 Changing strength to zero clears stored trails and returns boats to their immediate wake. Lowering duration while playing retires older foam. Extending it again records a longer trail as you continue to move. Each control can be pinned, animated or blended in Motion.
 
-Use a project to capture the existing trail on the automatic route. The camera, route and foam at the saved time can then open together. Manual steering, floating objects and external controllers restart separately. A settings export carries the four values. To follow your own character or paddle, [register a point in world coordinates](../README.md#wake-trails).
+Use a project to capture the existing trail on the automatic route. The camera, route and foam at the saved time can then open together. Manual steering, floating objects and external controllers restart separately. A settings export carries the controls without the route history. To follow your own character or paddle, [register a point in world coordinates](../INTEGRATION.md#leave-a-wake-behind-a-moving-object).
 
 ## Paint color by depth, crest or angle
 

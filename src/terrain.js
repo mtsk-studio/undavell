@@ -15,8 +15,8 @@ export function spillRidge(x,z){
 const cached=new Map()
 // Terrain stores the oasis grid before the vegetation. Locate the actual
 // triangle, including on the more widely spaced outer rings of dunes.
-export function duneFloor(x,z,small){
-  const {vertices:p,gridSize:n}=terrain('oasis',small,'scan')
+export function duneFloor(x,z,small,grove='scan'){
+  const {vertices:p,gridSize:n}=terrain('oasis',small,grove)
   const row=n+1
   const cell=(value,stride,axis)=>{
     let a=0,b=n
@@ -34,8 +34,8 @@ export function duneFloor(x,z,small){
   return u>v?a*(1-u)+b*(u-v)+d*v:a*(1-v)+c*(v-u)+d*u
 }
 export function terrain(scene,small=false,grove=false){
-  const scanned=grove==='scan'&&hasScenery
-  const key=scene+(scanned?' scan':grove?' grove':'')+(small?' low':' full')
+  const scanned=(grove==='scan'||grove==='film')&&hasScenery
+  const key=scene+(scanned?' '+grove:grove?' grove':'')+(small?' low':' full')
   if(cached.has(key))return cached.get(key)
   const desert=scene==='oasis',marsh=scene==='swamp',fall=scene==='falls'
   const {sin,cos,PI,pow,abs,max,min,hypot}=Math,tau=PI*2
@@ -51,6 +51,27 @@ export function terrain(scene,small=false,grove=false){
   const smooth=x=>{x=max(0,min(x,1));return x*x*(3-2*x)}
   // An asymmetric wind profile, with a broad stoss and a short lee slope.
   function dune(x,z){
+    if(scanned&&grove==='film'){
+      // Bend the local wind around each deposit. A dune tapers out along
+      // its crest, allowing the next slip face to come into view.
+      const along=.954*x-.3*z
+      const drift=.3*x+.954*z+6.2*sin(.052*along+.032*z)+3.1*cos(.09*x-.043*z)
+      const row=Math.floor(drift/63)
+      let h=0
+      for(let j=row-1;j<=row+1;j++){
+        const s=along*.035+j*3.7
+        const crest=63*j+32+10.8*sin(s)+6.9*cos(1.53*s+2.3*j)+2.1*sin(2.65*s)
+        const peak=5.8+3.1*cos(.83*s+3.8*j)+1.45*sin(1.92*s+j)
+        const d=drift-crest
+        // Compact support keeps the surface continuous at row changes.
+        // The short sheltered slope is limited to about 32 degrees.
+        const run=d<0?2.54*peak+2:4.6*peak+4
+        const face=peak*pow(max(0,1-(hypot(d,.58)-.58)/run),1.56)
+        const overlap=max(0,1.25-abs(h-face))
+        h=max(h,face)+overlap*overlap*.2*smooth(min(h,face))
+      }
+      return h+.71*sin(.064*x+.052*z)+.52*cos(.072*z-.041*x)
+    }
     if(scanned){
       // Curved, overlapping slip faces. A soft maximum keeps the windward
       // foot rounded where two lobes join, without intersecting ridgelines.
@@ -83,6 +104,11 @@ export function terrain(scene,small=false,grove=false){
   function ground(x,z){
     const d=pool(x,z)
     if(scanned){
+      if(grove==='film'){
+        const apron=.23*sin(.22*x+.13*z+.84*sin(.33*z))+.095*cos(.46*z-.28*x)
+        return -.13+.148*d+smooth((d-4)/23)*(dune(x,z)-.148*d+5.5*(1-Math.exp(-.013*d)))+
+          smooth(d/4)*apron
+      }
       const drift=.061*d+.082*sin(.91*x+.47*z)+.062*cos(x*.33-z*.68)
       return -.13+.148*d+smooth((d-4)/21)*(dune(x,z)-.148*d+4.7*(1-Math.exp(-.012*d)))+
         smooth(d/4)*(.39*sin(.31*x+.13*z)+.18*sin(.79*z-.23*x)+drift*.29)
@@ -175,12 +201,12 @@ export function terrain(scene,small=false,grove=false){
       const droop=grass?.23+.62*rand():.94-.49*f+rand()*.36
       const bend=signed()*.29,shade=rand()*.46+.29+f*.32
       if(small && (grass?i%3===0:i%3===2))continue
-      const pieces=grass?(scanned?(small?3:7):2):scanned&&r>2.7?(small?6:11):small?4:6
+      const pieces=grass?(scanned?(small?3:grove==='film'?11:7):2):scanned&&r>2.7?(small?6:11):small?4:6
       for(let j=0;j<=pieces;j++){
         const u=j/pieces
         const along=length*(.91-.52*f*f)*u*(grass?.79:1.)
         const side=length*bend*u*u
-        const width=length*(grass?(scanned?.016:.043):.154)*(.03+pow(max(0,sin(PI*pow(u,.86))),.57))
+        const width=length*(grass?(scanned?(grove==='film'&&desert?.023:.016):.043):.154)*(.03+pow(max(0,sin(PI*pow(u,.86))),.57))
         const yy=y+length*(lift*u+.34*sin(2.84*u)-droop*u*u)+(scanned?.028*length*sin(6*u+a)*u:0)
         const xx=x+c*along-s*side,zz=z+s*along+c*side
         const k=pt(xx+s*width,yy-width*(.31+.23*sin(a)),zz-c*width,kind+u,-1,shade)
@@ -523,6 +549,23 @@ export function terrain(scene,small=false,grove=false){
         const rim=edge*open*(1.27+.22*cos(z*1.82)+.11*sin(x+z*4.6))*smooth(run/1.2)
         const id=pt(x,j<0?-1:10.43+ridge+rim,z+.18,.41,.42,.55)
         if(j>=0&&i)quad(id-across-2,id-across-1,id,id-1)
+      }
+    }
+  }
+  // Continue the canopy downriver behind the initial camera. Keep the
+  // channel navigable and add to the culled tree groups only after all
+  // foreground plants have been placed, preserving the original layout.
+  if(scanned&&grove==='film'&&(marsh||fall)){
+    for(const side of [-1,1])for(let i=0;i<24;i++){
+      const z=-15.4-i*(i<10?3.6:4.7)+1.2*sin(i*4.1+side)
+      const mid=marsh?3.6*sin(.073*z):0
+      const bank=marsh?8.6+1.3*cos(.39*z+side)+.73*sin(.8*z):13.4+1.4*cos(.31*z+side)
+      const x=mid+side*(bank+1.6+2.6*sin(i*3.4)**2)
+      const range=hypot(x,z-2)
+      forest.push({lod:'hill',x,z,y:-.56,a:side+i*2.39,s:.53+.42*sin(i*3.66+side)**2,range})
+      if(i<15){
+        canopy(x,.72,z,2.2+rand()*1.22,small?3:5)
+        stone(x-side*1.7,-.74,z,1.8,.97+rand()*.73,1.65,.49,5)
       }
     }
   }
