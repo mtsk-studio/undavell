@@ -1,8 +1,5 @@
 <a href="https://mtsk-studio.github.io/undavell/?scene=ocean&amp;type=cinematic&amp;weather=storm&amp;hour=14&amp;quality=balanced">
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/mtsk-studio/mtsk-studio/ed449e0f22df41b70506e46e5461659a26f3d933/assets/undavell-storm-passage-v1.png">
   <img src="https://raw.githubusercontent.com/mtsk-studio/mtsk-studio/ed449e0f22df41b70506e46e5461659a26f3d933/assets/undavell-storm-passage-v1.webp" width="100%" alt="Undavell Water Studio — Open the Cinematic storm scene with a trawler riding swells between mountains">
-</picture>
 </a>
 
 <p align="center">
