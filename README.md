@@ -1,4 +1,9 @@
-<h1 align="center">Undavell Water Studio</h1>
+<a href="https://mtsk-studio.github.io/undavell/?scene=ocean&amp;type=cinematic&amp;weather=storm&amp;hour=14&amp;quality=balanced">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/mtsk-studio/mtsk-studio/ed449e0f22df41b70506e46e5461659a26f3d933/assets/undavell-storm-passage-v1.png">
+  <img src="https://raw.githubusercontent.com/mtsk-studio/mtsk-studio/ed449e0f22df41b70506e46e5461659a26f3d933/assets/undavell-storm-passage-v1.webp" width="100%" alt="Undavell Water Studio — Open the Cinematic storm scene with a trawler riding swells between mountains">
+</picture>
+</a>
 
 <p align="center">
   Shape waves, paint currents and light a wake in your browser.<br>Export a playable page or use the water in your own Three.js scene.
@@ -14,8 +19,6 @@
   <a href="https://mtsk-studio.github.io/undavell/"><img src="docs/open-studio.svg" width="264" alt="Open Water Studio" /></a>
 </p>
 
-[![Real-world Open Sea in the Studio, with clear daylight on the waves and a workboat](docs/studio.webp)](https://mtsk-studio.github.io/undavell/?scene=ocean&type=natural&weather=clear&hour=13&quality=balanced)
-
 **Try a scene** &nbsp; [Open Sea in daylight](https://mtsk-studio.github.io/undavell/?scene=ocean&type=natural&weather=clear&hour=13&quality=balanced) · [Cinematic storm](https://mtsk-studio.github.io/undavell/?scene=ocean&type=cinematic&weather=storm&hour=14&quality=balanced) · [Painted bioluminescence](https://mtsk-studio.github.io/undavell/?scene=cove&type=cinematic&weather=clear&hour=22&glow=bay&panel=Effects&quality=balanced)
 
 ## Create your first water scene
@@ -27,6 +30,13 @@
 Click the scene name, water type or weather to change just that choice. **Water library** takes you through all three again.
 
 For a guided project, [paint a glowing bay](docs/WORKSHOP.md#make-a-glowing-bay). The wake lights up when the boat crosses the region you paint.
+
+<details>
+<summary>Preview the Studio controls</summary>
+
+[![Real-world Open Sea in the Studio, with clear daylight on the waves and a workboat](docs/studio.webp)](https://mtsk-studio.github.io/undavell/?scene=ocean&type=natural&weather=clear&hour=13&quality=balanced)
+
+</details>
 
 ## Use Undavell in your project
 
