@@ -126,11 +126,31 @@ import { waterPatch } from 'https://mtsk-studio.github.io/undavell/undavell-wate
 const response = await fetch('./my-look.json')
 if (!response.ok) throw new Error('Could not load the water settings')
 const saved = await response.json()
-sea.set(waterPatch(saved, 'water'))
-panel.refresh()
+const patch = waterPatch(saved, 'water')
+delete patch.regions // Keep the regions already painted in this world.
+sea.set(patch)
+// If you mounted the optional controls above, call panel.refresh() here.
 ```
 
-The default `water` transfer brings finish and motion while preserving placement, clock and host lighting. To transfer a single part, use `finish`, `motion`, `timeline`, `zones` or `map`. Use `scene` for all settings, including the export mode. A patch containing `preset` resets omitted settings to that preset's defaults.
+**Painted regions travel with the look.** Both `water` and `finish` replace the destination's regions, even when the file has none. Remove the `delete` line above to bring over the file's painted glow, barriers and other regions. Check that the two worlds use the same X/Z coordinates in metres.
+
+### Choose what to import
+
+Use the same scope names with `waterPatch(saved, scope)` and `panel.load(saved, scope)`. The first returns a patch you can edit. The second applies it immediately.
+
+| Scope | What it brings over |
+| --- | --- |
+| `water` | Finish and motion, including regions. Keeps the host's placement, clock, lighting and depth map. This is the default. |
+| `finish` | Style, optics, material layers, bioluminescence and regions. Keeps the existing waves. |
+| `motion` | Waves, foam and wake settings, including the wave layers and seed. |
+| `regions` | All painted region layers, including habitats and barriers. |
+| `zones` | Current zones and their drift strength. |
+| `map` | Depth map or shelf, shoreline settings and the link to the dive floor. |
+| `flow` | Bounded water simulation, bounds, depth, regions and currents. Requires an enabled basin outside a tank. |
+| `timeline` | Animation tracks. The live controls restart playback at zero. |
+| `scene` | All water settings, including the preset and export mode. |
+
+Imports of regions, zones, maps and timelines require corresponding data in the file. A patch containing `preset` resets omitted settings to that preset's defaults.
 
 ## Animate and inspect settings
 

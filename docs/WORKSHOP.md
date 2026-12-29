@@ -122,4 +122,6 @@ const detach = sea.attachBoat(ferryPivot, {
 
 Use a pivot directly under the Three.js scene. Stations are longitudinal position and beam in metres. One unnamed primary hull gets the full pressure response. Additional named hulls receive heave, tilt and separate trails. For an emitter alone, call `sea.addTrail(position, {id:'tender', radius:.7})`. Detach when the object is removed.
 
-Use `waterPatch` with `finish`, `motion`, `water`, `map`, `zones`, `regions`, `flow`, `timeline` or `scene`. The default water scope keeps host terrain and lighting. Flow explicitly replaces local hydraulic bounds, depth, currents and all regions. Validate settings against the built schema and the runtime loader. For production, check the exported scene on your target device at its actual resolution. Measure the first frame separately from sustained playback.
+Use `waterPatch` with `finish`, `motion`, `water`, `map`, `zones`, `regions`, `flow`, `timeline` or `scene`. The default `water` scope keeps host terrain and lighting. Both `water` and `finish` replace painted regions, including when the source has none. The `flow` scope replaces the basin bounds, depth, currents and all regions. See the [import guide](../INTEGRATION.md#choose-what-to-import) to preserve existing paint.
+
+Validate settings against the built schema and the runtime loader. For production, check the exported scene on your target device at its actual resolution. Measure the first frame separately from sustained playback.

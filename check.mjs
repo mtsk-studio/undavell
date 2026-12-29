@@ -17,6 +17,33 @@ for (const patch of [fork, examples.beach, examples.channels, examples.storm, ex
   if (patch.waveLayers) assert.equal(restored.waveLayers.length, patch.waveLayers.length)
 }
 
+// Exercise every public import scope with a file containing both spatial data
+// and animation. Check that the published guide covers the same choices.
+const readSource = path => readFile(new URL(path, import.meta.url), 'utf8')
+const types = await readSource('./src/index.d.ts')
+const guide = await readSource('./INTEGRATION.md')
+const scopes = types.match(/^export type TransferScope = (.+)$/m)[1].match(/\w+/g).sort()
+const scopeGuide = guide.split('### Choose what to import')[1].split('\n## ')[0]
+const documented = [...scopeGuide.matchAll(/^\| `(\w+)` \|/gm)].map(row => row[1]).sort()
+assert.deepEqual(documented, scopes, 'Keep the import guide in sync with TransferScope')
+const basin = source.recipe('ocean', 'natural', 'day', {
+  ...fork, ...examples.storm, ...examples.pool, ...examples.channels
+})
+const saved = JSON.stringify(basin)
+for (const scope of scopes) {
+  const expected = source.waterPatch(saved, scope)
+  for (const mod of [water, full]) assert.deepEqual(mod.waterPatch(saved, scope), expected, scope)
+}
+for (const mod of [source, water, full]) {
+  const host = mod.recipe('ocean', 'natural', 'day')
+  for (const scope of ['water', 'finish']) {
+    const patch = mod.waterPatch(host, scope)
+    assert.equal(patch.regions, null)
+    delete patch.regions
+    assert.deepEqual(mod.waterPatch({ ...basin, ...patch }, 'scene').regions, basin.regions)
+  }
+}
+
 const text = name => readFile(new URL('./dist/' + name, import.meta.url), 'utf8')
 const html = await text('Undavell.html')
 const credits = await readFile(new URL('./credits.txt', import.meta.url), 'utf8')

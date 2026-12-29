@@ -368,7 +368,9 @@ console.log(sea.depthAt(1, 3), sea.bedDepthAt(1, 3))
 // Call editor.dispose() when the controls are no longer needed.
 ```
 
-The default transfer `water` combines `finish` and `motion` and leaves world placement, host lighting, camera, quality, physics and weather alone. Select `zones`, `map` or `timeline` to transfer those separately. `scene` replaces the complete water settings. Use world coordinates appropriate to your project before importing a map or current.
+The default transfer `water` combines `finish` and `motion` and leaves world placement, host lighting, camera, quality, physics and weather alone. Both `finish` and `water` replace painted regions, even if the source has none. To keep existing paint, get the patch with `waterPatch`, delete its `regions` property and then call `sea.set(patch)`.
+
+Choose `regions`, `zones`, `map` or `timeline` to import those separately. Use `flow` for a bounded basin with its depth, regions and currents. Use `scene` to replace the complete water settings. Check the world coordinates before importing any spatial data.
 
 `terrainDepth` records the highest triangle at each XZ sample relative to water at Y = 0. Pass just the terrain, omitting bridges, roofs and boats. A single height per sample cannot represent overhangs. Choose 64 or 128 samples on the long side to begin. Inspect the result near narrow banks before raising resolution to 256. The mesh remains under your control.
 
