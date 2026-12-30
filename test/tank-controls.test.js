@@ -58,7 +58,8 @@ test('Tank optics and bubble movement survive projects, pins and scoped imports'
   project.pins=keys.map(k=>[k,k.startsWith('splash')?'Motion':'Surface'])
   const saved=workspaceJSON(project),restored=readWorkspace(JSON.parse(saved))
   assert.deepEqual(restored.pins,project.pins)
-  assert.deepEqual(read(restored.baseline),{...defaults,splashCrown:.68,splashCohesion:.14})
+  assert.deepEqual(read(restored.baseline),{...defaults,splashCrown:.68,splashCohesion:.14,
+    bubbleSize:.8,bubbleSpeed:.7,surfaceSeal:.44,tankFade:.19})
   assert.deepEqual(read(restored.settings),edits)
   assert.deepEqual(read(waterPatch(saved,'scene')),edits)
   const all=waterPatch(saved),finish=waterPatch(saved,'finish'),motion=waterPatch(saved,'motion')

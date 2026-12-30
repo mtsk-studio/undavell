@@ -233,37 +233,49 @@ export const gameLooks=Object.freeze({
   pixel:Object.freeze({...lagoon,gamePixel:1,gameSparkle:.67,gameLines:.78,gameScale:1.15,
     gameFoam:1.52,gameDepth:1.24,deep:'#263aa3',gameTint:'#077edf',shoal:'#27ebc2',foamTint:'#fffbe4'})
 })
-// The motif belongs to the brush. Its pigments depend on the water body.
-// Ordered from deep to middle to shallows, followed by aerated water.
-const localPigments={
+// In each basin keep the motif, then fit line spacing, depth falloff and
+// aerated edges to the physical size and motion of the water.
+function gameSwatch(pigments,gameScale,gameLines,gameDepth,gameFoam,gameSparkle){
+  const [deep,gameTint,shoal,foamTint]=pigments.split(' ').map(c=>'#'+c)
+  return {deep,gameTint,shoal,foamTint,gameScale,gameLines,gameDepth,gameFoam,gameSparkle}
+}
+const localFinishes={
   swamp:{
-    paradise:'124d47 439562 abdf72 f9ffda',bubble:'0a4141 40814b 9cd879 f0ffd1',
-    facets:'183942 35795b 8ec677 e5f8c2',pixel:'163644 308366 a1d962 fff6bc'},
+    paradise:gameSwatch('124d47 439562 abdf72 f9ffda',.76,.52,1.24,.68,.41),
+    bubble:gameSwatch('0a4141 40814b 9cd879 f0ffd1',.68,.76,1.24,.93,.13),
+    facets:gameSwatch('183942 35795b 8ec677 e5f8c2',.93,.09,1.3,.48,.07),
+    pixel:gameSwatch('163644 308366 a1d962 fff6bc',.84,.56,1.32,.82,.28)},
   oasis:{
-    paradise:'036a98 00c6bc 95f5ac ffffe5',bubble:'005e7f 00b2ae 72f3b6 fff8da',
-    facets:'155683 10afa3 88ebbc fff3ce',pixel:'13548f 00abb3 76eaab ffefb5'},
+    paradise:gameSwatch('036a98 00c6bc 95f5ac ffffe5',.79,.72,.83,.87,.75),
+    bubble:gameSwatch('005e7f 00b2ae 72f3b6 fff8da',1.17,.85,1.08,1.24,.2),
+    facets:gameSwatch('155683 10afa3 88ebbc fff3ce',.96,.13,1.17,.71,.11),
+    pixel:gameSwatch('13548f 00abb3 76eaab ffefb5',.89,.66,1.01,1.08,.54)},
   falls:{
-    paradise:'07577d 0bb7c7 79f8ce ecffff',bubble:'00436a 008ba6 54e5be efffff',
-    facets:'153f61 137f9b 67dbc0 dbfff8',pixel:'193f77 0a8ca8 54e5bf effff1'},
+    paradise:gameSwatch('07577d 0bb7c7 79f8ce ecffff',.86,.76,.91,1.47,.61),
+    bubble:gameSwatch('00436a 008ba6 54e5be efffff',1.13,.96,.98,1.83,.19),
+    facets:gameSwatch('153f61 137f9b 67dbc0 dbfff8',1.06,.18,1.03,1.26,.09),
+    pixel:gameSwatch('193f77 0a8ca8 54e5bf effff1',.94,.79,1.05,1.67,.52)},
   cove:{
-    paradise:'005fb8 00bad9 60f8ca fcffed',bubble:'034593 00a4c0 29f6bf efffff',
-    facets:'134495 078dd1 36eec3 e2ffff',pixel:'1a459a 018dcf 37f3b3 fffbcc'},
+    paradise:gameSwatch('005fb8 00bad9 60f8ca fcffed',.96,.81,.88,1.25,.85),
+    bubble:gameSwatch('034593 00a4c0 29f6bf efffff',1.32,.94,.99,1.58,.23),
+    facets:gameSwatch('134495 078dd1 36eec3 e2ffff',1.2,.16,1.11,1.17,.11),
+    pixel:gameSwatch('1a459a 018dcf 37f3b3 fffbcc',1.04,.73,1.05,1.39,.62)},
   tank:{
-    paradise:'0063c1 00bee5 6af5e6 f9ffff',bubble:'1232a1 038cde 57e9fc e5fffb',
-    facets:'283f9b 217ad8 68ece7 e5fbff',pixel:'382995 236dde 35e3dc fff8ea'}
+    paradise:gameSwatch('0063c1 00bee5 6af5e6 f9ffff',.65,.68,1.17,.93,.56),
+    bubble:gameSwatch('1232a1 038cde 57e9fc e5fffb',.92,.82,1.35,1.32,.19),
+    facets:gameSwatch('283f9b 217ad8 68ece7 e5fbff',1.04,.14,1.38,.84,.09),
+    pixel:gameSwatch('382995 236dde 35e3dc fff8ea',.76,.68,1.32,1.18,.47)}
 }
 function localLook(scene,id){
   if(!scene||scene==='ocean')return gameLooks[id]
   const key=scene+'/'+id
   if(!swatches.has(key)){
-    const colors=localPigments[scene]?.[id]
-    let paint
-    if(colors){
-      const [deep,gameTint,shoal,foamTint]=colors.split(' ').map(c=>'#'+c)
-      paint={deep,gameTint,shoal,foamTint}
-    }else{
-      const {deep,shoal,foamTint,gameTint}=recipe(scene,'game','day')
-      paint={deep,shoal,foamTint,gameTint}
+    let paint=localFinishes[scene]?.[id]
+    if(!paint){
+      // Lagoon is the scene's starting finish. Restore every finish control
+      // when returning to it, including line scale and foam, without lighting.
+      const cfg=recipe(scene,'game','day')
+      paint=Object.fromEntries(gameKeys.map(k=>[k,cfg[k]]))
     }
     swatches.set(key,{...gameLooks[id],...paint})
   }

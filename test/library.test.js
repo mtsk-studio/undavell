@@ -326,6 +326,31 @@ test('Preview labels change one choice and the library stays guided',t=>{
   assert.equal($('tiles').dataset.stage,1)
 })
 
+test('Going back to water types shows the Open Sea Game finish, including its line scale',t=>{
+  const {$,choose,frames}=picker(t,'')
+  choose('Game')
+  const ocean=frames().find(c=>c.scene==='ocean')
+  $('stages').children[0].onclick()
+  const card=frames().find(c=>c.style==='game')
+  assert.deepEqual(card,ocean)
+})
+
+test('Edited Game swatches keep hand adjustments and adopt local detail on scene change',t=>{
+  for(const id of Object.keys(gameLooks)){
+    const {$,sea,frames,choose}=picker(t,'?scene=cove&type=game&game='+id)
+    const edits={gameTint:'#609699',gameLines:.23,gameScale:1.63,gameDepth:.74}
+    sea.set(edits)
+    $('name').onclick()
+    const shot=frames().find(s=>s.scene==='swamp')
+    choose('Forest swamp')
+    const target=gamePatch({scene:'swamp'},id)
+    for(const [key,value] of Object.entries({...target,...edits})){
+      assert.equal(shot[key],value,id+' preview '+key)
+      assert.equal(sea.settings[key],value,id+' applied '+key)
+    }
+  }
+})
+
 test('Game scene picker uses destination pigments and keeps custom touches',t=>{
   const {$,sea,frames,choose}=picker(t,'?scene=ocean&type=game&weather=windy')
   for(const id of Object.keys(gameLooks)){

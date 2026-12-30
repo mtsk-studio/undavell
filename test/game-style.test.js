@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {recipe,scenes,stylePatch,oceanLooks} from '../src/index.js'
-import {resolve,climate,spectrum} from '../src/surface.js'
+import {resolve,climate,spectrum,ranges} from '../src/surface.js'
+import {artDirection,environmentMotion} from '../src/art-direction.js'
 import * as lean from '../dist/undavell-water.js'
 
 test('Game controls travel through Studio JSON and the small module without changing the waves',()=>{
@@ -25,6 +26,36 @@ test('Game controls travel through Studio JSON and the small module without chan
   assert.equal(recipe('ocean','game','day',oceanLooks.toon).gameStyle,0)
   assert.throws(()=>resolve({gameScale:0}),RangeError)
   assert.throws(()=>resolve({gameTint:'teal'}),RangeError)
+})
+
+test('Each local preset can be dialled in with the editor steps and Lagoon restores the starting finish',()=>{
+  for(const scene in scenes){
+    if(scene==='ocean')continue
+    const motion=environmentMotion(scene)
+    const checkSteps=settings=>{
+      for(const [key,value] of Object.entries(settings)){
+        if(typeof value!=='number')continue
+        const [min,max,step]=ranges[key]
+        const ticks=(value-min)/step
+        assert.ok(value>=min&&value<=max&&Math.abs(ticks-Math.round(ticks))<1e-6,scene+' '+key)
+      }
+    }
+    checkSteps(motion)
+    for(const style in lean.waterTypes){
+      const finish=artDirection(scene,style)
+      checkSteps(finish)
+      const base=recipe(scene,style)
+      for(const [key,value] of Object.entries({...finish,...motion}))assert.equal(base[key],value,scene+' '+style+' '+key)
+    }
+    const lagoon=recipe(scene,'game')
+    assert.equal(lean.gameLookKey(lagoon),'lagoon')
+    for(const id in lean.gameLooks){
+      const patch=lean.gamePatch(lagoon,id)
+      checkSteps(patch)
+      const selected=resolve(patch,lagoon)
+      assert.deepEqual(resolve(lean.gamePatch(selected,'lagoon'),selected),lagoon)
+    }
+  }
 })
 
 test('Standalone design studies stay outside the four-style picker',async()=>{

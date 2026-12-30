@@ -1,6 +1,6 @@
 import {waterChannel,channelPath} from '../src/channel.js'
 import {channelTemplate} from './channel-tools.js'
-import {recipe,gameLooks,waterMaterials,waterRamps,blendWater} from './undavell.js'
+import {recipe,gameLooks,gamePatch,waterMaterials,waterRamps,blendWater} from './undavell.js'
 import {climate,resolve} from '../src/surface.js'
 import {capturePlayback} from '../src/transport.js'
 import {motionStudy} from './keys.js'
@@ -68,7 +68,7 @@ export function starterProject(id,quality='auto'){
     motion='tide'
     second={x:1.5,fov:51,pitch:-2.4,yaw:-3,altitude:2.3}
   }else if(id==='palms'){
-    base=build('oasis','game','gold',{...gameLooks.paradise})
+    base=build('oasis','game','gold',gamePatch({scene:'oasis'},'paradise'))
     motion='sunset'
     at=12
     second={x:-1.5,yaw:13,pitch:6,altitude:2.1,fov:50}

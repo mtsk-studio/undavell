@@ -6,6 +6,8 @@ Start with **Game → Open Sea → Clear** at noon. Open **Customize**.
 - **Advanced** opens the full editor. Choose a **Section** to work on appearance, waves and physics, depth and local edits, the environment or the Studio project. To compare finishes on the same waves, enable **Keep waves and course** in **Surface** before changing styles.
 - **Pins** gathers your starred controls and lists your changes. Select a changed value to jump to its original section or reset that one setting.
 
+Try **Game → Bubble reef → Forest swamp**, then switch to **Tropical cove** with the scene picker. The pattern, depth shading and foam adapt to the new scene. To keep your own pattern size across scenes, search for `gameScale` in **Advanced** and change it before switching. Selecting **Lagoon** again restores the scene's starting Game finish.
+
 All three tabs edit the same water. With a tab focused, press Left or Right to switch tabs, or Home or End to jump to the first or last tab.
 
 - Press `/` with the panel open and the cursor outside a text or number field. Search by label or setting name, such as `glintLimit`. Enter jumps to the first result. Escape clears the search. Results follow the current scene, lighting and wave model.

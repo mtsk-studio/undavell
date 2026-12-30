@@ -150,7 +150,7 @@ export function library(sea,api){
   }
   // Reuse the current sky in a new setting, including a running clock or a
   // manually positioned sun. A scene's depth, terrain and hull stay local.
-  function sceneOptions(style,destination=sea.settings.scene){
+  function sceneOptions(style,destination){
     const cfg=sea.settings
     const {mode,...sky}=cfg.area==='tank'&&outdoor?outdoor:skyState()
     const keep={frameRate:cfg.frameRate,renderScale:cfg.renderScale,reflectionScale:cfg.reflectionScale,weatherTrack:cfg.weatherTrack,
@@ -173,10 +173,16 @@ export function library(sea,api){
     if(style===cfg.style){
       const initial={...defaults}
       if(style==='game'){
-        const swatch=gameLookKey(cfg)||Object.keys(gameLooks).find(id=>{
-          const g=gameLooks[id]
-          return ['gamePixel','gameCells','gameFacets','gameScale','gameDepth'].filter(k=>cfg[k]===g[k]).length>=4
-        })
+        // The three motif controls identify each Game look even if both
+        // pattern size and depth shading were edited. For a blended motif,
+        // also check the local and original swatch scales.
+        const motif=['gamePixel','gameCells','gameFacets']
+        const ids=Object.keys(gameLooks)
+        const swatch=gameLookKey(cfg)||ids.find(id=>motif.every(k=>cfg[k]===gameLooks[id][k]))||
+          ids.find(id=>{
+            const keys=[...motif,'gameScale','gameDepth']
+            return [gamePatch(cfg,id),gameLooks[id]].some(g=>keys.filter(k=>cfg[k]===g[k]).length>=4)
+          })
         if(swatch){
           Object.assign(initial,gamePatch(cfg,swatch))
           Object.assign(keep,gamePatch({scene:destination},swatch))
@@ -191,7 +197,7 @@ export function library(sea,api){
   function chooseType(style,look,direct=false){
     const current=sea.settings
     if(look&&(current.scene!=='ocean'||current.area==='tank')){
-      apply('ocean',style,palette,true,look,sceneOptions(style))
+      apply('ocean',style,palette,true,look,sceneOptions(style,'ocean'))
     }else if(current.style!==style||look||activeLook){
       sea.set(styleChange(style,look))
       update()
@@ -289,7 +295,7 @@ export function library(sea,api){
       for(const [id,[,label,hint]] of Object.entries(waterTypes)){
         const config=direct||openSea&&current.area==='infinite'
           ?id===current.style&&(direct||!activeLook)?current:{...current,...previewStyle(id)}
-          :recipe('ocean',id,palette,{...oceanLooks[defaultLook('ocean',id)],...sceneOptions(id)})
+          :recipe('ocean',id,palette,{...oceanLooks[defaultLook('ocean',id)],...sceneOptions(id,'ocean')})
         card(label,hint,id===current.style,config,()=>{
           if(direct&&id===current.style)lib.close()
           else chooseType(id,undefined,direct)

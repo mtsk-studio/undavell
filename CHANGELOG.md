@@ -4,6 +4,7 @@
 
 - Customize opens on Essentials with up to seven controls for the current scene. Advanced groups the full editor into five categories. Pins, search, undo and existing section links work across the new layout.
 - Open Sea presets give incoming swell and local wind waves different directions. A slower default cruise reduces camera drift while following the boat. Tropical Cove also has a wider spread of incoming waves.
+- Tropical Cove, Waterfall, Forest Swamp, Palm Oasis and Glass Tank have new starting settings in Real-world, Cinematic, Game and Anime. Each Game look now adjusts its detail, depth shading and foam for the scene. Switching back to Lagoon restores the local finish.
 - Existing saved settings still take precedence over the new preset values.
 
 ## 0.9.0-alpha.3
