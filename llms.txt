@@ -2,6 +2,12 @@
 
 > A WebGL 2 water editor and JavaScript runtime for independent canvases and existing Three.js scenes. Settings are portable JSON.
 
+## Choose, render and refine
+
+- [AI guide](https://mtsk-studio.github.io/undavell/AI.md) explains how to render a PNG, inspect it, edit a recipe and open it in Studio.
+- [Catalog](https://mtsk-studio.github.io/undavell/ai.json) lists settings JSON, gallery images and preview links. [Controls](https://mtsk-studio.github.io/undavell/controls.json) lists limits and choices.
+- [Render a preset](https://mtsk-studio.github.io/undavell/preview.html?look=northSea&quality=balanced). With WebGL 2, wait for body[data-state="ready"], inspect img#frame, edit textarea#recipe and click #render. Check the next data-revision. A plain fetch cannot render edits.
+
 ## Integration
 
 - [Studio](https://mtsk-studio.github.io/undavell/): Design water, save JSON and export code.

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071620">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Render an Undavell water preset to PNG. Edit a JSON recipe, compare frames, and open your settings in Water Studio.">
+<title>Water preview · Undavell</title>
+<link rel="alternate" type="application/json" href="./ai.json" title="AI catalog">
+<link rel="icon" href="./mercury.webp">
+<link rel="stylesheet" href="./preview.css">
+</head>
+<body data-state="loading">
+<header><a class="brand" href="./"><img src="./mercury.webp" width="43" height="34" alt="">Undavell</a>
+<nav><a href="./AI.md">AI guide</a><a href="./ai.json">Catalog ↗</a></nav></header>
+<main>
+<div class="headline"><h1>Water preview</h1><p id="status" role="status">Connecting to the water renderer…</p></div>
+<div class="layout">
+<section class="result" aria-label="Rendered water">
+<div class="frame"><span id="empty">Preparing your first frame…</span><img id="frame" hidden alt="Rendered water preview"><span id="badge" hidden>Previous</span></div>
+<div class="strip"><strong id="caption">Undavell</strong><span id="info">1024 × 576</span></div>
+<div class="actions">
+<button id="compare" disabled>Previous</button>
+<a id="png" download="undavell.png" aria-disabled="true">Save PNG</a>
+<a id="settings" download="undavell.json" aria-disabled="true">Save JSON</a>
+<button id="copy" disabled>Copy link</button>
+<a class="primary" id="studio" aria-disabled="true">Open in Studio ↗</a>
+</div>
+<p id="note" role="status">Each frame uses the same starting clock. Edit one value at a time to see its effect.</p>
+</section>
+<section class="edit" aria-label="Preview settings">
+<label for="base">Starting point</label>
+<select id="base"><option value="">Custom water</option></select>
+<div class="head"><label for="recipe">Recipe JSON</label><a href="./controls.json" target="_blank" rel="noopener">Control ranges ↗</a></div>
+<textarea id="recipe" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="hint"></textarea>
+<p id="hint">Edit the recipe or paste Studio settings. Use Ctrl + Enter to render.</p>
+<div class="row"><button id="reset">Reset</button><button id="render" class="primary" disabled>Render preview</button></div>
+</section>
+</div>
+<details><summary>Resolved water settings</summary><pre id="resolved"></pre></details>
+<footer>Rendered locally in WebGL 2 · <a href="./credits.txt">Asset credits</a> · <a href="./LICENSE.txt">License</a></footer>
+<noscript>Use a WebGL 2 browser to render a custom image. The catalog contains original preset images and settings for clients that can only fetch files.</noscript>
+</main>
+<script type="module" src="./preview.js"></script>
+</body></html>

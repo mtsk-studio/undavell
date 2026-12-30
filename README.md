@@ -18,6 +18,8 @@
 
 **Try a scene** &nbsp; [Open Sea in daylight](https://mtsk-studio.github.io/undavell/?scene=ocean&type=natural&weather=clear&hour=13&quality=balanced) · [North Sea](https://mtsk-studio.github.io/undavell/?scene=ocean&look=northSea&weather=overcast&hour=17&quality=balanced) · [Cinematic storm](https://mtsk-studio.github.io/undavell/?scene=ocean&type=cinematic&weather=storm&hour=14&quality=balanced) · [Painted bioluminescence](https://mtsk-studio.github.io/undavell/?scene=cove&type=cinematic&weather=clear&hour=22&glow=bay&panel=Effects&quality=balanced)
 
+**Working with an AI assistant?** Share the [AI guide](https://mtsk-studio.github.io/undavell/AI.md) or [try the preview editor](https://mtsk-studio.github.io/undavell/preview.html). Choose a preset, edit its JSON and inspect a real PNG before opening it in Studio.
+
 ## Create your first water scene
 
 1. **Choose a look.** Start with Real-world, Cinematic, Game or Anime. Pick one of six scenes and set the weather.

@@ -61,11 +61,12 @@ test('camera basis stays orthonormal at different orientations',()=>{
 const executableOnly=page=>page.replace(/\/\*! Underwater scenery,[^*<>]*\*\//g,'')
 test('offline studio contains all executable code and styles',async()=>{
   const page=await readFile(new URL('../dist/Undavell.html',import.meta.url),'utf8')
-  // Permit only static attribution, license links and the two handoff strings.
+  // Permit only static attribution, license links and the exact handoff URLs.
   const executable=executableOnly(page)
     .replace(/^\/\*! Undavell by MTSK Studio \| [^\n]* \*\/$/m,'')
     .replace('href="https://github.com/mtsk-studio/undavell/blob/main/LICENSE"','')
     .replace("const text='Water created with Undavell by MTSK Studio - https://github.com/mtsk-studio/undavell'",'')
+    .replace("    const previewHome='https://mtsk-studio.github.io/undavell/'",'')
     .replace("      'Source https://github.com/mtsk-studio/undavell — read llms.txt and INTEGRATION.md. Browser ES module with WebGL 2. Use the included file or https://mtsk-studio.github.io/undavell/undavell.js. Do not install a second copy of Three.js.',",'')
     .replace("      'For commercial use credit Undavell by MTSK Studio and link https://github.com/mtsk-studio/undavell. Preserve the LICENSE and authorship notices.',",'')
   assert.doesNotMatch(executable,/<script[^>]+src=|<link[^>]+stylesheet|^import |https?:\/\//m)

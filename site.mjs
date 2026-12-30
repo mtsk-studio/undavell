@@ -1,10 +1,17 @@
 // Copy only the files served at the Pages origin. Never upload the repository.
 import { createServer } from 'node:http'
-import { mkdir, copyFile, readFile, readdir } from 'node:fs/promises'
+import { agentFiles } from './catalog.mjs'
+import { mkdir, copyFile, readFile, readdir, writeFile } from 'node:fs/promises'
 
 const pages = new URL('./site/', import.meta.url)
 const files = {
   'index.html': 'dist/index.html',
+  'preview.html': 'studio/preview.html',
+  'preview.css': 'studio/preview.css',
+  'preview.js': 'studio/preview.js',
+  'preview-spec.js': 'studio/preview-spec.js',
+  'mercury.webp': 'studio/mercury.webp',
+  'AI.md': 'AI.md',
   'recordings.js': 'dist/recordings.js',
   'map-worker.js': 'dist/map-worker.js',
   'undavell.js': 'dist/undavell.js',
@@ -24,14 +31,21 @@ for (const name of await readdir(new URL('studio/previews/', import.meta.url))) 
 for (const [name, file] of Object.entries(files)) {
   await copyFile(new URL(file, import.meta.url), new URL(name, pages))
 }
+const published=new Set(Object.keys(files))
+for (const [name, data] of Object.entries(agentFiles(Object.keys(files)))) {
+  const target=new URL(name,pages)
+  await mkdir(new URL('.',target),{recursive:true})
+  await writeFile(target,JSON.stringify(data)+'\n')
+  published.add(name)
+}
 console.log('Prepared site/')
 
 if (process.argv.includes('--serve')) {
   const port = Number(process.env.PORT || 4178)
-  const contentTypes = { html: 'text/html', js: 'text/javascript', json: 'application/json', webp: 'image/webp' }
+  const contentTypes = { css: 'text/css', md: 'text/markdown', html: 'text/html', js: 'text/javascript', json: 'application/json', webp: 'image/webp' }
   const server = createServer(async (req, res) => {
     const path = req.url.split('?')[0].slice(1) || 'index.html'
-    if (!Object.hasOwn(files, path)) return res.writeHead(404).end()
+    if (!published.has(path)) return res.writeHead(404).end()
     try {
       const body = await readFile(new URL(path, pages))
       const type = contentTypes[path.split('.').at(-1)] || 'text/plain'

@@ -23,12 +23,8 @@ function displayTime(hour){
 export function clockPriority(cfg,patch){
   return manualChannels(cfg,patch)
 }
-export function sceneView(scene){
-  return {...defaultView,...({
-    falls:{pitch:-3.5,altitude:3.1,fov:57},swamp:{pitch:2.65,altitude:1.34,fov:61,yaw:5},
-    oasis:{pitch:7.6,altitude:3.35,fov:59,yaw:9},ocean:{altitude:5.7,pitch:5.7,fov:53}
-  }[scene]||{})}
-}
+import {previewCamera} from './preview-spec.js'
+export function sceneView(scene){return previewCamera(scene)}
 export function library(sea,api){
   const {make,$,on,refresh,update,loadLook,enablePlay,createPreview=water}=api
   const query=new URLSearchParams(location.search)
