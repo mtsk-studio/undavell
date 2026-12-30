@@ -697,7 +697,7 @@ uniform float crestMix,glintBreakup,glintScatter;
 uniform vec4 fftRidge;
 uniform float foamLife,crestLight,streaks,current,shipSpeed,wakeScale,microDetail,draft;
 uniform float detail,grainScale,rippleSpeed,gustiness,glintExposure;
-uniform float currentTurn,gustScale,rippleFilter,windGrain,rippleCoupling,distantWaves,foamCarry,slopeMask,foamTransport;
+uniform float currentTurn,gustScale,rippleFilter,windGrain,rippleCoupling,distantWaves,foamCarry,slopeMask,skySoftness,foamTransport;
 #ifdef UNDAVELL_CROSS_RIPPLES
 uniform float crossRipples;
 #else
@@ -880,6 +880,29 @@ float brushEdge(float value,float threshold){
 ${gameWater}
 `
 
+// Keep this optional filter out of the default program and its register budget.
+export const softMirror=`  // Widen the existing mirror footprint over many distant facets. The
+  // near field keeps local reflections and the direct solar lobe stays sharp.
+  float vault=skySoftness*(1.-smoothstep(.22,.82,facingWave));
+  float diffuseSky=vault*smoothstep(4.,24.,dist)*(.65+.35*surfaceBlur);
+  // A fixed mip index changes the angular width with canvas resolution.
+  // Filter over the same fraction of the capture at every quality tier.
+  float skyFootprint=log2(max(1.,.18*min(span.x,span.y)));
+  lod+=diffuseSky*max(0.,skyFootprint-lod);
+`
+export const softLobe=`  if(vault>0.&&reflection>0.){
+    // Filter grazing visibility over a broader lobe and average part of
+    // the Fresnel term on the underlying swell, preserving crest contrast.
+    float meanCos=clamp(dot(normalize(cross(tangentZ,tangentX)),v),.0,1.);
+    float spread=.12+.26*surfaceBlur+.12*missing;
+    float visibleSky=smoothstep(-spread,spread,r.y)*smoothstep(-.12,.18,facing);
+    float broad=waterFresnel(mix(facing,meanCos,.48),1.)*(.18+.82*visibleSky);
+    // Scattered sky radiance is broad and dimmer than the specular peak.
+    // Retain the sheltered-slope response, especially in the troughs.
+    float integrated=.38*reflectionWeight+.35*clamp(reflection*broad,0.,.98);
+    reflectionWeight=mix(reflectionWeight,integrated,vault);
+  }
+`
 // Only the offshore fragment consumes the spectral light and hull functions.
 export const offshoreFinish=`
 vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float column,vec4 washField){
@@ -1102,7 +1125,7 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
   // Reduce aliasing on high-contrast silhouettes without blurring the sun.
   float missing=1.-fineDetail;
   lod+=seaMask*min(1.,rough)*(.55+.92*missing+.84*surfaceBlur);
-  vec4 capture=plain||inheritSky||reflection<=0.?vec4(0.,0.,0.,1.):textureLod(mirror,clamp(st,.003,.997),lod);
+${softMirror}  vec4 capture=plain||inheritSky||reflection<=0.?vec4(0.,0.,0.,1.):textureLod(mirror,clamp(st,.003,.997),lod);
   vec2 screenEdge=abs(st-.5);
   float lost=smoothstep(mix(.414,.365,film),.5,max(screenEdge.x,screenEdge.y));
   lost=mix(lost,1.,film*(1.-smoothstep(.04,.22,mv.z)));
@@ -1196,7 +1219,7 @@ vec4 openSea(vec2 p,vec3 v,float dist,vec2 slope,vec2 a,vec2 b,float rings,float
     directMask=mix(1.,Smith.x*Smith.y,weight);
   }
   reflectionWeight=mix(reflectionWeight,clamp(reflected,0.,.98),response);
-#ifdef UNDAVELL_DECK
+${softLobe}#ifdef UNDAVELL_DECK
   bool linkedSky=cloudHeight>0.&&!externalLight;
   float cloudShade=cloudShadow*(linkedSky?skyShadow:clouds*smoothstep(.34,.72,grain(p*.003+breeze*.001)));
 #else

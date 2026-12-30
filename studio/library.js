@@ -2,6 +2,18 @@ import {waterMaterials,waterTools,activeWaveModel,conditionKey,stylePatch,weathe
 import {manualChannels} from '../src/timeline.js'
 import {water,scenes,waterTypes,conditions,recipe,oceanLooks,gameLooks,gamePatch,gameLookKey,defaultView,choices,ranges} from './undavell.js'
 
+// Populated by the build with small WebP captures from this renderer.
+// A changed clock, wave, lighting, or style invalidates the entire key.
+const starterPreviews={}
+export function previewSignature(key){
+  let a=2166136261,b=5381
+  for(let i=0;i<key.length;i++){
+    const c=key.charCodeAt(i)
+    a=Math.imul(a^c,16777619)
+    b=Math.imul(b,33)^c
+  }
+  return (a>>>0).toString(36)+'-'+(b>>>0).toString(36)
+}
 function displayTime(hour){
   const minutes=Math.round(hour*60)%1440
   return hour<0?'Manual':[Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join(':')
@@ -57,7 +69,7 @@ export function library(sea,api){
     title()
   }
   gameMenu.onchange=()=>applyGame(gameMenu.value)
-  const extraNames={windsea:'Wind sea',crossing:'Crossing swells',offshore:'Offshore daylight',pacific:'Pacific daylight',atlantic:'Atlantic daylight',stormlight:'Stormlight',passage:'Silver passage',swell:'Ocean swell',toon:'Toon surf'}
+  const extraNames={windsea:'Wind sea',northSea:'North Sea',crossing:'Crossing swells',offshore:'Offshore daylight',pacific:'Pacific daylight',atlantic:'Atlantic daylight',stormlight:'Stormlight',passage:'Silver passage',swell:'Ocean swell',toon:'Toon surf'}
   const names=['Water type','Scene','Weather']
   const prompts=['Choose a water type','Choose a scene','Choose weather']
   const builtins=$('builtins')
@@ -154,6 +166,9 @@ export function library(sea,api){
     for(const key of Object.keys(cfg))if(key.startsWith('bio')||['finishLayers','waveLayers','regions'].includes(key))keep[key]=cfg[key]
     if(cfg.area!=='tank'&&destination!=='tank')Object.assign(keep,{underwater:cfg.underwater,simpleBed:cfg.simpleBed,crossing:cfg.crossing})
     const defaults=recipe(cfg.scene,cfg.style,palette,activeLook?oceanLooks[activeLook]:{})
+    // Only carry hand-authored bands into other basins. A stock ocean
+    // spectrum would otherwise replace the waves of the swamp or tank.
+    if(defaults.waveLayers&&JSON.stringify(cfg.waveLayers)===JSON.stringify(defaults.waveLayers))delete keep.waveLayers
     for(const key of ['density','windResponse','fftEnergy','fftSpread','skylight','rainImpact','rainSize','rainStreaks','lightning']){
       if(cfg[key]!==defaults[key])keep[key]=cfg[key]
     }
@@ -247,10 +262,26 @@ export function library(sea,api){
       // A dynamic map would make the cache both large and short-lived.
       const key=settings.depthPaint?null:JSON.stringify([enabled,settings])
       const cached=stills.get(key)
+      const source=key&&!direct&&which<2&&starterPreviews[previewSignature(key)]
       if(cached){
         frame.getContext('2d').drawImage(cached,0,0)
         stills.delete(key)
         stills.set(key,cached)
+      }else if(source){
+        const image=new Image()
+        frame.setAttribute('aria-busy','true')
+        image.onload=()=>{
+          if(!lib.open||generation!==token)return
+          frame.getContext('2d').drawImage(image,0,0)
+          frame.setAttribute('aria-busy','false')
+        }
+        // Missing assets or unsupported WebP must not strand a card.
+        image.onerror=()=>{
+          if(!lib.open||generation!==token)return
+          jobs.push({settings,frame,key,enabled})
+          schedule()
+        }
+        image.src=source
       }else{
         frame.setAttribute('aria-busy','true')
         jobs.push({settings,frame,key,enabled})
@@ -300,6 +331,12 @@ export function library(sea,api){
     if(direct&&focus.getBoundingClientRect().bottom>lib.getBoundingClientRect().bottom)
       focus.scrollIntoView({block:'nearest',inline:'nearest'})
     // One thumbnail per frame. A detached, paused renderer keeps the working scene untouched.
+    let queued=false
+    function schedule(){
+      if(queued||!jobs.length)return
+      queued=true
+      requestAnimationFrame(paint)
+    }
     async function paint(){
       if(!lib.open||generation!==token||!jobs.length)return
       if(!preview){
@@ -335,9 +372,10 @@ export function library(sea,api){
         if(stills.size>=18)stills.delete(stills.keys().next().value)
         stills.set(key,copy)
       }
-      if(jobs.length)requestAnimationFrame(paint)
+      queued=false
+      schedule()
     }
-    if(jobs.length)requestAnimationFrame(paint)
+    schedule()
   }
   on('catalog',()=>show(0))
   on('waterKind',()=>show(0,true))

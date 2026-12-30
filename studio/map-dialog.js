@@ -154,6 +154,7 @@ export function mapExporter(sea,save,changePlayback){
       owner=URL.createObjectURL(new Blob([packed.textContent],{type:'text/javascript'}))
       return new Worker(owner)
     }
+    if(el('runtime'))return new Worker('./map-worker.js')
     return new Worker('/studio/map-worker.js',{type:'module'})
   }
   function bake(){

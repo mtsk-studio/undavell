@@ -1,3 +1,4 @@
+import {readLayers} from './layers.js'
 import {presets,resolve} from './surface.js'
 import {artDirection,environmentMotion} from './art-direction.js'
 
@@ -77,10 +78,9 @@ const oceanPaint={
 // Keep the same lighting and wave controls for an A/B with Real-world.
 // Optional starting points. Exported settings stay ordinary water options,
 // with no link to the preview scene, route, camera or a particular time.
-export const oceanLooks=Object.freeze({
-  // Long-period swell crosses the local wind sea. Shelter the short
-  // wave faces separately from the narrow reflection of the sun.
-  windsea:Object.freeze({style:'natural',waveSeed:37,wind:32,windAlignment:.51,orbitalChop:.76,
+// Long-period swell crosses the local wind sea. Shelter the short
+// wave faces separately from the narrow reflection of the sun.
+const windsea=Object.freeze({style:'natural',waveSeed:37,wind:32,windAlignment:.51,orbitalChop:.76,
     swellTurn:74,swellPeriod:7.6,swellBalance:1.43,crossSwell:1.27,waveGroups:.79,scale:1.09,
     windBuild:.86,peakShape:3.3,windPeak:1.07,fftSpread:.87,fftEnergy:.92,
     height:.335,calmHeight:.88,chop:.88,crestFocus:.73,calmCrests:.84,ridgeDetail:.57,
@@ -91,7 +91,51 @@ export const oceanLooks=Object.freeze({
     glintSize:.6,glintBreakup:.86,glintLimit:.08,glitter:.96,shimmer:1.28,sunSpread:.92,
     deep:'#073649',shoal:'#237b84',crestTint:'#21918e',crestMix:.53,crestLight:.73,
     waterChroma:1.02,waterContrast:1.13,skyTop:'#31618e',cloudTower:1.12,cloudDepth:1.19,
-    mist:.31,cloudShadow:.71,foamCarry:.64,foamTransport:.75,wakeDuration:16,hullContact:1,hullInertia:1}),
+    mist:.31,cloudShadow:.71,foamCarry:.64,foamTransport:.75,wakeDuration:16,hullContact:1,hullInertia:1})
+
+// Integrate density in relative frequency (f / fp). Alpha cancels because
+// this experiment controls total carrier variance rather than fetch length.
+// Each cell goes to Undavell's three directional sidebands. The two FFT
+// cascades supply additional dispersive variance, outside the Hs target.
+function northSeaBands(period,carrierHs,gamma){
+  const edges=[.58,.935,1.065,1.37,1.94,4.9], bands=[]
+  for(let i=0;i<5;i++){
+    let mass=0, moment=0
+    const dr=(edges[i+1]-edges[i])/80
+    for(let j=0;j<80;j++){
+      const r=edges[i]+(j+.5)*dr
+      const lobe=Math.exp(-.5*((r-1)/(r<1?.07:.09))**2)
+      const d=r**-5*Math.exp(-1.25/r**4)*gamma**lobe*dr
+      mass+=d
+      moment+=d*r
+    }
+    bands.push({mass,wavelength:9.81*(period*mass/moment)**2/(2*Math.PI)})
+  }
+  const total=bands.reduce((s,b)=>s+b.mass,0)
+  return bands.map(({mass,wavelength},i)=>{
+    const desired=Math.sqrt(2*mass/total)*carrierHs/4
+    // Undo the engine's fetch/history window, leaving its steepness limiter active.
+    const gain=Math.hypot(.72,.14,.14)*(.2+.8*Math.sqrt(1-Math.exp(-120/35)))
+    return {name:['Ground swell','Peak','Shoulder','Wind sea','Cross chop'][i],
+      wavelength,height:desired/gain,spread:[13,17,25,34,49][i],direction:[-21,8,38,-13,65][i],
+      phase:[83,-39,143,32,-129][i],crest:[.29,.47,.5,.42,.25][i],
+      bandwidth:[.12,.085,.174,.21,.31][i],fetch:120,history:1,rate:1}
+  })
+}
+
+// The layer editor exposes these five carriers. The clock, sky, FFT tier,
+// weather and hull remain the host's. No buoy location is built into the look.
+export const oceanLooks=Object.freeze({
+  windsea,
+  northSea:Object.freeze({...windsea,
+    waveLayers:readLayers(northSeaBands(5.2,.80,3.3),true),bandGain:1,wind:31,
+    windAlignment:.17,windPeak:.91,windBuild:1,fftSpread:.82,height:.334,calmHeight:1,
+    fftEnergy:1.02,fftVariation:.88,swellTurn:-22,swellBalance:.93,
+    shortWaves:1.18,orbitalChop:.68,calmCrests:.83,crestFocus:.58,chop:.81,
+    deep:'#091d30',shoal:'#265369',crestTint:'#477484',crestMix:.27,crestLight:.45,
+    foam:.16,foamCover:.48,foamCarry:.39,ripples:1.08,grainScale:.87,
+    rippleCoupling:.94,reflection:1.1,glitter:.39,shimmer:.76,glintLimit:.2,
+    mirrorWarp:.84,waterContrast:1,waterChroma:.82,microDetail:1.19,crossRipples:.92,skySoftness:.78}),
   crossing:Object.freeze({style:'natural',swellPeriod:8.7,swellTurn:78,swellBalance:1.55,swellMix:.91,
     waveGroups:.84,orbitalChop:1,waveSeed:37,wind:-19,height:.48,scale:1.2,chop:.88,shortWaves:1.24,crossSwell:1.42,
     windPeak:1.05,peakShape:1.2,fftEnergy:.86,fftSpread:.96,rollerBand:1.3,windBandGain:1.15,
@@ -319,6 +363,7 @@ for(const group of [scenes,waterTypes,conditions,dayTimes]){
 // Keep the displaced surface and the hull on the same trajectory when
 // auditioning another finish. The strait changes the route, so keep land too.
 const spectrumKeys=[
+  'waveLayers','bandGain',
   'swellTurn','swellPeriod','waveGroups','windBuild','crestFocus','calmCrests','ridgeDetail','calmHeight','fftVariation','orbitalChop','currentTurn','windPeak','peakShape','oceanBand','rollerBand','windBandGain','chopBand','rippleBand',
   'height','wind','scale','chop','shortWaves','crossSwell','swellBalance','stormSwell',
   'windAlignment','waveSeed','swellMix','waveModel','fftEnergy','fftSpread','gravity','bedDepth','current','speed'
@@ -332,7 +377,11 @@ function transfer(cfg,from,to,keepMotion){
   // its colour, retain all three channels even if one matched the preset.
   const absorption=['absorbRed','absorbGreen','absorbBlue']
   const tinted=absorption.some(k=>cfg[k]!==from[k])
-  return Object.fromEntries(Object.keys(to).filter(k=>from[k]!==to[k]&&cfg[k]===from[k]&&
+  // A saved bank is revalidated on load and loses its array identity.
+  // Compare its normalized values only when switching authored spectra.
+  const untouched=k=>cfg[k]===from[k]||(k==='waveLayers'&&
+    JSON.stringify(cfg[k])===JSON.stringify(from[k]))
+  return Object.fromEntries(Object.keys(to).filter(k=>from[k]!==to[k]&&untouched(k)&&
     !(tinted&&absorption.includes(k))&&
     !(hold&&motionKeys.has(k))).map(k=>[k,to[k]]))
 }

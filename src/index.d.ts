@@ -226,6 +226,8 @@ export interface NumericSettings {
   distantWaves: number
   /** Visibility of the sky and direct light between neighbouring slopes. 0 to 1. */
   slopeMask: number
+  /** Open Sea reflection filtering across unresolved slopes, 0 to 1. */
+  skySoftness: number
   /** Residual Open Sea foam after a crest passes. 0 preserves the original history model. */
   foamCarry: number
   /** Transport and erosion of residual crest foam. 0 to 1. */
@@ -627,7 +629,7 @@ export const timelineKeys: readonly WaterTrack['key'][]
 export function timelineFrame(clip: WaterTimeline,time: number): WaterOptions
 export const presets: Readonly<Record<Preset, Omit<WaterSettings, 'preset'>>>
 
-export type OceanLook = 'windsea' | 'swell' | 'toon' | 'atlantic' | 'passage' | 'stormlight' | 'pacific' | 'offshore' | 'crossing'
+export type OceanLook = 'northSea' | 'windsea' | 'swell' | 'toon' | 'atlantic' | 'passage' | 'stormlight' | 'pacific' | 'offshore' | 'crossing'
 export type GameLook = 'lagoon' | 'paradise' | 'bubble' | 'facets' | 'pixel'
 export const gameLooks: Readonly<Record<GameLook, Readonly<WaterOptions>>>
 export function gamePatch(settings: WaterSettings, look: GameLook): WaterOptions
@@ -861,6 +863,9 @@ export interface CanvasWater extends WaterController {
   /** Pause realtime playback, advance by 0 to 1 seconds at the configured speed, and render. */
   step(seconds?: number): void
   pause(): void
+  /** Suspend automatic drawing behind a covering UI. Explicit render, step and prepare still work. */
+  setRenderingEnabled(enabled: boolean): void
+  readonly renderingEnabled: boolean
   /** Queue the selected canvas shaders without advancing simulation time. */
   prepare(onProgress?: (remaining:number)=>void): Promise<void>
   readonly pendingShaders: number

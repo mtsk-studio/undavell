@@ -80,7 +80,7 @@ export function inspectScene(T,scene,camera,region=scene){
 const groups={
   Flow:Object.keys(flumeDefaults).join(' '),
   Bioluminescence:Object.keys(bioDefaults).filter(k=>k.startsWith('bio')&&k!=='bioSource').join(' '),
-  Water:'mode style material deep shoal opacity clarity reflection glitter shimmer roughness microDetail grainScale crossRipples windGrain rippleCoupling rippleDispersion rippleFilter distantWaves slopeMask glintBreakup glintScatter gustScale crestLight crestTint crestMix facetResponse glow emission',
+  Water:'mode style material deep shoal opacity clarity reflection glitter shimmer roughness microDetail grainScale crossRipples windGrain rippleCoupling rippleDispersion rippleFilter distantWaves slopeMask skySoftness glintBreakup glintScatter gustScale crestLight crestTint crestMix facetResponse glow emission',
   Material:'rampAmount absorbRed absorbGreen absorbBlue scatterTint scatterPower ior fresnelPower mirrorWarp mirrorTint glintTint glintLimit shadowTint lightTint iridescence filmWidth',
   Finish:'exposure filmGrade nightLift waterContrast waterChroma ink steps inkWeight brushScale brushFlow paintBreaks skyBands cloudInk gameStyle gameTint gameCells gameFacets gamePixel gameSparkle gameFoam gameDepth gameLines gameScale gameFinish',
   Motion:'waveModel height scale chop wind current speed ripples shortWaves crossSwell swellMix swellBalance swellPeriod waveGroups windBuild crestFocus calmCrests ridgeDetail fftVariation orbitalChop waveSeed swellTurn currentTurn gustiness streaks rippleSpeed windPeak peakShape oceanBand rollerBand windBandGain chopBand rippleBand fftEnergy fftSpread windAlignment',
@@ -97,7 +97,7 @@ const groups={
 }
 const essentials=new Set('mode style material waveModel weather hour deep shoal height foam reflection area quality'.split(' '))
 const tankHidden=new Set('kelvinWake wakeGlow bubblePlume diveLamp weather hour cycle weatherCycle rainStreaks rainImpact flash gustiness crestSpray wash wakeSplit wakeFoam wakeStrength sprayAmount land boat vegetation motes landShadows'.split(' '))
-const openWater=new Set('swellPeriod waveGroups windBuild crestFocus calmCrests ridgeDetail fftVariation orbitalChop windGrain rippleCoupling rippleDispersion rippleFilter distantWaves slopeMask glintBreakup glintScatter crestTint crestMix foamCarry foamTransport shipSpeed sailingLimit draft stability hullInertia hullContact shipX shipZ heading followBoat wash crestSpray wakeSplit wakeFoam wakeStrength sprayAmount calmHeight stormSwell mistDrift gustScale crossRipples microDetail facetResponse gustiness streaks crestLight'.split(' '))
+const openWater=new Set('swellPeriod waveGroups windBuild crestFocus calmCrests ridgeDetail fftVariation orbitalChop windGrain rippleCoupling rippleDispersion rippleFilter distantWaves slopeMask skySoftness glintBreakup glintScatter crestTint crestMix foamCarry foamTransport shipSpeed sailingLimit draft stability hullInertia hullContact shipX shipZ heading followBoat wash crestSpray wakeSplit wakeFoam wakeStrength sprayAmount calmHeight stormSwell mistDrift gustScale crossRipples microDetail facetResponse gustiness streaks crestLight'.split(' '))
 const oceanSky=new Set(['cloudHeight','stormLift','stormWindow','stormTint','mistHeight'])
 const captions={
   mode:'Lighting',style:'Water style',waveModel:'Wave model',weather:'Weather',cycle:'Day length (s)',weatherCycle:'Auto weather',hour:'Start hour',

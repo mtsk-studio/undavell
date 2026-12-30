@@ -1,10 +1,12 @@
 // Copy only the files served at the Pages origin. Never upload the repository.
 import { createServer } from 'node:http'
-import { mkdir, copyFile, readFile } from 'node:fs/promises'
+import { mkdir, copyFile, readFile, readdir } from 'node:fs/promises'
 
 const pages = new URL('./site/', import.meta.url)
 const files = {
-  'index.html': 'dist/Undavell.html',
+  'index.html': 'dist/index.html',
+  'recordings.js': 'dist/recordings.js',
+  'map-worker.js': 'dist/map-worker.js',
   'undavell.js': 'dist/undavell.js',
   'undavell-water.js': 'dist/undavell-water.js',
   'undavell-bake.js': 'dist/undavell-bake.js',
@@ -15,7 +17,10 @@ const files = {
   'credits.txt': 'credits.txt',
   'LICENSE.txt': 'LICENSE'
 }
-await mkdir(pages, { recursive: true })
+await mkdir(new URL('previews/', pages), { recursive: true })
+for (const name of await readdir(new URL('studio/previews/', import.meta.url))) {
+  if (name.endsWith('.webp')) files['previews/' + name] = 'studio/previews/' + name
+}
 for (const [name, file] of Object.entries(files)) {
   await copyFile(new URL(file, import.meta.url), new URL(name, pages))
 }
@@ -23,7 +28,7 @@ console.log('Prepared site/')
 
 if (process.argv.includes('--serve')) {
   const port = Number(process.env.PORT || 4178)
-  const contentTypes = { html: 'text/html', js: 'text/javascript', json: 'application/json' }
+  const contentTypes = { html: 'text/html', js: 'text/javascript', json: 'application/json', webp: 'image/webp' }
   const server = createServer(async (req, res) => {
     const path = req.url.split('?')[0].slice(1) || 'index.html'
     if (!Object.hasOwn(files, path)) return res.writeHead(404).end()
@@ -31,7 +36,7 @@ if (process.argv.includes('--serve')) {
       const body = await readFile(new URL(path, pages))
       const type = contentTypes[path.split('.').at(-1)] || 'text/plain'
       res.writeHead(200, {
-        'Content-Type': type + '; charset=utf-8',
+        'Content-Type': type === 'image/webp' ? type : type + '; charset=utf-8',
         'Access-Control-Allow-Origin': '*',
         'Cache-Control': 'no-store'
       })

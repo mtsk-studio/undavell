@@ -23,6 +23,7 @@ export const waterTools=Object.freeze({
   sailingLimit:Object.freeze(['Offshore limit','m','Room to sail beyond the island group. The trawler slows at the edge. Turn back to resume, or set to zero for unrestricted sailing.']),
   hullContact:Object.freeze(['Hull contact','%','Match foam and spray to the wet edge and the speed at which each side of the hull enters a wave. Works with the trawler and Three.js boats attached to the water.']),
   foamTransport:Object.freeze(['Foam drift','%','Let residual bubbles travel with the wind and current, shedding their edges as they age. Raise Residual foam and Foam lifetime first. FFT uses both wind bands.']),
+  skySoftness:Object.freeze(['Sky softness','%','Average reflected light across rough slopes. Increase for soft cloud reflections and decrease for crisp silhouettes.']),
   slopeMask:Object.freeze(['Wave shadowing','%','Limit reflections on sheltered slopes and separate sun glints from the broad sheen. Strongest at low camera angles. Uses Facet lighting.']),
   calmCrests:Object.freeze(['Calm crest sharpness','%','Keep some crest shaping when the wind drops. Uses Crest focus and Chop. Also controls the FFT ridge if active.']),
   ridgeDetail:Object.freeze(['Short ridge detail','%','Sharpen the smaller crests and roughen their faces in lighter winds. Follows Wind response and fades to zero in a full storm.']),

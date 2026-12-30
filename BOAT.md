@@ -1,6 +1,6 @@
 # Kestrel 28
 
-The offshore workboat in Undavell 0.9.0-alpha.2 is an original procedural model. The hull, wheelhouse, console, winch, gantry, mooring equipment, running lights and fittings are constructed in `src/trawler.js`. The code uses no mesh files, textures, decoders, loaders or model services. The full edition adds lettering, rigging, panel and machinery detail. The water edition keeps the same hull, navigation lights, helm and sightlines.
+The offshore workboat in Undavell 0.9.0-alpha.3 is an original procedural model. The hull, wheelhouse, console, winch, gantry, mooring equipment, running lights and fittings are constructed in `src/trawler.js`. The code uses no mesh files, textures, decoders, loaders or model services. The full edition adds lettering, rigging, panel and machinery detail. The water edition keeps the same hull, navigation lights, helm and sightlines.
 
 Real-world, Cinematic, Game and Anime share the same Open Sea hull response, pressure wave and wake. Recipes choose different starting waves and speeds. Use **Customize → Finish** to change the appearance while holding motion fixed. Under **Boat**, adjust speed, heading, draft, stability, wake and spray. Set **Boat speed** to zero to hold position while riding the waves or disable physics to lock the boat. The **Environment** preview switch hides the boat while the simulation continues.
 

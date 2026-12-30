@@ -6,17 +6,17 @@ The hosted ES modules below follow the live Studio. To keep behavior fixed, serv
 
 ## Install a fixed preview
 
-To keep the runtime version fixed, download the [v0.9.0-alpha.2 package](https://github.com/mtsk-studio/undavell/releases/download/v0.9.0-alpha.2/undavell-0.9.0-alpha.2.tgz) into your project folder. This is a GitHub prerelease. It includes both runtime editions, declarations, the bake module and the settings schema. No registry install is required.
+To keep the runtime version fixed, download the [v0.9.0-alpha.3 package](https://github.com/mtsk-studio/undavell/releases/download/v0.9.0-alpha.3/undavell-0.9.0-alpha.3.tgz) into your project folder. This is a GitHub prerelease. It includes both runtime editions, declarations, the bake module and the settings schema. No registry install is required.
 
 Leave the file compressed and run this command from your project folder.
 
 ```sh
-npm install ./undavell-0.9.0-alpha.2.tgz
+npm install ./undavell-0.9.0-alpha.3.tgz
 ```
 
 You can then import `water`, `recipe` or `addWater` from `'undavell/water'` in a bundled project. The package also includes TypeScript declarations and a separate `undavell/bake` module for generating maps.
 
-For offline editing, download the [Web ZIP](https://github.com/mtsk-studio/undavell/releases/download/v0.9.0-alpha.2/Undavell-Web-0.9.0-alpha.2.zip), extract it and open `Undavell.html` in a WebGL 2 browser. To run exported modules on your site, serve the files over HTTP or HTTPS. If you use the full edition, include the asset credits.
+For offline editing, download the [Web ZIP](https://github.com/mtsk-studio/undavell/releases/download/v0.9.0-alpha.3/Undavell-Web-0.9.0-alpha.3.zip), extract it and open `Undavell.html` in a WebGL 2 browser. To run exported modules on your site, serve the files over HTTP or HTTPS. If you use the full edition, include the asset credits.
 
 The [workshop guide](docs/WORKSHOP.md) and [example settings](examples/workshop.mjs) show how to paint a glowing route, layer waves, adjust a shoreline and attach a host vessel. Export JSON to preserve the exact settings. Use a Studio project to resume editing with the same camera.
 
@@ -44,6 +44,8 @@ Save this as an HTML page and serve it over HTTP or HTTPS.
 ```
 
 `water()` handles animation and resizing. The optional `.controls()` adds drag, wheel and tap interactions. Omit it if your app handles gestures. Use `sea.pause()` and `sea.play()` to control playback. Call `sea.dispose()` when removing the canvas.
+
+When a full-screen menu covers the canvas, `sea.setRenderingEnabled(false)` stops automatic draws and the simulation clock while preserving your play or pause choice. Call `sea.setRenderingEnabled(true)` to resume without simulating the time spent in the menu. You can still use `prepare()`, `step()` and `render()` explicitly.
 
 ## Add water to Three.js
 

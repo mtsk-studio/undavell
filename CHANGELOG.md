@@ -1,5 +1,16 @@
 # GitHub previews
 
+## 0.9.0-alpha.3
+
+[Try North Sea](https://mtsk-studio.github.io/undavell/?scene=ocean&look=northSea&weather=overcast&hour=17&quality=balanced) · [Download this preview](https://github.com/mtsk-studio/undavell/releases/tag/v0.9.0-alpha.3)
+
+- North Sea adds five editable JONSWAP wave bands and a Sky softness control. The existing Wind sea look remains the default for Real-world Open Sea.
+- The hosted Studio loads sound recordings and the map worker on demand. The offline editor keeps both inside the HTML.
+- The starter library uses captures of its default views and waits for a scene selection before drawing the full canvas. Customized previews still render from their settings.
+- Auto reuses the ocean shader when it reduces the drawing budget. The loader waits for the first frame, and the FPS counter counts elapsed intervals.
+- Hosts can suspend automatic rendering behind a menu with `sea.setRenderingEnabled(false)`. Animated and mixed lighting grades retain live controls.
+- The integration guide covers all nine transfer scopes and how they handle painted regions.
+
 ## 0.9.0-alpha.2
 
 [Open Water Studio](https://mtsk-studio.github.io/undavell/) · [Download this preview](https://github.com/mtsk-studio/undavell/releases/tag/v0.9.0-alpha.2)

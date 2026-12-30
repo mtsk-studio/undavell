@@ -437,7 +437,7 @@ async function studio(){
       if(indexing&&!tank)entries.push([name,'Water interior · Enable diving, simple floor or surface only','interiorMode'])
       list.splice(list.indexOf('quality'),1)
       list.splice(1,0,'quality','renderScale','reflectionScale','frameRate')
-      if(openSea)list.push('microDetail','grainScale','crossRipples','windGrain','rippleCoupling','rippleDispersion','rippleFilter','distantWaves','slopeMask','gustiness','gustScale','roughness','facetResponse','glintBreakup','glintScatter','crestLight','crestTint','crestMix','foamLife','foamCarry','foamTransport','streaks','crestSpray')
+      if(openSea)list.push('microDetail','grainScale','crossRipples','windGrain','rippleCoupling','rippleDispersion','rippleFilter','distantWaves','slopeMask','skySoftness','gustiness','gustScale','roughness','facetResponse','glintBreakup','glintScatter','crestLight','crestTint','crestMix','foamLife','foamCarry','foamTransport','streaks','crestSpray')
       if(filmBasin)list.push('glintBreakup','glintScatter','crestTint','crestMix',...(tank?['glintSize','sunSpread']:[]))
       if(!openSea&&(cfg.style==='natural'||filmBasin))for(const key of ['windGrain','microDetail','grainScale','rippleSpeed','roughness','crestLight'])if(!list.includes(key))list.push(key)
       if(cfg.scene==='falls')list.splice(2,0,'fallsHeight','flow','mist')
@@ -1686,10 +1686,29 @@ async function studio(){
     if(target==='Mix'&&options.get('compare')==='1')$('openComparison').click()
   }
   studioAudio(sea,$('sound'))
+  // The initial picker has its own small preview renderer. Keep the main
+  // canvas idle until we know which scene to prepare, including on Escape.
+  const intro=$('gallery')
+  sea.setRenderingEnabled(false)
+  if(intro.open){
+    await new Promise(done=>intro.addEventListener('close',done,{once:true}))
+  }
   await sea.prepare(remaining=>{
     $('loadingText').textContent=remaining?'Preparing water · '+remaining+' shader'+(remaining===1?'':'s')+' left':'Drawing water…'
   })
   sea.render()
+  // A completed link does not guarantee a visible frame. Wait for the
+  // first draw without blocking the UI or queueing more full-size draws.
+  const gl=ocean.getContext('webgl2')
+  const first=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+  if(first){
+    gl.flush()
+    try{
+      while(!gl.isContextLost()&&gl.clientWaitSync(first,0,0)===gl.TIMEOUT_EXPIRED)
+        await new Promise(requestAnimationFrame)
+    }finally{gl.deleteSync(first)}
+  }
+  sea.setRenderingEnabled(true)
   for(const [id,slot] of [['mercuryMark','svg'],['mercuryName','span']]){
     const button=$(id),image=button.querySelector('img')
     const target=document.querySelector('.brand '+slot)

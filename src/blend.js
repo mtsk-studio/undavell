@@ -23,7 +23,7 @@ const finish=new Set([...materialKeys,'deep','shoal','glow','emission','waterTin
   'transmission','tankRefraction','tankFade','surfaceSeal','bubbles','bubbleSize','marbling','contactFoam','splashSize','splashPigment','bankCover',
   'gameStyle','gameTint','gameLines','gameScale','gameFinish','gameCells','gameFacets','gamePixel','gameSparkle','gameFoam','gameDepth',
   'breakBias','foamScale','foamEdge','foamCover','ink','steps','inkWeight','brushScale','brushFlow','paintBreaks','skyBands','cloudInk',
-  'filmGrade','roughness','waterContrast','waterChroma','facetResponse','microDetail','grainScale','gustScale','crossRipples','windGrain','rippleCoupling','rippleFilter','distantWaves','slopeMask','glintBreakup','glintScatter','crestLight','crestTint','crestMix','exposure','clarity',
+  'filmGrade','roughness','waterContrast','waterChroma','facetResponse','microDetail','grainScale','gustScale','crossRipples','windGrain','rippleCoupling','rippleFilter','distantWaves','slopeMask','skySoftness','glintBreakup','glintScatter','crestLight','crestTint','crestMix','exposure','clarity',
   'bubblePlume','diveLamp','shaftSpread','causticFocus','bedGrain','shaftTint','floorTint','overheadGain','diveFalloff','causticScale','causticSpeed','caustics','shafts','visibility','particles','particleSize'])
 const motion=new Set(['height','chop','ripples','scale','current','wind','swellTurn','currentTurn','foam','foamLife','foamCarry','foamTransport','hullInertia','hullContact','speed','impact',
   'bubbleSpeed','splashCrown','splashCohesion',

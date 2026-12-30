@@ -171,3 +171,13 @@ test('Texture levels include the single-pixel tail. Grid indices avoid primitive
     assert.ok(indices.every(i=>i<vertices.length/2&&i!==(indices.BYTES_PER_ELEMENT===2?65535:4294967295)))
   }
 })
+
+test('Auto can reuse its offshore resolve at each adaptive budget',()=>{
+  for(const pixels of [650000,420000,280000]){
+    const w=Math.floor(Math.sqrt(pixels*2)),h=Math.floor(w/2)
+    assert.ok(oceanResolve('low',true,w,h,4,true))
+    assert.ok(!oceanResolve('low',false,w,h,4,true))
+    assert.ok(!oceanResolve('low',true,w,h,.2,true))
+    assert.ok(!oceanResolve('low',true,w,h,4,false))
+  }
+})

@@ -79,6 +79,8 @@ pre{font:13px/1.65 Consolas,monospace;padding:16px;background:#001722aa;color:#b
   background:radial-gradient(ellipse at 50% 36%,#104154 0%,transparent 56%),
     linear-gradient(165deg,#092a3d,#041624 68%,#03232e)
 }
+/* Hide the spinner, not its backdrop, while the starter picker owns focus. */
+body:has(#gallery[open]) #loading>*{visibility:hidden}
 #loading::before,#loading::after{
   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
   mask-image:linear-gradient(0deg,#0007,transparent 46%)

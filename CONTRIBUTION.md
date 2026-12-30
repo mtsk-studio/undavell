@@ -15,6 +15,7 @@ Open the local URL printed in the terminal. Restart after editing to rebuild the
 ## Where to work
 
 - Edit `src/` for the engine and Three.js adapter. Keep runtime work independent of the editor and preview world.
+- The starter cards in `studio/previews/` are 280 × 160 WebP captures of the Studio's own preview canvas. The last two filename fields are the `previewSignature(key)` of the exact card settings in `studio/library.js`. If those settings change, capture the new preview after `drawImage` and replace the corresponding file. A different key falls back to the live renderer.
 - Edit `studio/` for the controls and authoring flow. Keep the canvas usable on narrow touch screens.
 - For a setting, update its defaults, validation, type declarations, export and editor together. Check that an older settings file still loads.
 - The build joins static single-line imports in dependency order. Register new modules in `build.mjs`. Never edit the generated bundle.

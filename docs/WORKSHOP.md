@@ -48,6 +48,14 @@ For a building storm, apply **Storm swell**, open **Timeline**, add **Band stren
 
 **Save bands** writes the stack and its strength to a small JSON file. **Load bands** accepts that file in any scene. Saved wavelengths, amplitudes and directions use absolute metres and degrees. For automatic sizing in a new scene, apply a study there instead. A regular Project or settings export includes the same values as `waveLayers` and `bandGain`. In a host, load the saved settings using the motion scope to retain its material.
 
+### North Sea in Open Sea
+
+Choose **Customize → My looks → Studio presets → North Sea**. Try overcast light at 17:00, then pan across the horizon. **Surface → Sky softness** spreads the indirect reflection across rough slopes. Set it to zero to disable filtering. Use the separate glint controls for direct sunlight.
+
+This Real-world look starts with five editable bands from a JONSWAP spectrum with a 5.2 s peak period and peak enhancement of 3.3. **Layers → Wave bands** exposes their wavelengths, amplitudes, directions and spreads. The nominal 0.8 m significant height covers the authored bands before steepness limiting. Short wind waves and FFT energy add to it. **Band strength** scales the bank. Weather and the regular wave controls still drive the wind sea. Leave motion unlocked to load a new wave bank with the look.
+
+For a host application, spread `oceanLooks.northSea` into the overrides of `recipe('ocean','natural','day', overrides)`. The preset ships as ordinary settings. It requires no host buoy, baked images or external assets.
+
 ## Bounded water and rivers
 
 **Flow** is available on open surfaces. The six studies replace the local water setup. Save a project before experimenting. Choose **Two lakes**, then move **Gate opening** while watching the volume readout. Water runs from high to low. Closing the gate returns displaced water to its adjacent bank. The ledger reports volume minus starting volume and net additions. A small residual near floating point precision is expected.

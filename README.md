@@ -16,7 +16,7 @@
   <a href="https://mtsk-studio.github.io/undavell/"><img src="docs/open-studio.svg" width="264" alt="Open Water Studio" /></a>
 </p>
 
-**Try a scene** &nbsp; [Open Sea in daylight](https://mtsk-studio.github.io/undavell/?scene=ocean&type=natural&weather=clear&hour=13&quality=balanced) · [Cinematic storm](https://mtsk-studio.github.io/undavell/?scene=ocean&type=cinematic&weather=storm&hour=14&quality=balanced) · [Painted bioluminescence](https://mtsk-studio.github.io/undavell/?scene=cove&type=cinematic&weather=clear&hour=22&glow=bay&panel=Effects&quality=balanced)
+**Try a scene** &nbsp; [Open Sea in daylight](https://mtsk-studio.github.io/undavell/?scene=ocean&type=natural&weather=clear&hour=13&quality=balanced) · [North Sea](https://mtsk-studio.github.io/undavell/?scene=ocean&look=northSea&weather=overcast&hour=17&quality=balanced) · [Cinematic storm](https://mtsk-studio.github.io/undavell/?scene=ocean&type=cinematic&weather=storm&hour=14&quality=balanced) · [Painted bioluminescence](https://mtsk-studio.github.io/undavell/?scene=cove&type=cinematic&weather=clear&hour=22&glow=bay&panel=Effects&quality=balanced)
 
 ## Create your first water scene
 
@@ -35,6 +35,12 @@ For a guided project, [paint a glowing bay](docs/WORKSHOP.md#make-a-glowing-bay)
 
 </details>
 
+## Testing the preview
+
+Open [Water Studio](https://mtsk-studio.github.io/undavell/) in a WebGL 2 browser. Start with **Auto** quality for your device. The first scene may take a moment while your browser prepares the shaders. For a repeatable test, choose a fixed quality in **Customize → Surface**.
+
+Try changing the weather, switching to Drone view and reopening your exported settings. [Report an issue](https://github.com/mtsk-studio/undavell/issues/new/choose) with your browser, device, quality setting and steps to reproduce it.
+
 ## Use Undavell in your project
 
 Water Studio runs in a WebGL 2 browser. The canvas player has no runtime dependencies. The Three.js adapter uses your existing renderer, camera and lights.
@@ -43,8 +49,8 @@ Water Studio runs in a WebGL 2 browser. The canvas player has no runtime depende
 | --- | --- |
 | A website or landing page | [Add water to a canvas](INTEGRATION.md#add-water-to-a-page) |
 | A game or existing 3D world | [Connect Three.js](INTEGRATION.md#add-water-to-threejs) and [attach a boat](BOAT.md) |
-| An offline project | [Download the Web ZIP](https://github.com/mtsk-studio/undavell/releases/download/v0.9.0-alpha.2/Undavell-Web-0.9.0-alpha.2.zip) and open `Undavell.html` |
-| A project that needs a fixed version | [Install the 0.9.0-alpha.2 preview](INTEGRATION.md#install-a-fixed-preview) · [Release notes](CHANGELOG.md) |
+| An offline project | [Download the Web ZIP](https://github.com/mtsk-studio/undavell/releases/download/v0.9.0-alpha.3/Undavell-Web-0.9.0-alpha.3.zip) and open `Undavell.html` |
+| A project that needs a fixed version | [Install the 0.9.0-alpha.3 preview](INTEGRATION.md#install-a-fixed-preview) · [Release notes](CHANGELOG.md) |
 
 <details>
 <summary><strong>Try a live ocean with the hosted module</strong></summary>

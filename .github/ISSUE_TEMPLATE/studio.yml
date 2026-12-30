@@ -1,0 +1,32 @@
+name: Water Studio bug or performance problem
+description: Report a visual issue, slow scene, export failure or unexpected control behavior.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did you see instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: Include the scene, water type, weather, camera and steps. Share a public Studio link or a small settings file if useful. Remove private project information first.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Device and browser
+      placeholder: "Windows 11, Chrome, laptop with integrated graphics"
+  - type: textarea
+    id: performance
+    attributes:
+      label: Performance details
+      description: If relevant, tell us the quality setting, resolution and frame rate. Does it happen on first load, when switching scenes or during playback?
+  - type: input
+    id: edition
+    attributes:
+      label: Which edition?
+      placeholder: "Live Studio, Web ZIP version, or installed package version"

@@ -1,6 +1,6 @@
 {
   "name": "undavell",
-  "version": "0.9.0-alpha.2",
+  "version": "0.9.0-alpha.3",
   "private": true,
   "type": "module",
   "description": "WebGL 2 oceans, transparent water volumes, buoyancy and a Three.js adapter by MTSK Studio",

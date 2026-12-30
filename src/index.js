@@ -48,7 +48,7 @@ export function water(canvas,options={}){
   }
   const recorder=playbackMeter()
   let gpu=renderer(canvas,change)
-  let t=0,playing=true,frame=0,previous=0,hidden=false,lost=false,disposed=false,dirty=true
+  let t=0,playing=true,renderingEnabled=true,frame=0,previous=0,hidden=false,lost=false,disposed=false,dirty=true
   const env={weather:{},clock:0}
   let environmentEnabled=true
   let live=climate(config,env,Infinity),field=spectrum(live)
@@ -287,7 +287,7 @@ export function water(canvas,options={}){
   function tick(now){
     frame=0
     if(preparing)return
-    if(document.hidden||hidden||lost||disposed||!playing&&!dirty)return
+    if(!renderingEnabled||document.hidden||hidden||lost||disposed||!playing&&!dirty)return
     if(dirty){
       shaderCount=pendingShaders()
       if(shaderCount){previous=0;invalidate();return}
@@ -309,8 +309,9 @@ export function water(canvas,options={}){
     draw()
     if(playing&&config.speed>0)recorder.frame(now,stats)
     else recorder.cancel('Playback stopped. Start again while playing.')
+    // The first frame starts the interval. Only count elapsed intervals.
     if(!start)start=now
-    frames++
+    else frames++
     if(now-start>=1000){
       stats.fps=Math.round(frames*1000/(now-start))
       if(config.quality==='auto'&&playing&&config.speed>0){
@@ -335,7 +336,7 @@ export function water(canvas,options={}){
     if(playing&&config.speed>0)invalidate()
   }
   function invalidate(){
-    if(!frame&&!disposed&&!lost)frame=requestAnimationFrame(tick)
+    if(renderingEnabled&&!frame&&!disposed&&!lost)frame=requestAnimationFrame(tick)
   }
   function change(){dirty=true;invalidate()}
   function resume(){
@@ -671,6 +672,19 @@ export function water(canvas,options={}){
     },
     pause(){recorder.cancel('Playback paused.');playing=false;change()},
     play(){playing=true;resume()},
+    get renderingEnabled(){return renderingEnabled},
+    setRenderingEnabled(enabled){
+      if(typeof enabled!=='boolean')throw TypeError('Expected a boolean')
+      if(renderingEnabled===enabled)return
+      renderingEnabled=enabled
+      if(enabled)resume()
+      else{
+        recorder.cancel('Automatic rendering suspended.')
+        cancelAnimationFrame(frame)
+        frame=0
+        stats.fps=0
+      }
+    },
     step(seconds=1/60){
       if(!Number.isFinite(seconds)||seconds<0||seconds>1)throw RangeError('Expected a frame duration between 0 and 1 second')
       if(disposed)throw Error('Surface disposed')
@@ -732,7 +746,7 @@ export function water(canvas,options={}){
     prepare,
     get pendingShaders(){return shaderCount},
     measurePlayback(seconds=10,signal){
-      if(!playing||!config.speed||lost||hidden||document.hidden||disposed)
+      if(!renderingEnabled||!playing||!config.speed||lost||hidden||document.hidden||disposed)
         return Promise.reject(Error('Keep the water visible and playing, then try again.'))
       return recorder.measure(seconds,signal)
     },

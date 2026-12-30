@@ -132,6 +132,36 @@ test('Completed scene previews are reused while settings match, and refresh afte
   $('name').onclick()
   assert.equal(flush().length,6)
 })
+test('North Sea owns its original bands without overwriting authored waves or changing another basin',t=>{
+  const {$,sea,choose,frames}=picker(t,'?scene=ocean&look=northSea&hour=17&weather=overcast')
+  assert.equal(sea.settings.weather,'overcast')
+  assert.equal(sea.settings.hour,17)
+  assert.deepEqual(sea.settings.waveLayers,oceanLooks.northSea.waveLayers)
+  assert.equal(sea.settings.skySoftness,.78)
+  const select=name=>{
+    $('builtins').value=name
+    $('builtins').onchange()
+  }
+  assert.ok($('builtins').children.some(item=>item.value==='northSea'&&item.textContent==='North Sea'))
+  select('windsea')
+  assert.equal(sea.settings.waveLayers,null)
+  assert.equal(sea.settings.skySoftness,0)
+  select('northSea')
+  $('conditionsBtn').onclick()
+  choose('Windy')
+  assert.equal(sea.settings.hour,17)
+  assert.deepEqual(sea.settings.waveLayers,oceanLooks.northSea.waveLayers)
+  $('name').onclick()
+  for(const frame of frames().filter(x=>x.scene!=='ocean'))assert.equal(frame.waveLayers,null)
+  choose('Tropical cove')
+  assert.equal(sea.settings.waveLayers,null)
+  assert.equal(sea.settings.skySoftness,0)
+  select('northSea')
+  sea.set({waveLayers:[{name:'Wind test',wavelength:22}]})
+  select('windsea')
+  assert.equal(sea.settings.waveLayers[0].name,'Wind test')
+})
+
 test('Studio material links apply the requested optics alongside lighting and scene',t=>{
   const {sea}=picker(t,'?scene=ocean&type=natural&material=blue&weather=breeze&hour=16')
   assert.equal(sea.settings.absorbRed,.16)

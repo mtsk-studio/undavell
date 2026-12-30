@@ -141,8 +141,11 @@ export function mirrorSize(settings,quality,width,height,host=false,deviceLimit=
 // few rows of pixels. Let the full-screen pass evaluate their shared light
 // once. Keep the forward path at the split lens, on small previews, and
 // when there is no multisample overdraw to recover.
-export function oceanResolve(quality,multisample,width,height,altitude){
-  return quality==='balanced'&&multisample&&width*height>=320000&&altitude>=.52
+export function oceanResolve(quality,multisample,width,height,altitude,adaptive=false){
+  // Auto starts on Balanced. Reuse its already linked programs if the
+  // frame budget changes instead of stalling for a second ocean shader.
+  return (quality==='balanced'||adaptive&&quality==='low')&&multisample&&
+    width*height>=(adaptive?260000:320000)&&altitude>=.52
 }
 
 export function oceanMesh(cols,rows){
@@ -1204,7 +1207,7 @@ void main(){
       // The plain photographic ocean has a lightweight light input. Keep
       // one linked program when toggling glow. Painted regions and material
       // layers still require the full composition path.
-      const direct=offshore&&(base&64)&&quality==='balanced'&&!s.regions?.length&&!s.finishLayers?.length
+      const direct=offshore&&(base&64)&&(quality==='balanced'||s.quality==='auto')&&!s.regions?.length&&!s.finishLayers?.length
       const features=base|(direct?8192:finishFeatures(s))|(waves.flume?1024:0)|(waves.peaks?2048:0)
       const detail=Number(offshore&&renderProfile(quality).detail===1)
       const facets=offshore&&s.facetResponse===1
@@ -1219,7 +1222,7 @@ void main(){
       // An unmapped sea and the cove strand are opaque, even at the bank.
       const overhead=camera.eye[1]>=16&&camera.forward[1]+Math.abs(camera.rightAxis[1])*camera.lens[0]+
         Math.abs(camera.upAxis[1])*camera.lens[1]<-.09
-      const horizon=offshore&&oceanResolve(quality,multisample,canvas.width,canvas.height,camera.eye[1])
+      const horizon=offshore&&oceanResolve(quality,multisample,canvas.width,canvas.height,camera.eye[1],s.quality==='auto')
       const aerial=!!(flightTarget&&sky&&!waves.flume&&!local&&!ramped&&s.area==='infinite'&&s.opacity===1&&
         (overhead||horizon)&&!flightDisabled)
       return {variant,offshore,features,detail,facets,local,zones,ramped,aerial,sky}

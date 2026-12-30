@@ -46,6 +46,24 @@ for (const mod of [source, water, full]) {
 
 const text = name => readFile(new URL('./dist/' + name, import.meta.url), 'utf8')
 const html = await text('Undavell.html')
+const web = await text('index.html')
+const bank = await text('recordings.js')
+const worker = await text('map-worker.js')
+assert.equal(bank, (await readSource('studio/recordings.js')).replaceAll('\r\n', '\n'))
+assert.ok(web.includes(await text('undavell.js')))
+assert.ok(web.includes("import('./recordings.js')") && web.includes("new Worker('./map-worker.js')"))
+assert.ok(!web.includes('id="mapJobSource"') && !web.includes('Promise.resolve({fieldRecordings:'))
+assert.ok(!html.includes("import('./recordings.js')"))
+assert.ok(html.includes('id="mapJobSource">' + worker + '</script>'))
+assert.ok(html.length - web.length > bank.length, 'Keep optional resources off the first load')
+const cards = JSON.parse(web.match(/const starterPreviews=(\{.*\})/)[1])
+const embedded = JSON.parse(html.match(/const starterPreviews=(\{.*\})/)[1])
+assert.equal(Object.keys(cards).length, 28)
+for (const [id, path] of Object.entries(cards)) {
+  assert.match(path, /^\.\/previews\/[a-z0-9-]+\.webp$/)
+  const image = await readFile(new URL('studio/'+path.slice(2), import.meta.url))
+  assert.equal(embedded[id], 'data:image/webp;base64,' + image.toString('base64'))
+}
 const credits = await readFile(new URL('./credits.txt', import.meta.url), 'utf8')
 assert.equal(await text('credits.txt'), credits.replaceAll('\r\n', '\n'))
 assert.ok(html.includes(Buffer.from(await text('credits.txt')).toString('base64')))
@@ -111,7 +129,7 @@ for (const preset of Object.keys(source.oceanLooks)) {
   }
 }
 const effectControls = [
-  'swellPeriod', 'waveGroups', 'windGrain', 'fftVariation', 'orbitalChop', 'slopeMask',
+  'swellPeriod', 'waveGroups', 'windGrain', 'fftVariation', 'orbitalChop', 'slopeMask', 'skySoftness',
   'rippleCoupling', 'rippleDispersion', 'rippleFilter', 'hullContact', 'hullInertia',
   'basinRelief', 'bankCover', 'glintBreakup', 'foamTransport',
   'rainSize', 'splashPigment', 'tankRefraction', 'tankFade', 'surfaceSeal', 'bubbleSize', 'bubbleSpeed',

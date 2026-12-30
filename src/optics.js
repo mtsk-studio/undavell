@@ -1129,7 +1129,12 @@ export function surfaceFeatures(s,field){
   // The ridge filter uses two extra varyings and screen derivatives.
   // Keep it out of ordinary water. Weather changes reuse the same program.
   const folds=s.crestFocus>0&&s.orbitalChop>0
-  return paint+(ripples?1:0)+(deck?2:0)+(disperse?32:0)+(empty?128:0)+(folds?256:0)
+  const softSky=s.skySoftness>0||s.timeline?.tracks.some(k=>k.key==='skySoftness'&&!k.muted)
+  // Resolve fixed photographic endpoints at link time. Both custom mixes
+  // and keyed changes keep a live uniform, including their endpoint frames.
+  const fixedGrade=paint===64&&!s.timeline?.tracks.some(k=>k.key==='filmGrade'&&!k.muted)
+  const grade=fixedGrade?(s.filmGrade===1?32768:s.filmGrade===0?65536:0):0
+  return grade+(softSky?16384:0)+paint+(ripples?1:0)+(deck?2:0)+(disperse?32:0)+(empty?128:0)+(folds?256:0)
 }
 export const waterVertex=waveSurface+waterGrid
 const deckVertex=waveSurface+'\n#define UNDAVELL_DECK\n'+shadowSource+waterGrid
@@ -2328,6 +2333,12 @@ export function waterShader(high,facets=false,zones=false,offshore=true,ramped=f
   const fragment=waterFragment(offshore)
   let source=ramped===2?fragment.replace(rampGLSL,rampTableGLSL):ramped?fragment:fragment.replace(rampGLSL,
     'void waterPigment(float d,float h,vec3 n,vec3 v){}\nvec3 dyeWater(vec3 base){return base;}\n')
+  if(features&(32768|65536))source=source.replace('cloudInk,filmGrade,nightLift,gameFinish,gameStyle;',
+    'cloudInk,nightLift,gameFinish,gameStyle;const float filmGrade='+(features&32768?'1.;':'0.;'))
+  if(!(features&16384)){
+    source=source.replace(',skySoftness,foamTransport;',',foamTransport;')
+    if(offshore)source=source.replace(passage.softMirror,'').replace(passage.softLobe,'')
+  }
   if(features&8192)source=oceanLightShader(source)
   else if(features&512)source=finishShader(source,false,!!(features&4096))
   if(features&1024)source=flumeFragment(source)

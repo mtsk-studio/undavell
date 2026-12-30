@@ -1,6 +1,6 @@
 // Assemble the owned modules into one browser ESM file and an offline studio.
 // Only the project's static, single-line imports are supported.
-import {mkdir,readFile,writeFile} from 'node:fs/promises'
+import {mkdir,readFile,writeFile,readdir} from 'node:fs/promises'
 import {leanModule} from './src/lean.js'
 const read=async name=>(await readFile(new URL(name,import.meta.url),'utf8')).replaceAll('\r\n','\n')
 const out=new URL('./dist/',import.meta.url)
@@ -49,14 +49,35 @@ await writeFile(new URL('studio/undavell.js',import.meta.url),esm)
 const mapJob=await read('studio/map-job.js')
 const mapWorker=[bakeCore,extraMaps,await read('studio/movie.js'),mapJob,await read('studio/map-worker.js')]
   .join('\n').replace(/^export (?:async )?function /gm,v=>v.slice(7)).replace(/^import .*\n/gm,'')
-const studioBank=(await read('studio/recordings.js')).split('export const fieldRecordings=')[1].trim()
-const recordedAudio=(await read('studio/audio.js')).replace("import('./recordings.js')",()=> 'Promise.resolve({fieldRecordings:'+studioBank+'})')
+const recordings=await read('studio/recordings.js')
+const studioBank=recordings.split('export const fieldRecordings=')[1].trim()
+const recordedAudio=await read('studio/audio.js')
 const runtime=[extraMaps,channelCore,sectionCore,mapJob,await read('studio/map-dialog.js'),'const {trackValue,manualChannels}=module_timeline,{resolve,climate}=module_surface,{validatePlayback,capturePlayback}=module_transport,{normalizePaint,depthAt,paintGrid}=module_bathymetry',await read('studio/depth-files.js'),await read('studio/movie.js'),await read('studio/render.js'),await read('studio/render-dialog.js'),await read('studio/project-file.js'),await read('studio/studies.js'),await read('studio/projects.js'),await read('src/lean.js'),await read('studio/keys.js'),await read('studio/curve.js'),await read('studio/sequence.js'),await read('studio/library.js'),await read('studio/brush.js'),await read('studio/projection.js'),await read('studio/section-inspector.js'),await read('studio/viewport.js'),await read('studio/channel-tools.js'),await read('studio/channel-view.js'),await read('studio/channel-dialog.js'),await read('studio/layout.js'),'const {normalizeRamp,rampRange}=module_ramp',await read('studio/ramp-editor.js'),await read('studio/compare.js'),await read('studio/editor.js'),await read('studio/zones.js'),await read('studio/inspector.js'),'const {flumeDefaults,flumeRanges}=module_flume,{bioDefaults,bioChoices,bioRanges,readRegions,fieldKinds,layerPoint,paintAtlas}=module_fields,{readLayers,layerInputs,layerOutputs,nodeLimits,bandLimits}=module_layers',await read('studio/effects.js'),recordedAudio,await read('studio/mercury.js'),await read('studio/blender.js'),await read('studio/studio.js')]
   .join('\n').replace(/^export (?:async )?function /gm,v=>v.slice(7)).replace(/^import .*\n/gm,'')
 const styles=[await read('studio/studio.css'),await read('studio/brush.css'),await read('studio/inspector.css'),await read('studio/zones.css'),await read('studio/sequence.css'),await read('studio/projects.css'),await read('studio/editor.css'),await read('studio/map-dialog.css'),await read('studio/channel.css'),await read('studio/layout.css'),await read('studio/ramp.css'),await read('studio/section.css'),await read('studio/effects.css')].join('\n')
 const mercuryImage=(await readFile(new URL('studio/mercury.webp',import.meta.url))).toString('base64')
 const mercuryName=(await readFile(new URL('studio/wordmark.webp',import.meta.url))).toString('base64')
-const page=(await read('studio/index.html'))
+// Pages can fetch the monitoring bank and worker on demand. File URLs need
+// both inline, so generate the portable Studio from the same template.
+const template=await read('studio/index.html')
+const webCards={},offlineCards={}
+const previewDir=new URL('studio/previews/',import.meta.url)
+for(const name of (await readdir(previewDir)).sort()){
+  if(!name.endsWith('.webp'))continue
+  const key=/^[01]-[a-z]+-[a-z]+-([a-z0-9]+-[a-z0-9]+)\.webp$/.exec(name)?.[1]
+  if(!key)throw Error('Unexpected preview name: '+name)
+  const bytes=await readFile(new URL(name,previewDir))
+  if(webCards[key]&&offlineCards[key]!=='data:image/webp;base64,'+bytes.toString('base64'))throw Error('Duplicate preview: '+key)
+  webCards[key]='./previews/'+name
+  offlineCards[key]='data:image/webp;base64,'+bytes.toString('base64')
+}
+function studioPage(offline){
+  const cards=offline?offlineCards:webCards
+  const shell=runtime.replace('const starterPreviews={}',()=> 'const starterPreviews='+JSON.stringify(cards))
+  const entry=offline
+    ? shell.replace("import('./recordings.js')",()=> 'Promise.resolve({fieldRecordings:'+studioBank+'})')
+    : shell
+  return template
   .replace('href="/credits.txt"','href="data:text/plain;charset=utf-8;base64,'+Buffer.from(artworkCredits).toString('base64')+'"')
   .replace('src="/studio/wordmark.webp"', 'src="data:image/webp;base64,'+mercuryName+'"')
   .replace('src="/studio/mercury.webp"', 'src="data:image/webp;base64,'+mercuryImage+'"')
@@ -66,7 +87,7 @@ const page=(await read('studio/index.html'))
   .replace('<link rel="stylesheet" href="/studio/ramp.css">','')
   .replace('<link rel="stylesheet" href="/studio/section.css">','')
   .replace('<link rel="stylesheet" href="/studio/map-dialog.css">','')
-  .replace('</body>',()=>'<script type="text/plain" id="mapJobSource">'+mapWorker+'</script>\n</body>')
+  .replace('</body>',()=>offline?'<script type="text/plain" id="mapJobSource">'+mapWorker+'</script>\n</body>':'</body>')
   .replace('<link rel="stylesheet" href="/studio/zones.css">','')
   .replace('<link rel="stylesheet" href="/studio/inspector.css">','')
   .replace('<link rel="stylesheet" href="/studio/brush.css">','')
@@ -74,9 +95,15 @@ const page=(await read('studio/index.html'))
   .replace('<link rel="stylesheet" href="/studio/projects.css">','')
   .replace('<link rel="stylesheet" href="/studio/editor.css">','')
   .replace('<link rel="stylesheet" href="/studio/studio.css">',()=>'<style>'+styles+'</style>')
-  .replace('<script type="module" src="/studio/studio.js"></script>',()=>'<script type="module" id="runtime">\n'+esm+'// Studio entry\n'+runtime+'\n</script>')
-if(page.includes('src="/studio/')||page.includes('href="/studio/'))throw Error('Unresolved studio file')
-await writeFile(new URL('Undavell.html',out),page)
+  .replace('<script type="module" src="/studio/studio.js"></script>',()=>'<script type="module" id="runtime">\n'+esm+'// Studio entry\n'+entry+'\n</script>')
+}
+for(const [name,offline] of [['Undavell.html',true],['index.html',false]]){
+  const page=studioPage(offline)
+  if(page.includes('src="/studio/')||page.includes('href="/studio/'))throw Error('Unresolved studio file')
+  await writeFile(new URL(name,out),page)
+}
+await writeFile(new URL('recordings.js',out),recordings)
+await writeFile(new URL('map-worker.js',out),mapWorker)
 const {presets,ranges,choices,timelineKeys}=await import('./src/surface.js')
 const {rampAxes,rampModes}=await import('./src/ramp.js')
 const {zoneLimits,curveLimits}=await import('./src/zones.js')
