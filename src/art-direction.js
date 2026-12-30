@@ -43,10 +43,13 @@ const gameScenes={
 // One physical starting state per environment, independent of the finish.
 // Material presets may change optical depth. Only bedDepth changes the floor.
 const sceneMotion={
-  ocean:{swellMix:1,fftVariation:.96,height:.31,wind:32,scale:1,chop:.81,shortWaves:1.07,crossSwell:1,
+  // The incoming swell was generated outside the local wind field.
+  // Keep the two directions independent of time, weather and perspective.
+  ocean:{swellMix:1,fftVariation:.96,height:.31,wind:32,scale:1,chop:.81,shortWaves:1.07,
+    swellTurn:-165,crossSwell:1.54,fftSpread:.91,rippleSpeed:.79,
     swellBalance:1.31,stormSwell:.82,bedDepth:42},
   cove:{windResponse:.68,basinRelief:.97,bedDepth:9,shoreRange:2.7,shoreDamping:.81,height:.155,scale:1.02,
-    wind:32,windAlignment:.49,waveSeed:37,crossSwell:1.31,chop:.68,fftEnergy:.86},
+    wind:32,windAlignment:.34,waveSeed:37,swellTurn:71,crossSwell:1.43,fftSpread:.8,chop:.68,fftEnergy:.86},
   falls:{windResponse:.56,basinRelief:.97,bedDepth:4.5,shoreRange:1.9,shoreDamping:.91,zoneDrift:.81,flow:1.11,
     height:.075,scale:.57,wind:166,waveSeed:17,crossSwell:1.44,chop:.67,fftEnergy:.61},
   swamp:{windResponse:.42,basinRelief:.96,bedDepth:1.2,shoreRange:.9,shoreDamping:.89,height:.015,scale:.54,

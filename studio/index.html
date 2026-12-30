@@ -85,7 +85,7 @@
 <button id="export" class="pill light"><svg><use href="#brackets"/></svg>Export</button>
 </nav>
 </header>
-<div id="nightNote" class="glass" role="note" hidden>Night light is raised so you can see the waves. Adjust Night visibility in Customize → Lighting.</div>
+<div id="nightNote" class="glass" role="note" hidden>Night light is raised so you can see the waves. Adjust Night visibility in Customize → Advanced → Lighting.</div>
 <section id="day" aria-label="Day simulation" class="floating" hidden>
 <div class="row"><h2>Time &amp; weather</h2><button id="closeDay" aria-label="Close clock"><svg><use href="#close"/></svg></button></div>
 <label>Time of day <input id="hourText" aria-label="Exact time, 24 hour" type="text" inputmode="numeric" placeholder="HH:MM" autocomplete="off" maxlength="5" spellcheck="false" title="Enter a time such as 06:24 or 1820"></label>
@@ -149,20 +149,26 @@
 <div id="panelResize" tabindex="0" role="separator" aria-label="Adjust editor width" aria-orientation="vertical" aria-controls="panel" aria-valuemin="360" aria-valuemax="580" aria-valuenow="408" title="Drag to resize. Arrow keys adjust the width. Double-click to reset." hidden></div>
 <div class="row panel-head">
   <h2>Customize</h2>
-  <select id="compactSection" aria-label="Customize section" aria-controls="fields"></select>
   <button id="myLooks" class="pill">My looks</button>
   <button id="dockEditor" aria-pressed="false" aria-label="Show controls beside the preview" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14 4v16m3-12h1m-1 4h1"/></svg></button>
   <button id="expandTune" aria-label="Expand editor" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m5 17 7-7 7 7M5 5h14"/></svg></button>
   <button id="closeTune" aria-label="Close settings"><svg><use href="#close"/></svg></button>
 </div>
 <div class="toolrail">
-  <input type="search" id="findTool" placeholder="Find a control" aria-label="Find a control" aria-controls="toolMatches" autocomplete="off">
+  <input type="search" id="findTool" placeholder="Search all controls" aria-label="Find a control" aria-controls="toolMatches" autocomplete="off">
   <button id="backEdit" title="Undo (Ctrl+Z)" aria-label="Undo edit"><svg><use href="#undo"/></svg></button>
   <button id="nextEdit" title="Redo (Ctrl+Shift+Z)" aria-label="Redo edit"><svg><use href="#undo"/></svg></button>
 </div>
 <div id="toolMatches" hidden></div>
-<div id="tabs" class="tabs"></div>
-<div id="fields"></div>
+<div id="tabs" class="tabs" role="tablist" aria-label="Customize water">
+  <button type="button" id="tabEssentials" role="tab" aria-selected="true">Essentials</button>
+  <button type="button" id="tabAdvanced" role="tab" aria-selected="false" tabindex="-1">Advanced</button>
+  <button type="button" id="tabPins" role="tab" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9Z"/></svg>Pins</button>
+</div>
+<div id="customView" role="tabpanel" aria-labelledby="tabEssentials">
+  <label id="advancedSection" hidden>Section<select id="compactSection" aria-label="Customize section" aria-controls="fields"></select></label>
+  <div id="fields"></div>
+</div>
 <div class="row foot"><button id="reset"><svg><use href="#undo"/></svg>Reset preset</button><output id="fps"></output></div>
 </aside>
 <button id="restore" class="glass" hidden title="Show controls (H)" aria-label="Show controls"><svg><use href="#eye"/></svg></button>

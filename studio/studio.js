@@ -5,7 +5,7 @@ import {studioAudio} from '/studio/audio.js'
 import {installMercury} from '/studio/mercury.js'
 import {sectionInspector} from '/studio/section-inspector.js'
 import {rampEditor} from '/studio/ramp-editor.js'
-import {studioLayout,sectionMenu} from '/studio/layout.js'
+import {studioLayout,customizeTabs,essentialGroups} from '/studio/layout.js'
 import {channelEditor} from '/studio/channel-dialog.js'
 import {mapExporter} from './map-dialog.js'
 import {leanModule} from '/src/lean.js'
@@ -129,7 +129,7 @@ async function studio(){
   const options=new URLSearchParams(location.search)
   const quality=options.get('quality'),camera=options.get('camera')
   const sea=water(ocean,choices.quality.includes(quality)?{quality}:{}).controls()
-  let section='Surface',index=0
+  let section='Essentials',index=0
   let picker,baseline,editor,brush,zones,pins,sequence,projects,painted=null,exporting=false
   const wheel=new Map()
   const cameras=[...document.querySelectorAll('[data-helm]')]
@@ -276,24 +276,30 @@ async function studio(){
     const filmBasin=!openSea&&cfg.style==='fantasy'&&cfg.filmGrade>0
     const hide=tab=>!openSea&&tab==='Boat'||tank&&['Sky','Weather','Shore','Paint','Zones','Flow'].includes(tab)
     if(hide(name)&&indexing)return []
-    if(hide(name))name='Surface'
-    if(livePanel)for(const b of $('tabs').children){
-      b.dataset.section??=b.textContent
-      const tab=b.dataset.section
-      b.hidden=hide(tab)
-      b.textContent=tab==='Dive'&&tank?'Aquarium':tab==='Sky'?'Lighting':tab
-      b.setAttribute('aria-pressed',String(tab===name))
-    }
+    if(hide(name))name='Essentials'
     if(livePanel){
-      const selector=$('compactSection')
-      const allowed=Array.from($('tabs').children).filter(b=>!b.hidden)
-      sectionMenu(selector,allowed)
-      selector.value=name
+      navigation.select(name,hide,tank)
       if(section!==name)fields.scrollTop=0
       section=name
     }
-    let list=groups[name].slice()
     fields.replaceChildren()
+    if(name==='Essentials'){
+      // Reuse the actual editor, range, pin source and animation binding.
+      // Search indexes the original sections only, never a duplicate here.
+      for(const [title,keys] of essentialGroups(cfg)){
+        const rows=[]
+        for(const [source,key] of keys){
+          const row=build(source,false,key)
+          if(row)rows.push(pins.decorate(row,key,row.querySelector('[name]').getAttribute('aria-label'),source))
+        }
+        if(rows.length){
+          make('h3',fields,title)
+          fields.append(...rows)
+        }
+      }
+      return
+    }
+    let list=groups[name].slice()
     if(name==='Effects'||name==='Layers'||name==='Flow'){
       if(name==='Flow'&&indexing)return effects.flowSearch()
       if(indexing)return name==='Effects'?effects.search():[['Layers','Wave bands · Band strength, save or load bands, calm, crossing, storm, wavelength, amplitude, crest, phase, fetch, spread and wind history','stack-waveLayers'],['Layers','Material nodes · Gradient, masks, remapping, absorption and emission','stack-finishLayers'],['Layers','Regions · Paint, lasso, erase, turbidity masks, barriers and jets','stack-regions']]
@@ -679,9 +685,10 @@ async function studio(){
           if(sun){sun.disabled=!!v||customLight;sun.refresh()}
         }
         if(['shelf','object','boat','physics','mode','style','weather','underwater','area','tankView','tankLife','waveModel','quality','flash'].includes(key)){
-          const top=$('fields').scrollTop
+          const top=$('fields').scrollTop,refocus=document.activeElement===control
           build(section)
           $('fields').scrollTop=top
+          if(refocus)$('fields').querySelector('[name="'+key+'"]')?.focus({preventScroll:true})
         }
       }
       control.refresh=update
@@ -868,7 +875,8 @@ async function studio(){
       build('Project')
       refresh()
     }})
-  tabs($('tabs'),['Surface','Material','Finish','Effects','Motion','Layers','Flow','Shore','Paint','Zones','Dive','Sky','Weather','Boat','Physics','Mix','Timeline','Pins','Project'],build)
+  const navigation=customizeTabs($,name=>{editor.clear();build(name)})
+  build(section)
   let incomingPreview=null
   if(location.hash.startsWith('#water=')){
     try{incomingPreview=previewPlan(previewRequest('',location.hash))}
@@ -1098,10 +1106,6 @@ async function studio(){
     }
   }
   on('tune',()=>showPanel(true))
-  $('compactSection').onchange=e=>{
-    editor.clear()
-    build(e.target.value)
-  }
   on('expandTune',()=>{
     const large=$('panel').classList.toggle('expanded')
     $('expandTune').setAttribute('aria-pressed',String(large))
@@ -1701,8 +1705,8 @@ async function studio(){
     refresh()
   }
   const target=options.get('panel')
-  if(Object.hasOwn(groups,target)&&!$('gallery').open){
-    build(target)
+  if((Object.hasOwn(groups,target)||target==='Essentials'||target==='Advanced')&&!$('gallery').open){
+    build(target==='Advanced'?'Surface':target)
     showPanel(true)
     if(target==='Paint'&&options.get('viewport')==='paint')$('fields').querySelector('.paint-in-place')?.click()
     if((target==='Zones'||target==='Paint')&&['edit','water'].includes(options.get('channel')))course.open(options.get('channel'))

@@ -15,7 +15,7 @@
 #toolMatches{overflow:auto;min-height:120px;scrollbar-width:thin}
 #toolMatches button{width:100%;justify-content:space-between;min-height:38px;font-size:14px;border-radius:8px;padding:0 9px}
 #toolMatches small{color:#92dbd6}
-#panel #tabs{grid-template-columns:repeat(4,minmax(0,1fr));margin:0;gap:3px}
+#panel #tabs{grid-template-columns:repeat(3,minmax(0,1fr));margin:0;gap:3px}
 #panel #tabs button{font-size:12px;padding:0 3px;min-height:31px;white-space:nowrap}
 #panel .foot{margin:0;padding-top:8px}
 #compareWater{margin:auto;width:min(1220px,97vw);max-width:none;max-height:96dvh;
@@ -85,18 +85,15 @@
 @media(max-height:590px){
   #panel{gap:5px;max-height:calc(100dvh - 24px);bottom:12px;padding:10px 15px}
   #panel #tabs button{min-height:25px;font-size:11px}
-  #panel #tabs{grid-template-columns:repeat(6,minmax(0,1fr))}
   #panel .foot{padding-top:3px}
 }
 
 /* Keep the instrument and the rendered result on screen together. */
-#compactSection,#expandTune{display:none}
+#expandTune{display:none}
 @media(max-width:455px){.brand span{display:none}}
 @media(max-width:760px),(max-width:920px) and (orientation:portrait),(max-height:620px){
   #panel{padding:12px 14px;gap:8px}
-  #panel h2,#panel #tabs{display:none}
-  #compactSection{display:block;flex:1;min-width:0;max-width:none;border:1px solid #9cf5e55e;border-radius:10px;
-    background:#b5f6ed;color:#073b42;font:600 14px "Segoe UI",sans-serif;height:37px;padding:3px 8px;cursor:pointer}
+  #panel h2{font-size:17px}
   #panel .panel-head{gap:6px}
   #panel .panel-head button{min-height:37px;height:37px}
   #panel .panel-head button[aria-label]{width:37px;flex:none}
@@ -120,7 +117,6 @@
   #panel.expanded #expandTune svg{transform:rotate(180deg)}
   #panel.expanded #tabs:not([hidden]){display:grid}
   #panel.expanded h2{display:block;font-size:17px}
-  #panel.expanded #compactSection{display:none}
 }
 @media(max-height:620px) and (max-width:1000px) and (orientation:landscape){
   #panel{width:min(388px,max(302px,47vw));right:10px;bottom:8px;height:calc(100dvh - 16px);

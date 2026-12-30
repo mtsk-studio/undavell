@@ -62,7 +62,7 @@ export function authoring(sea,{$,on,make,restore,apply,search,select}){
   function clear(){
     input.value=''
     results.hidden=true
-    $('fields').hidden=$('tabs').hidden=false
+    $('fields').hidden=$('customView').hidden=$('tabs').hidden=false
     results.replaceChildren()
     $('fields').dispatchEvent(new Event('undavell-reveal'))
   }
@@ -81,13 +81,14 @@ export function authoring(sea,{$,on,make,restore,apply,search,select}){
     const words=input.value.trim().toLowerCase().split(/\s+/)
     if(!words[0])return clear()
     results.hidden=false
-    $('fields').hidden=$('tabs').hidden=true
+    $('fields').hidden=$('customView').hidden=$('tabs').hidden=true
     results.replaceChildren()
     for(const [tab,label,key] of search()){
-      const text=(tab+' '+label+' '+key).toLowerCase()
+      const section=tab==='Sky'?'Lighting':tab==='Dive'&&sea.settings.area==='tank'?'Aquarium':tab
+      const text=(tab+' '+section+' '+label+' '+key).toLowerCase()
       if(!words.every(w=>text.includes(w)))continue
       const b=make('button',results,label)
-      make('small',b,tab==='Sky'?'Lighting':tab)
+      make('small',b,section)
       b.onclick=()=>{clear();select(tab,key)}
     }
     if(!results.children.length)make('p',results,'No matching controls in this view.')

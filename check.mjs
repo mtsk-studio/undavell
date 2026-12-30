@@ -58,7 +58,13 @@ assert.ok(html.includes('id="mapJobSource">' + worker + '</script>'))
 assert.ok(html.length - web.length > bank.length, 'Keep optional resources off the first load')
 const cards = JSON.parse(web.match(/const starterPreviews=(\{.*\})/)[1])
 const embedded = JSON.parse(html.match(/const starterPreviews=(\{.*\})/)[1])
-assert.equal(Object.keys(cards).length, 28)
+// The four type cards reuse the same Open Sea renders as the scene grid.
+// Check full coverage instead of counting duplicate settings twice.
+for (const style in source.waterTypes) for (const scene in source.scenes) {
+  const prefix = './previews/1-' + style + '-' + scene + '-'
+  assert.ok(Object.values(cards).some(path => path.startsWith(prefix)), 'Missing preview ' + prefix)
+}
+assert.deepEqual(Object.keys(embedded), Object.keys(cards))
 for (const [id, path] of Object.entries(cards)) {
   assert.match(path, /^\.\/previews\/[a-z0-9-]+\.webp$/)
   const image = await readFile(new URL('studio/'+path.slice(2), import.meta.url))

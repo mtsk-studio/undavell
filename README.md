@@ -23,7 +23,7 @@
 ## Create your first water scene
 
 1. **Choose a look.** Start with Real-world, Cinematic, Game or Anime. Pick one of six scenes and set the weather.
-2. **Shape the water.** Open **Customize** to adjust waves, reflections and foam. Paint shallow channels, draw currents or animate the light.
+2. **Shape the water.** Open [**Customize → Essentials**](https://mtsk-studio.github.io/undavell/?scene=ocean&type=natural&weather=clear&hour=13&panel=Essentials) for a short set of controls tailored to the scene. Use **Advanced** for the full editor, or star a control to keep it in **Pins**.
 3. **Export your work.** Save playable HTML, keep your settings as JSON or copy the code for your project.
 
 Click the scene name, water type or weather to change just that choice. **Water library** takes you through all three again.
@@ -39,7 +39,7 @@ For a guided project, [paint a glowing bay](docs/WORKSHOP.md#make-a-glowing-bay)
 
 ## Testing the preview
 
-Open [Water Studio](https://mtsk-studio.github.io/undavell/) in a WebGL 2 browser. Start with **Auto** quality for your device. The first scene may take a moment while your browser prepares the shaders. For a repeatable test, choose a fixed quality in **Customize → Surface**.
+Open [Water Studio](https://mtsk-studio.github.io/undavell/) in a WebGL 2 browser. Start with **Auto** quality for your device. The first scene may take a moment while your browser prepares the shaders. For a repeatable test, choose a fixed quality in **Customize → Essentials**.
 
 Try changing the weather, switching to Drone view and reopening your exported settings. [Report an issue](https://github.com/mtsk-studio/undavell/issues/new/choose) with your browser, device, quality setting and steps to reproduce it.
 

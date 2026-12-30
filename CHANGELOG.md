@@ -1,5 +1,11 @@
 # GitHub previews
 
+## Unreleased
+
+- Customize opens on Essentials with up to seven controls for the current scene. Advanced groups the full editor into five categories. Pins, search, undo and existing section links work across the new layout.
+- Open Sea presets give incoming swell and local wind waves different directions. A slower default cruise reduces camera drift while following the boat. Tropical Cove also has a wider spread of incoming waves.
+- Existing saved settings still take precedence over the new preset values.
+
 ## 0.9.0-alpha.3
 
 [Try North Sea](https://mtsk-studio.github.io/undavell/?scene=ocean&look=northSea&weather=overcast&hour=17&quality=balanced) · [Download this preview](https://github.com/mtsk-studio/undavell/releases/tag/v0.9.0-alpha.3)

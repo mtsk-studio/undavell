@@ -1,12 +1,12 @@
 # Water Studio · Water authoring tools
 
-Start with **Customize → Effects**, **Layers**, or **Flow**. All three edit ordinary settings. Existing projects open with the new effects off. The studio and WebGL 2 player run locally. Three.js integrations use the host's own copy of Three.js.
+Start with **Customize → Advanced → Effects**, **Layers**, or **Flow**. All three edit ordinary settings. Existing projects open with the new effects off. The studio and WebGL 2 player run locally. Three.js integrations use the host's own copy of Three.js.
 
 [Try a painted bay at night](https://mtsk-studio.github.io/undavell/?scene=cove&type=cinematic&weather=clear&hour=22&glow=bay&panel=Effects&quality=balanced), or follow the steps below in the offline Studio. The example turns on a test route. Switch it off before binding a real boat.
 
 ## Make a glowing bay
 
-1. Select **Tropical Cove**, set the clock to **22:00**, and open **Customize → Effects**.
+1. Select **Tropical Cove**, set the clock to **22:00**, and open **Customize → Advanced → Effects**.
 2. Choose **Boat inside region** for boat activity only. Choose **Paint a glowing bay** to include touch, objects, swimmers, and breaking crests. A fresh painted area begins empty.
 3. In the region tools choose **Top view** or keep the current camera. Select **Paint on water** and draw across part of the route. The colored guide shows coverage. Select **Done** to release the camera. The guide disappears and unlit water stays dark.
 4. Turn on **Moving test route**. The cove sailboat circles the bay. In other scenes this is a test emitter. Try **Intensity** 1.5, **Fade time** 7 s and **Trail gradient**. The starting colors are #08caff and #3165eb. Use **Restore blue-cyan** to reset the pair.
@@ -40,7 +40,7 @@ The demo follows a loop of about 25 seconds. Watch the boat cross the painted ba
 
 ### Create or reuse a wave train
 
-In **Customize → Layers → Wave bands**, expand **Wave studies & files** and choose **Lake ripples**, **Crossing sea** or **Storm swell**. Press **Apply study**. The study uses the scene size and current wind heading to set the individual bands. Applying a study replaces the band stack and resets **Band strength** to 1. It leaves your wind field, weather, materials, hulls, physics settings and timeline in place. Undo restores the previous stack.
+In **Customize → Advanced → Layers → Wave bands**, expand **Wave studies & files** and choose **Lake ripples**, **Crossing sea** or **Storm swell**. Press **Apply study**. The study uses the scene size and current wind heading to set the individual bands. Applying a study replaces the band stack and resets **Band strength** to 1. It leaves your wind field, weather, materials, hulls, physics settings and timeline in place. Undo restores the previous stack.
 
 For an isolated study, start with the ordinary wave height at zero and clear weather. Use **Band strength** to control the whole train from 0 to 2. Zero keeps the carrier slots reserved so waves can grow back at their original frequencies and phases. The steepness limit still applies. Unassigned wind waves, local disturbances and FFT energy can still move the surface.
 
@@ -94,7 +94,7 @@ On a Balanced Open Sea surface using dispersive ripples, no paint, no finish lay
 
 Browsers with parallel shader compilation can process input while programs link. Drivers without that capability can still block on first use. Synchronous `render()` and `step()` remain available for deterministic export. An independently managed Three.js renderer owns its own shader compilation and timing.
 
-To check actual playback, open Customize → Layers → Wave measurements & cost and select **Measure 10 seconds**. Leave the tab visible and playing. The result includes the average rendered frame rate, median interval, slowest 5% threshold (p95), worst interval and internal resolution. The test leaves the frame cap unchanged. The same measurement is available through `await sea.measurePlayback(10)`. Choose a duration from 1 to 60 seconds and optionally pass an AbortSignal as the second argument. A pause, hidden tab, tier change or resize interrupts the sample. The Studio temporarily disables its GPU timing queries during playback measurement.
+To check actual playback, open Customize → Advanced → Layers → Wave measurements & cost and select **Measure 10 seconds**. Leave the tab visible and playing. The result includes the average rendered frame rate, median interval, slowest 5% threshold (p95), worst interval and internal resolution. The test leaves the frame cap unchanged. The same measurement is available through `await sea.measurePlayback(10)`. Choose a duration from 1 to 60 seconds and optionally pass an AbortSignal as the second argument. A pause, hidden tab, tier change or resize interrupts the sample. The Studio temporarily disables its GPU timing queries during playback measurement.
 
 For live diagnostics, call `sea.profile(true)`, let several frames run, then inspect `sea.diagnostics()`. Stop sampling with `sea.profile(false)`. The return value of `profile(true)` indicates GPU timer support. The player can still report CPU submission times if it returns false.
 

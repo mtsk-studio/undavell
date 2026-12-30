@@ -1,12 +1,22 @@
 # Build and reuse a water look
 
-Start with **Game → Open Sea → Clear** at noon. Open **Customize**. To compare finishes on the same waves, enable **Keep waves and course** before changing styles.
+Start with **Game → Open Sea → Clear** at noon. Open **Customize**.
+
+- **Essentials** shows up to seven controls for the scene. Try raising **Swell amplitude**, then adjust **Fine ripples** and **Reflections**. Waterfall puts flow here instead of fine ripples.
+- **Advanced** opens the full editor. Choose a **Section** to work on appearance, waves and physics, depth and local edits, the environment or the Studio project. To compare finishes on the same waves, enable **Keep waves and course** in **Surface** before changing styles.
+- **Pins** gathers your starred controls and lists your changes. Select a changed value to jump to its original section or reset that one setting.
+
+All three tabs edit the same water. With a tab focused, press Left or Right to switch tabs, or Home or End to jump to the first or last tab.
 
 - Press `/` with the panel open and the cursor outside a text or number field. Search by label or setting name, such as `glintLimit`. Enter jumps to the first result. Escape clears the search. Results follow the current scene, lighting and wave model.
 - Type a value beside a slider and press Enter. Studio shows percentages where the API uses ratios, so 75% becomes `0.75`.
 - Use the undo and redo arrows or Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. History keeps up to 40 settings edits in this session. A slider drag counts as one edit. Camera moves and playback time are separate.
 
-On a wide display, drag the divider or focus it and press Left or Right. Hold Shift for a larger step. Press Enter or double-click to reset the width. Use the button beside **My looks** to float the inspector over a full-width view. The browser remembers the layout locally when storage is available. On compact screens use the section picker and expand the drawer for long lists.
+On a wide display, drag the divider or focus it and press Left or Right. Hold Shift for a larger step. Press Enter or double-click to reset the width. Use the button beside **My looks** to float the inspector over a full-width view. The browser remembers the layout locally when storage is available. On compact screens, expand the drawer for long lists.
+
+## Adjust the direction of the sea
+
+In [Real-world Open Sea](https://mtsk-studio.github.io/undavell/?scene=ocean&type=natural&weather=clear&hour=13&panel=Essentials), set **Boat speed** to zero to judge the waves from a stationary viewpoint. Open **Advanced → Motion** and search for `swellTurn` to turn the long swell relative to the local wind. Use `crossSwell` to change the spread of directions. Use `current` for water transport. A wind-driven wave can travel even with zero current.
 
 ## Cinematic scenery
 
@@ -99,8 +109,8 @@ Use `recipe('ocean', 'natural', 'day', oceanLooks.offshore)` for the starting se
 
 Choose **Real-world → Open Sea → Clear** and set the clock to **11:24**. Open **My looks → Studio presets → Pacific daylight**. Leave **Keep waves and course** unchecked to see the change in wave timing. Start from a fresh scene if you want the exact recipe, since Studio preserves hand edits.
 
-- **Customize → Motion → Minimum swell period** sets a lower bound on the longest swell in still water. At 10.8 seconds and 42 m depth its wavelength is about 167 m. Zero follows Wave scale. A lower minimum has no effect if the swell already lasts longer. Current and camera travel change how often crests pass the viewer.
-- **Customize → Surface → Distance filtering** smooths small ripples in grazing views. Try 35% at water level, then change it while looking down. The projected size of a pixel controls how much filtering applies. The setting leaves buoyancy unchanged.
+- **Customize → Advanced → Motion → Minimum swell period** sets a lower bound on the longest swell in still water. At 10.8 seconds and 42 m depth its wavelength is about 167 m. Zero follows Wave scale. A lower minimum has no effect if the swell already lasts longer. Current and camera travel change how often crests pass the viewer.
+- **Customize → Advanced → Surface → Distance filtering** smooths small ripples in grazing views. Try 35% at water level, then change it while looking down. The projected size of a pixel controls how much filtering applies. The setting leaves buoyancy unchanged.
 
 Both tools work with all four Open Sea styles. Reuse the same settings in a project with `recipe('ocean', 'natural', 'day', oceanLooks.pacific)`. For a water-only transfer, use `waterPatch(settings, 'water')`. The motion group carries `swellPeriod` and the finish group carries `rippleFilter`. Use a non-tiling bake for long swells or check that your tile is large enough to represent them.
 
@@ -183,11 +193,11 @@ These three shading controls leave the wave geometry and boat physics unchanged.
 
 Set **Boat speed** to 9 m/s. The Stormlight wake can last up to 17 seconds and Wind sea up to 16. The foam lifetime depends on speed when released, so slowing down leaves the old trail behind.
 
-Choose **Open Sea → Camera → Wake from above** while the boat is cruising. In **Customize → Boat**, set **Kelvin wake** to 0% for a narrow track or 100% for two spreading pressure ridges. The full V uses a half-angle of about 19.47°. **Wake height** changes the displacement. **Wake spread** under Physics widens old foam independently. A ship turning across its previous path leaves foam on the route it actually took.
+Choose **Open Sea → Camera → Wake from above** while the boat is cruising. In **Customize → Advanced → Boat**, set **Kelvin wake** to 0% for a narrow track or 100% for two spreading pressure ridges. The full V uses a half-angle of about 19.47°. **Wake height** changes the displacement. **Wake spread** under Physics widens old foam independently. A ship turning across its previous path leaves foam on the route it actually took.
 
 For a night test, set the time to 22:00, turn **Bioluminescent wake** up to 45% and keep **Wake trails** enabled. The blue glow follows disturbed water and fades in daylight. It starts off. In a host scene use a moving hull or a tracked point, such as a paddle tip. An anchored boat won't draw a trail.
 
-In **Customize → Physics → Wake trails**, start at 100% strength, 9 seconds, 1× spread and 35% drift. Try a slow turn in Open Sea with the cliffs off. Stop the boat and watch the older foam broaden. Raise drift on water with a current, or set it to zero to isolate the route.
+In **Customize → Advanced → Physics → Wake trails**, start at 100% strength, 9 seconds, 1× spread and 35% drift. Try a slow turn in Open Sea with the cliffs off. Stop the boat and watch the older foam broaden. Raise drift on water with a current, or set it to zero to isolate the route.
 
 In other scenes, choose a ball or crate in Physics. Let it settle, then drag it sideways near the surface. Lifting a prop clear of the waves breaks the trace. If physics is off, switch it on first.
 
@@ -293,7 +303,7 @@ sea.set({ depthPaint: saved }) // Explicitly restore the same saved painting
 
 ## Open a working project
 
-Use **Customize → Project → Try an example project**. Start with **Sunset inlet** for a lighting comparison, **Island channel** for local currents, **Azure reef** for a linked seafloor or **Storm passage** for a weather animation. These are ordinary, editable projects. The active preview quality is retained.
+Use **Customize → Advanced → Project → Try an example project**. Start with **Sunset inlet** for a lighting comparison, **Island channel** for local currents, **Azure reef** for a linked seafloor or **Storm passage** for a weather animation. These are ordinary, editable projects. The active preview quality is retained.
 
 | What to keep | How to save it | What comes back |
 | --- | --- | --- |
@@ -425,7 +435,7 @@ Both renderers support **Mirror resolution** (`reflectionScale`, 25–150%). Low
 
 ## Surface, collisions and export
 
-In **Customize → Surface** or **Dive**, set **Water interior**. Full dive retains detailed underwater effects. Simple floor keeps a tinted interior and depth limit with no marine meshes or suspended particles. Set Bed depth to a short distance for a shallow swim. Surface only disables diving while keeping waves, wakes and floating objects. These options skip runtime work. The downloaded module still supports all three. The glass tank uses its own walls and aquarium switch.
+In **Customize → Advanced → Surface** or **Dive**, set **Water interior**. Full dive retains detailed underwater effects. Simple floor keeps a tinted interior and depth limit with no marine meshes or suspended particles. Set Bed depth to a short distance for a shallow swim. Surface only disables diving while keeping waves, wakes and floating objects. These options skip runtime work. The downloaded module still supports all three. The glass tank uses its own walls and aquarium switch.
 
 In **Shore**, paint zero depth for dry land. Widen dry bank adds a margin roughly one grid interval wide. Soften shallows tapers the wet side across roughly three intervals. Both operate on your existing map and support Undo. A dry shape smaller than a grid cell may need a tighter map. Changing Shore damping and Shore range adjusts the wave response in the shallows.
 

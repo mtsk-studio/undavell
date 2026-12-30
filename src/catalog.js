@@ -61,7 +61,7 @@ const oceanPaint={
     glitter:1.17,glintSize:1.35,glintExposure:13,roughness:.87,shimmer:1.19,sunSpread:1.08,bloom:.26,
     wakeFoam:1.34,wakeSplit:.93,foamLife:1.25,waterTint:'#0b6e82',surfaceFilter:.87,shafts:.63,clarity:7,shoreDepth:.55,
     foam:.38,streaks:.63,crestLight:1.53,cloudTower:1.32,cloudDepth:1.27,mist:.38,
-    waterChroma:1.19,waterContrast:1.09,foamTint:'#e0ffff',wash:1.13,shipSpeed:4.3,
+    waterChroma:1.19,waterContrast:1.09,foamTint:'#e0ffff',wash:1.13,shipSpeed:1.4,
     bearing:14,heading:41,shipX:-10,shipZ:55,shoreTransparency:.83
   },
   anime:{
@@ -72,7 +72,7 @@ const oceanPaint={
     microDetail:.66,grainScale:1.3,reflection:1.14,glitter:1.26,glintSize:1.5,sunSize:1.6,
     roughness:.76,sunSpread:1.34,shimmer:1.23,bloom:.46,exposure:.96,waterChroma:1.19,
     foam:.61,streaks:.84,crestLight:1.28,cloudTower:1.14,cloudDepth:1.38,mist:.23,halo:.86,
-    foamTint:'#eeffff',wakeSplit:.75,wash:.89,shipSpeed:3.8,bearing:12,heading:42,shipX:-12,shipZ:55
+    foamTint:'#eeffff',wakeSplit:.75,wash:.89,shipSpeed:1.4,bearing:12,heading:42,shipX:-12,shipZ:55
   }
 }
 // Keep the same lighting and wave controls for an A/B with Real-world.
@@ -80,9 +80,9 @@ const oceanPaint={
 // with no link to the preview scene, route, camera or a particular time.
 // Long-period swell crosses the local wind sea. Shelter the short
 // wave faces separately from the narrow reflection of the sun.
-const windsea=Object.freeze({style:'natural',waveSeed:37,wind:32,windAlignment:.51,orbitalChop:.76,
-    swellTurn:74,swellPeriod:7.6,swellBalance:1.43,crossSwell:1.27,waveGroups:.79,scale:1.09,
-    windBuild:.86,peakShape:3.3,windPeak:1.07,fftSpread:.87,fftEnergy:.92,
+const windsea=Object.freeze({style:'natural',waveSeed:37,wind:32,windAlignment:.24,orbitalChop:.76,
+    swellTurn:128,swellPeriod:7.6,swellBalance:1.43,crossSwell:1.54,waveGroups:.65,scale:1.09,
+    windBuild:.86,peakShape:3.3,windPeak:1.07,fftSpread:.91,fftEnergy:.92,
     height:.335,calmHeight:.88,chop:.88,crestFocus:.73,calmCrests:.84,ridgeDetail:.57,
     shortWaves:1.29,rollerBand:1.08,windBandGain:1.19,chopBand:1.15,distantWaves:.92,
     ripples:1,microDetail:1.36,windGrain:.96,crossRipples:.94,rippleDispersion:1,
@@ -176,9 +176,9 @@ export const oceanLooks=Object.freeze({
   // Keep the wave train, foam history and hull response together.
   // Weather grades never reset them when a host calls weatherPatch.
   stormlight:Object.freeze({style:'fantasy',distantWaves:.93,foamCarry:.71,foamTransport:1,hullContact:1,hullInertia:1,
-    windAlignment:.59,waveGroups:.85,windBuild:1,wakeDuration:17,waveSeed:71,swellTurn:63,swellPeriod:7.4,swellMix:.72,crestFocus:.85,calmCrests:.96,ridgeDetail:.96,calmHeight:.93,stormSwell:1.05,
+    windAlignment:.28,waveGroups:.65,windBuild:1,wakeDuration:17,waveSeed:71,swellTurn:115,swellPeriod:7.4,swellMix:.72,crestFocus:.85,calmCrests:.96,ridgeDetail:.96,calmHeight:.93,stormSwell:1.05,
     swellBalance:1.13,wind:-28,orbitalChop:.68,height:.34,scale:1.14,shortWaves:1.36,
-    crossSwell:1.46,chop:.86,fftVariation:.97,fftSpread:.40,fftEnergy:.82,peakShape:3.5,
+    crossSwell:1.54,chop:.86,fftVariation:.97,fftSpread:.86,fftEnergy:.82,peakShape:3.5,
     windPeak:.99,rollerBand:1.23,oceanBand:.96,chopBand:1.11,windBandGain:1.36,
     windGrain:1,ripples:.81,microDetail:1.36,crossRipples:.94,rippleCoupling:.54,
     grainScale:.88,wakeFoam:.91,wash:1}),
@@ -347,7 +347,7 @@ export function recipe(scene='cove',style='natural',condition='day',overrides={}
       bearing:film?6:10,shimmer:film?1.12:1,
       sunSpread:1,glintSize:film?1.04:.94,cloudDepth:.94,cloudTower:film?1.21:.93,
       bloom:.22,heading:film?5:36,shipX:film?-7.5:-12,shipZ:film?48:56,
-      shipSpeed:film?5.2:3.5,sailingLimit:film?300:0,draft:film?1.29:1.05,
+      shipSpeed:film?2:1.2,sailingLimit:film?300:0,draft:film?1.29:1.05,
       cloudType:weather==='storm'?'front':'cumulus',...oceanPaint[style],...palettes[style]?.[condition],...artDirection(scene,style),...environmentMotion(scene),...overrides})
   }
   return resolve({preset,style,waveModel,...standardMotion,mode:scene==='tank'?'reflection-only':'complete',boat:base.boat,land:base.land,

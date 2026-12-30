@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {library} from '../studio/library.js'
+import {readdirSync} from 'node:fs'
+import {library,previewSignature} from '../studio/library.js'
 import {scenes,recipe,waterTypes,oceanLooks,gamePatch,gameLooks,gameLookKey} from '../src/index.js'
 import {resolve} from '../src/surface.js'
 
 // Exercise the real picker and its queued render jobs without a graphics context.
-function picker(t,search,prepare){
+function picker(t,search,prepare,inspect){
   const nodes={},queue=[],drawn=[]
   function element(textContent=''){
     const children=[],attributes=new Map()
@@ -23,7 +24,7 @@ function picker(t,search,prepare){
     parent.children.push(child)
     return child
   },update(){},refresh(){},createPreview(canvas){
-    return {prepare,pause(){},setEnvironmentEnabled(){},look(){},frame(){},render(){},set(cfg){canvas.snapshot=resolve(cfg);drawn.push(canvas.snapshot)}}
+    return {prepare,pause(){},setEnvironmentEnabled(){},look(){},frame(){},render(){},set(cfg){inspect?.(cfg);canvas.snapshot=resolve(cfg);drawn.push(canvas.snapshot)}}
   }}
   const sea={settings:recipe(),environmentEnabled:true,
     get conditions(){return this.settings},set(p){this.settings=resolve(p,this.settings)},
@@ -47,6 +48,24 @@ function picker(t,search,prepare){
   }
   return {$,sea,choose,flush,frames,next:()=>queue.shift()()}
 }
+
+test('Starter captures match the actual type, scene and return paths without stale cards',t=>{
+  const expected=new Set()
+  // Read the key before resolution, exactly where the preview renderer receives it.
+  const capture=cfg=>expected.add(previewSignature(JSON.stringify([true,cfg])))
+  for(const [id,[,label]] of Object.entries(waterTypes)){
+    const {$,choose,frames}=picker(t,'',undefined,capture)
+    assert.equal(frames().length,4)
+    choose(label)
+    assert.equal(frames().length,6)
+    $('stages').children[0].onclick()
+    frames()
+    picker(t,'?type='+id,undefined,capture).frames()
+  }
+  const files=readdirSync(new URL('../studio/previews/',import.meta.url)).filter(f=>f.endsWith('.webp'))
+  const actual=files.map(file=>file.slice(0,-5).split('-').slice(-2).join('-'))
+  assert.deepEqual(actual.sort(),[...expected].sort())
+})
 
 test('Water type selects all compatible scene thumbnails, followed by weather at the same time',t=>{
   const {$,choose,frames,sea}=picker(t,'?hour=12.25&weather=breeze')

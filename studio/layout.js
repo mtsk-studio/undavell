@@ -77,22 +77,75 @@ export function studioLayout($){
   sync()
 }
 
-// The compact selector and the desktop grid address the same controls.
-export function sectionMenu(selector,buttons){
-  const table=buttons.map(b=>b.textContent).join(',')
-  if(selector.dataset.layout===table)return
-  selector.replaceChildren()
-  for(const [label,items] of [
-    ['Water',['Surface','Material','Finish','Effects','Motion','Layers']],
-    ['Depth and flow',['Shore','Paint','Zones','Flow','Dive']],
-    ['Scene',['Sky','Weather','Boat','Physics']],
-    ['Studio',['Mix','Timeline','Pins','Project']]
-  ]){
-    const group=document.createElement('optgroup')
-    group.label=label
-    for(const b of buttons)if(items.includes(b.dataset.section))
-      group.append(new Option(b.textContent,b.dataset.section))
-    if(group.childElementCount)selector.append(group)
+// Keep favorites and search indexed by their original section names. Only
+// the small front panel varies with the physical environment being edited.
+export function essentialGroups(cfg){
+  const tank=cfg.area==='tank',ocean=!tank&&cfg.scene==='ocean'
+  const movement=[['Motion','height'],cfg.scene==='falls'&&!tank?['Surface','flow']:['Motion','ripples']]
+  if(ocean)movement.push(['Motion','foam'])
+  const appearance=[['Surface','deep']]
+  if(tank)appearance.push(['Surface','transmission'])
+  else if(!ocean)appearance.push(['Surface','shoal'],['Surface','clarity'])
+  if(cfg.mode!=='plain')appearance.push(['Surface','reflection'])
+  const preview=[['Surface','quality']]
+  if(ocean&&cfg.boat&&cfg.area==='infinite'&&cfg.mode==='complete')preview.unshift(['Boat','shipSpeed'])
+  return [['Waves',movement],['Water & light',appearance],['Preview',preview]]
+}
+
+export const sectionGroups=[
+  ['Appearance',['Surface','Material','Finish','Effects']],
+  ['Waves & physics',['Motion','Layers','Flow','Physics']],
+  ['Depth & local edits',['Shore','Paint','Zones','Dive']],
+  ['Environment',['Sky','Weather','Boat']],
+  ['Studio',['Mix','Timeline','Project']]
+]
+
+export function customizeTabs($,open){
+  const tabs=Array.from($('tabs').children),menu=$('compactSection')
+  const panel=$('customView')
+  let advanced='Surface'
+  const targets=['Essentials','Advanced','Pins']
+  tabs.forEach((button,i)=>{
+    button.onclick=()=>open(i===1?advanced:targets[i])
+    button.onkeydown=e=>{
+      const next={ArrowRight:(i+1)%3,ArrowLeft:(i+2)%3,Home:0,End:2}[e.key]
+      if(next===undefined)return
+      e.preventDefault()
+      e.stopPropagation()
+      tabs[next].focus()
+      tabs[next].click()
+    }
+  })
+  menu.onchange=()=>open(menu.value)
+  function select(name,hide,tank){
+    const mode=name==='Essentials'||name==='Pins'?name:'Advanced'
+    if(mode==='Advanced')advanced=name
+    if(hide(advanced))advanced='Surface'
+    const selected=tabs[targets.indexOf(mode)]
+    for(const b of tabs){
+      b.setAttribute('aria-selected',String(b===selected))
+      b.tabIndex=b===selected?0:-1
+    }
+    panel.setAttribute('aria-labelledby',selected.id)
+    panel.dataset.mode=mode
+    $('advancedSection').hidden=mode!=='Advanced'
+    if(mode!=='Advanced')return
+    // Don't replace a focused native menu during an edit.
+    const layout=sectionGroups.flatMap(([,items])=>items.filter(item=>!hide(item))).join(',')+':'+tank
+    if(menu.dataset.layout!==layout){
+      menu.replaceChildren()
+      for(const [label,items] of sectionGroups){
+        const group=document.createElement('optgroup')
+        group.label=label
+        for(const item of items)if(!hide(item)){
+          const caption=item==='Sky'?'Lighting':item==='Dive'&&tank?'Aquarium':item
+          group.append(new Option(caption,item))
+        }
+        if(group.childElementCount)menu.append(group)
+      }
+      menu.dataset.layout=layout
+    }
+    menu.value=advanced
   }
-  selector.dataset.layout=table
+  return {select}
 }
